@@ -1,0 +1,19 @@
+{
+  "checks": [
+    "customer email login",
+    "wishlist mutation and real listing",
+    "mobile search submits to native shop",
+    "real category route",
+    "product detail",
+    "quick add, success dialog and persisted cart",
+    "checkout shipping/payment form reachable, no transaction submitted",
+    "/account accessible",
+    "/orders accessible",
+    "/orders/local-review-order accessible",
+    "/account/help accessible",
+    "/syarat-ketentuan accessible",
+    "/kebijakan-privasi accessible",
+    "customer cannot access seller editor"
+  ],
+  "errors": []
+}

@@ -86,7 +86,7 @@ export function DarkJeansCatalog({
     products.length > 0 ? products : preview ? PREVIEW_PRODUCTS : [];
 
   return (
-    <div className="flex flex-col w-full bg-[#080808] selection:bg-[#D9AC61] selection:text-[#080808]">
+    <div className="flex flex-col w-full bg-[var(--dj-bg)] selection:bg-[#D9AC61] selection:text-[#080808]">
       {/* 1. Full-Width Edge-to-Edge Hero Section */}
       <DarkJeansHero hero={hero} preview={preview} />
 

@@ -119,7 +119,8 @@ export const PRESETS = seeds.map(([name, primary, bg], index) => {
       text: "#F5F5F5",
       secondaryText: "#B5B5B5",
       price: "#D9AC61",
-      border: "#242428",
+      // Form controls need 3:1 contrast; decorative card rules use --dj-border.
+      border: "#707070",
     });
     v.darkJeans = defaultDarkJeansConfig();
   }

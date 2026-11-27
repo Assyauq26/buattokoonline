@@ -30,18 +30,18 @@ import { CART_COUNT_EVENT } from "@/modules/cart/cart-events";
 function renderAnnouncementIcon(icon?: string) {
   switch (icon) {
     case "shield":
-      return <ShieldCheck size={14} className="shrink-0 text-[#D9AC61]" />;
+      return <ShieldCheck size={14} className="shrink-0 text-[var(--dj-gold)]" />;
     case "refresh":
-      return <RefreshCw size={14} className="shrink-0 text-[#D9AC61]" />;
+      return <RefreshCw size={14} className="shrink-0 text-[var(--dj-gold)]" />;
     case "sparkles":
-      return <Sparkles size={14} className="shrink-0 text-[#D9AC61]" />;
+      return <Sparkles size={14} className="shrink-0 text-[var(--dj-gold)]" />;
     case "star":
-      return <Star size={14} className="shrink-0 text-[#D9AC61]" />;
+      return <Star size={14} className="shrink-0 text-[var(--dj-gold)]" />;
     case "tag":
-      return <Tag size={14} className="shrink-0 text-[#D9AC61]" />;
+      return <Tag size={14} className="shrink-0 text-[var(--dj-gold)]" />;
     case "truck":
     default:
-      return <Truck size={14} className="shrink-0 text-[#D9AC61]" />;
+      return <Truck size={14} className="shrink-0 text-[var(--dj-gold)]" />;
   }
 }
 
@@ -191,12 +191,12 @@ export function DarkJeansShell({
         ];
 
   return (
-    <div className="flex flex-col min-h-screen bg-[#080808] text-white selection:bg-[#D9AC61] selection:text-[#080808]">
+    <div className="dj-shell flex flex-col min-h-screen">
       
       {/* 1. TOP ANNOUNCEMENT BAR (Normal flow, scrolls away naturally) */}
       {announcementItems.length > 0 && (
-        <div className="dj-announcement w-full bg-[#080808] border-b border-white/5 py-2 px-3 sm:px-6">
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+        <div className="dj-announcement w-full bg-[var(--dj-bg)] border-b border-white/5 py-2 px-3 sm:px-6">
+          <div className="dj-container dj-announcement-inner flex items-center justify-between gap-4">
             {/* Horizontal single row: scrolls smoothly on mobile, no multi-row wrapping */}
             <div className="flex items-center gap-3 sm:gap-6 overflow-x-auto no-scrollbar py-0.5 whitespace-nowrap text-xs text-zinc-300">
               {announcementItems.map((item, idx) => (
@@ -212,7 +212,7 @@ export function DarkJeansShell({
 
             {/* Desktop-only social links */}
             {headerSocials.length > 0 && (
-              <div className="hidden md:flex items-center gap-3 shrink-0 text-xs text-zinc-400">
+              <div className="hidden lg:flex items-center gap-3 shrink-0 text-xs text-zinc-400">
                 <span>Follow Us :</span>
                 <div className="flex items-center gap-2.5 text-zinc-300">
                   {headerSocials.map((s) => (
@@ -221,7 +221,7 @@ export function DarkJeansShell({
                       href={s.url}
                       target="_blank"
                       rel="noreferrer"
-                      className="hover:text-[#D9AC61] transition-colors"
+                      className="hover:text-[var(--dj-gold)] transition-colors"
                       aria-label={s.platform}
                     >
                       {s.platform === "tiktok" && <TikTokIcon className="w-3.5 h-3.5" />}
@@ -239,13 +239,13 @@ export function DarkJeansShell({
       )}
 
       {/* 2. STICKY MAIN HEADER ONLY (Sticky at top: 0) */}
-      <header className="dj-header sticky top-0 z-50 bg-[#080808]/90 backdrop-blur-md border-b border-white/10">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 sm:gap-4 px-3 sm:px-6 lg:px-8 py-3 md:py-4">
+      <header className="dj-header sticky top-0 z-50 bg-[var(--dj-bg)]/90 backdrop-blur-md border-b border-white/10">
+        <div className="dj-container dj-header-inner">
           
           {/* MOBILE LEFT: Hamburger Menu Toggle */}
           <button
             type="button"
-            className="md:hidden dj-icon-btn !w-9 !h-9 text-zinc-300"
+            className="dj-mobile-only lg:hidden dj-icon-btn !w-9 !h-9 text-zinc-300"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="Buka navigasi menu"
           >
@@ -253,17 +253,17 @@ export function DarkJeansShell({
           </button>
 
           {/* STORE LOGO / BRAND (Left on Desktop, Centered independently on Mobile) */}
-          <div className="flex items-center md:justify-start justify-center flex-1 md:flex-initial">
+          <div className="dj-header-brand flex items-center">
             <Link href="/" className="flex items-center gap-2 group">
               {config?.identity?.logoAssetId ? (
                 <StoreLogo />
               ) : (
                 <div className="flex flex-col leading-none">
-                  <span className="font-black italic tracking-wide text-white text-lg md:text-xl font-display">
+                  <span className="font-black italic tracking-wide text-white text-lg lg:text-xl font-display">
                     {storeName}
                   </span>
                   {storeTagline && (
-                    <span className="text-[8px] md:text-[9px] tracking-[0.2em] text-[#A0A0A0] uppercase font-bold mt-0.5 line-clamp-1">
+                    <span className="text-[8px] lg:text-[9px] tracking-[0.2em] text-[#A0A0A0] uppercase font-bold mt-0.5 line-clamp-1">
                       {storeTagline}
                     </span>
                   )}
@@ -273,7 +273,7 @@ export function DarkJeansShell({
           </div>
 
           {/* DESKTOP CENTER: Native Navigation Menus */}
-          <nav className="hidden md:flex items-center gap-6 lg:gap-8">
+          <nav className="dj-header-nav hidden lg:flex items-center">
             {navLinks.map((item) => {
               const active = isLinkActive(item);
               return (
@@ -285,20 +285,18 @@ export function DarkJeansShell({
                   }`}
                 >
                   {item.label}
-                  {active && (
-                    <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#D9AC61] rounded-full shadow-[0_0_8px_#D9AC61]" />
-                  )}
+
                 </Link>
               );
             })}
           </nav>
 
           {/* RIGHT ACTION CONTROLS */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="dj-header-actions flex items-center shrink-0">
             {/* Desktop Pill Search Bar */}
             <form
               onSubmit={handleSearch}
-              className="hidden md:flex dj-search-pill items-center gap-2 w-48 lg:w-56"
+              className="hidden lg:flex dj-search-pill items-center gap-2"
             >
               <input
                 type="text"
@@ -310,7 +308,7 @@ export function DarkJeansShell({
               <button
                 type="submit"
                 aria-label="Cari"
-                className="text-zinc-400 hover:text-[#D9AC61] transition-colors"
+                className="text-zinc-400 hover:text-[var(--dj-gold)] transition-colors"
               >
                 <Search size={15} />
               </button>
@@ -319,13 +317,14 @@ export function DarkJeansShell({
             {/* Mobile Search Toggle Button */}
             <button
               type="button"
-              className="md:hidden dj-icon-btn !w-9 !h-9 text-zinc-300"
+              className="dj-mobile-only lg:hidden dj-icon-btn !w-9 !h-9 text-zinc-300"
               onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
               aria-label="Cari produk"
             >
               <Search size={17} />
             </button>
 
+            {config?.header?.wishlist && <Link href="/wishlist" aria-label="Wishlist saya" className="dj-desktop-only hidden lg:inline-flex dj-icon-btn"><Heart size={17} /></Link>}
             {/* Customer Account Button */}
             <Link
               href={accountHref}
@@ -354,7 +353,7 @@ export function DarkJeansShell({
 
         {/* MOBILE EXPANDABLE SEARCH OVERLAY */}
         {mobileSearchOpen && (
-          <div className="md:hidden border-t border-white/10 p-3 bg-[#111111] animate-in slide-in-from-top-2 duration-150">
+          <div className="lg:hidden border-t border-white/10 p-3 bg-[var(--dj-card)] animate-in slide-in-from-top-2 duration-150">
             <form onSubmit={handleSearch} className="flex items-center gap-2">
               <input
                 type="text"
@@ -390,7 +389,7 @@ export function DarkJeansShell({
             className="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative w-4/5 max-w-sm bg-[#111111] border-r border-zinc-800 p-6 flex flex-col justify-between z-10 animate-in slide-in-from-left duration-200">
+          <div className="relative w-4/5 max-w-sm bg-[var(--dj-card)] border-r border-zinc-800 p-6 flex flex-col justify-between z-10 animate-in slide-in-from-left duration-200">
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-zinc-800">
                 <span className="font-bold text-white text-base">
@@ -417,7 +416,7 @@ export function DarkJeansShell({
                       onClick={() => setMobileMenuOpen(false)}
                       className={`flex items-center justify-between py-2.5 px-3 rounded-lg text-sm font-medium transition-colors ${
                         active
-                          ? "bg-white/10 text-[#D9AC61] font-semibold"
+                          ? "bg-white/10 text-[var(--dj-gold)] font-semibold"
                           : "text-zinc-300 hover:text-white hover:bg-white/5"
                       }`}
                     >
@@ -452,15 +451,15 @@ export function DarkJeansShell({
         {isHomepage ? (
           children
         ) : (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-10 min-h-[60vh]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-10 min-h-[60vh]">
             {children}
           </div>
         )}
       </main>
 
       {/* 4. FOOTER (Matching Mockup 4 Compact Columns + Copyright) */}
-      <footer className="bg-[#080808] border-t border-white/10 pt-10 pb-8 mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 pb-10">
+      <footer className="dj-footer mt-auto">
+        <div className="dj-container dj-footer-columns">
           
           {/* Column 1: Store Brand & Socials */}
           <div className="flex flex-col gap-3">
@@ -486,7 +485,7 @@ export function DarkJeansShell({
                     href={s.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="dj-icon-btn !w-8 !h-8 text-zinc-300 hover:text-[#D9AC61]"
+                    className="dj-icon-btn !w-8 !h-8 text-zinc-300 hover:text-[var(--dj-gold)]"
                     aria-label={s.platform}
                   >
                     {s.platform === "tiktok" && <TikTokIcon className="w-3.5 h-3.5" />}
@@ -550,7 +549,7 @@ export function DarkJeansShell({
         </div>
 
         {/* Bottom Bar: Copyright & Legal */}
-        <div className="border-t border-white/5 pt-5 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-500">
+        <div className="dj-container dj-footer-bottom flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <p>© {new Date().getFullYear()} {storeName}. All rights reserved.</p>
           <div className="flex items-center gap-4 text-zinc-500 text-[11px]">
             <Link href="/syarat-ketentuan" className="hover:text-zinc-300">

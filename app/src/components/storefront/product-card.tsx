@@ -53,22 +53,23 @@ export function ProductCard({
     return (
       <article
         data-theme-variant="dark-jeans"
-        className="product-card dark-jeans-card group flex flex-col relative overflow-hidden rounded-xl border border-[#242428] bg-[#111111] transition-all duration-200 hover:border-[#D9AC61]/50 hover:shadow-[0_8px_24px_rgba(0,0,0,0.6)]"
+        className="product-card dark-jeans-card group flex flex-col relative overflow-hidden border border-[var(--dj-border)] transition-colors duration-150 hover:border-[var(--dj-gold)]"
         data-testid={`product-card-${product.slug}`}
       >
         <Link
           prefetch={preview ? false : undefined}
           href={`/product/${product.slug}`}
-          className="block relative"
+          className="dj-card-image-link block relative"
         >
-          <div className="relative aspect-[3/4] overflow-hidden bg-[#161616]">
+          <div className="dj-card-image relative aspect-[3/4] overflow-hidden bg-[#161616]">
             {product.image ? (
               <Image
                 src={product.image}
                 alt={product.name}
-                fill
-                sizes="(max-width:768px) 50vw, 25vw"
-                className="object-cover transition-transform duration-500 group-hover:scale-105"
+                width={400}
+                height={400}
+                loading="eager"
+                className="absolute inset-0 h-full w-full object-cover"
               />
             ) : (
               <div className="flex h-full items-center justify-center text-zinc-600 text-xs">
@@ -78,7 +79,7 @@ export function ProductCard({
 
             {pct > 0 && !compact && (
               <div className="absolute left-2 top-2 z-10">
-                <span className="rounded bg-[#111111]/90 border border-[#D9AC61] px-1.5 py-0.5 text-[10px] font-bold text-[#D9AC61] backdrop-blur-sm">
+                <span className="rounded bg-[var(--dj-card)] border border-[var(--dj-gold)] px-1.5 py-0.5 text-[10px] font-bold text-[var(--dj-gold)]">
                   {pct}%
                 </span>
               </div>
@@ -88,18 +89,18 @@ export function ProductCard({
 
         {!featured && !preview && (
           <div className="absolute right-2 top-2 z-10">
-            <WishlistButton productId={product.id} initialActive={wishlisted} />
+            <WishlistButton productId={product.id} initialActive={wishlisted} className="dj-card-wishlist" />
           </div>
         )}
 
-        <div className="flex flex-col flex-1 justify-between p-3 gap-2 bg-[#111111]">
+        <div className="dj-card-body flex flex-col flex-1 justify-between">
           <div>
             <Link
               prefetch={preview ? false : undefined}
               href={`/product/${product.slug}`}
               className="block"
             >
-              <h3 className="line-clamp-1 text-xs sm:text-sm font-semibold text-white group-hover:text-[#D9AC61] transition-colors">
+              <h3 className="line-clamp-1 text-xs sm:text-sm font-semibold text-[var(--dj-text)] group-hover:text-[var(--dj-gold)] transition-colors">
                 {product.name}
               </h3>
             </Link>
@@ -110,17 +111,23 @@ export function ProductCard({
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/5">
-            <div className="flex flex-col">
+          {product.flashCampaign && !preview && (
+            <div className="product-card-flash my-1">
+              <span className="product-card-flash-label"><Tag size={13} aria-hidden="true" />Flash Sale</span>
+              <FlashSaleTimer campaign={product.flashCampaign} inline />
+            </div>
+          )}
+          <div className="dj-card-buy flex items-center justify-between gap-2">
+            <FittedCardPrices longDiscount={pct > 0 && product.basePrice >= 1_000_000}>
+              <span className="product-card-price text-xs sm:text-sm font-bold text-[var(--dj-gold)]">
+                {formatIDR(price)}
+              </span>
               {pct > 0 && (
-                <span className="text-[10px] text-zinc-500 line-through">
+                <span className="product-card-original text-[10px] text-[var(--dj-text-muted)] line-through">
                   {formatIDR(product.basePrice)}
                 </span>
               )}
-              <span className="text-xs sm:text-sm font-bold text-[#D9AC61] font-mono">
-                {formatIDR(price)}
-              </span>
-            </div>
+            </FittedCardPrices>
 
             {!featured && !homeFeatured && !preview && (
               <QuickAddButton

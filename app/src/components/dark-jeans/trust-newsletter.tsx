@@ -13,19 +13,19 @@ import { Star, RefreshCw } from "lucide-react";
 function renderTrustIcon(icon: string) {
   switch (icon) {
     case "diamond":
-      return <DiamondQualityIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[#D9AC61]" />;
+      return <DiamondQualityIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[var(--dj-gold)]" />;
     case "shield":
-      return <ShieldSecurityIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[#D9AC61]" />;
+      return <ShieldSecurityIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[var(--dj-gold)]" />;
     case "truck":
-      return <FastDeliveryIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[#D9AC61]" />;
+      return <FastDeliveryIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[var(--dj-gold)]" />;
     case "headset":
-      return <SupportHeadsetIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[#D9AC61]" />;
+      return <SupportHeadsetIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[var(--dj-gold)]" />;
     case "star":
-      return <Star className="w-5 h-5 sm:w-6 sm:h-6 text-[#D9AC61]" />;
+      return <Star className="w-5 h-5 sm:w-6 sm:h-6 text-[var(--dj-gold)]" />;
     case "refresh":
-      return <RefreshCw className="w-5 h-5 sm:w-6 sm:h-6 text-[#D9AC61]" />;
+      return <RefreshCw className="w-5 h-5 sm:w-6 sm:h-6 text-[var(--dj-gold)]" />;
     default:
-      return <DiamondQualityIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[#D9AC61]" />;
+      return <DiamondQualityIcon className="w-5 h-5 sm:w-6 sm:h-6 text-[var(--dj-gold)]" />;
   }
 }
 
@@ -53,10 +53,10 @@ export function DarkJeansTrustNewsletter({
   const signature = trustCfg?.signature ?? "Streetwear Denim Style";
 
   return (
-    <section className="w-full py-4 sm:py-8 bg-[#080808]">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+    <section className="dj-trust-section w-full">
+      <div className="dj-container">
         {/* ONE UNIFIED HORIZONTAL PANEL */}
-        <div className="bg-[#111111] border border-white/10 rounded-xl sm:rounded-2xl p-4 sm:p-6 shadow-xl flex flex-col lg:flex-row items-center justify-between gap-6">
+        <div className="dj-trust-panel flex flex-col lg:flex-row items-center justify-between gap-6">
           
           {/* Trust items in horizontal bar */}
           <div className="w-full lg:w-auto flex-1 grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-white/5 gap-3 sm:gap-0">
@@ -85,7 +85,7 @@ export function DarkJeansTrustNewsletter({
           {/* Decorative Signature (Right Side) */}
           {signature && (
             <div className="shrink-0 border-t lg:border-t-0 lg:border-l border-white/10 pt-3 lg:pt-0 lg:pl-6 text-center lg:text-right">
-              <span className="dj-cursive-script block select-none text-xl sm:text-2xl text-[#D9AC61]">
+              <span className="dj-cursive-script block select-none text-xl sm:text-2xl text-[var(--dj-gold)]">
                 {signature}
               </span>
             </div>

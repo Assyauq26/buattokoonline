@@ -17,7 +17,7 @@ import { PERMISSIONS, ROLE_PERMISSIONS } from "@/lib/auth/permissions";
 import { resolveStorageObject } from "@/lib/storage-path";
 describe("store appearance contract", () => {
   it("all complete presets pass AA", () => {
-    expect(PRESETS).toHaveLength(12);
+    expect(PRESETS).toHaveLength(13);
     expect(PRESETS[0].name).toBe("Monochrome");
     expect(PRESETS[0].config).toEqual(makeDefault());
     for (const p of PRESETS) {

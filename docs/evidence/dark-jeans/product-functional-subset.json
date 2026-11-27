@@ -1,0 +1,15 @@
+{
+  "checks": [
+    "first HTTP navigation streams product skeleton while database waits; no Shop grid",
+    "emulated touch swipe moves photo without triggering lightbox",
+    "keyboard navigation, fullscreen same photo, scroll lock, Escape, retained position, native scrolling",
+    "accordion rapid toggle and reduced motion styles",
+    "wishlist selection preserved",
+    "assigned variant thumbnail loads and remains visible after selection, without checkmark",
+    "variant, quantity, real server add-to-cart, success sheet and dismissal",
+    "server stock failure does not show success",
+    "buy now enters checkout and preserves cart quantity",
+    "one-photo and empty gallery render"
+  ],
+  "errors": []
+}

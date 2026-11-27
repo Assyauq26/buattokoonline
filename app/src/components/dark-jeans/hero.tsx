@@ -22,17 +22,15 @@ export function DarkJeansHero({ hero, onShopClick, preview = false }: HeroProps)
 
   // If hero is disabled by seller and not in preview mode, do not render
   const isEnabled = hero?.config?.enabled ?? false;
-  if (!isEnabled && !preview) {
-    return null;
-  }
+
 
   const customSlides =
     hero?.config?.slides && hero.config.slides.length > 0
-      ? hero.config.slides.map((s) => ({
+      ? hero.config.slides.filter(s => Boolean(s.desktopAssetId || s.mobileAssetId) || preview).map((s) => ({
           id: s.id,
           desktopImage: s.desktopAssetId
             ? `/api/v1/store-hero/${s.desktopAssetId}`
-            : "/themes/dark-jeans/hero-desktop.jpg",
+            : s.mobileAssetId ? `/api/v1/store-hero/${s.mobileAssetId}` : "/themes/dark-jeans/hero-desktop.jpg",
           mobileImage: s.mobileAssetId
             ? `/api/v1/store-hero/${s.mobileAssetId}`
             : s.desktopAssetId
@@ -70,20 +68,22 @@ export function DarkJeansHero({ hero, onShopClick, preview = false }: HeroProps)
       ? [previewSlide]
       : [];
 
-  if (slides.length === 0) {
-    return null;
-  }
+
 
   const slide = slides[currentIndex] || slides[0];
 
   useEffect(() => {
-    if (slides.length <= 1) return;
+    if (slides.length <= 1 || (!isEnabled && !preview)) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const interval = (hero?.config?.autoplaySeconds || 6) * 1000;
     const timer = setInterval(() => {
+      if (motion.matches || document.hidden) return;
       setCurrentIndex((prev) => (prev + 1) % slides.length);
     }, interval);
     return () => clearInterval(timer);
-  }, [slides.length, hero?.config?.autoplaySeconds]);
+  }, [slides.length, hero?.config?.autoplaySeconds, isEnabled, preview]);
+
+  if ((!isEnabled && !preview) || slides.length === 0) return null;
 
   const nextSlide = () => {
     setCurrentIndex((prev) => (prev + 1) % slides.length);
@@ -95,6 +95,7 @@ export function DarkJeansHero({ hero, onShopClick, preview = false }: HeroProps)
 
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStartX.current = e.targetTouches[0].clientX;
+    touchEndX.current = null;
   };
 
   const handleTouchMove = (e: React.TouchEvent) => {
@@ -102,7 +103,7 @@ export function DarkJeansHero({ hero, onShopClick, preview = false }: HeroProps)
   };
 
   const handleTouchEnd = () => {
-    if (!touchStartX.current || !touchEndX.current) return;
+    if (touchStartX.current === null || touchEndX.current === null) return;
     const distance = touchStartX.current - touchEndX.current;
     if (distance > 50) {
       nextSlide();
@@ -117,7 +118,7 @@ export function DarkJeansHero({ hero, onShopClick, preview = false }: HeroProps)
 
   return (
     <section
-      className="relative w-full dj-hero overflow-hidden bg-[#080808] select-none"
+      className="relative w-full dj-hero overflow-hidden bg-[var(--dj-bg)] select-none"
       onTouchStart={handleTouchStart}
       onTouchMove={handleTouchMove}
       onTouchEnd={handleTouchEnd}
@@ -129,33 +130,35 @@ export function DarkJeansHero({ hero, onShopClick, preview = false }: HeroProps)
           className="block w-full cursor-pointer relative"
           aria-label={slide.alt}
         >
-          {/* DESKTOP BANNER (Natural panoramic aspect ratio ~2.29:1 without cropping) */}
-          <div className="hidden md:block relative w-full aspect-[2.29/1] overflow-hidden">
+          {/* Keep the seller artwork's natural ratio; never crop embedded copy. */}
+          <div className="dj-hero-desktop hidden md:block w-full overflow-hidden">
             <Image
               src={slide.desktopImage}
               alt={slide.alt}
-              fill
+              width={1600}
+              height={700}
               priority
               sizes="100vw"
-              className="object-contain object-center transition-transform duration-700 ease-out hover:scale-[1.01]"
+              className="w-full h-auto"
             />
           </div>
 
-          {/* MOBILE BANNER (Natural mobile aspect ratio ~1.89:1 without cropping text or models) */}
-          <div className="md:hidden relative w-full aspect-[1.89/1] overflow-hidden">
+          {/* Dedicated mobile artwork retains its own natural proportions. */}
+          <div className="dj-hero-mobile md:hidden w-full overflow-hidden">
             <Image
               src={slide.mobileImage}
               alt={slide.alt}
-              fill
+              width={750}
+              height={400}
               priority
               sizes="100vw"
-              className="object-contain object-center"
+              className="w-full h-auto"
             />
           </div>
 
           {/* Optional Text Overlay (Only rendered if seller explicitly entered heading/description) */}
           {(slide.heading || slide.description) && (
-            <div className="absolute inset-0 z-20 flex items-center bg-black/30 p-6 md:p-12">
+            <div className="dj-hero-copy absolute inset-0 z-20 flex items-center p-6 md:p-12" style={{justifyContent: slide.align === "center" ? "center" : slide.align === "right" ? "flex-end" : "flex-start", textAlign: slide.align, backgroundColor: `rgb(0 0 0 / ${slide.overlay / 100})`}}>
               <div className="max-w-xl space-y-3">
                 {slide.heading && (
                   <h1 className="text-2xl md:text-4xl font-extrabold text-white tracking-tight uppercase">
@@ -171,7 +174,7 @@ export function DarkJeansHero({ hero, onShopClick, preview = false }: HeroProps)
                   <div className="pt-2">
                     <span className="dj-btn-pill text-xs !py-2 !px-5 inline-flex items-center gap-1.5">
                       {slide.ctaLabel}
-                      <ArrowRight size={14} className="text-[#D9AC61]" />
+                      <ArrowRight size={14} className="text-[var(--dj-gold)]" />
                     </span>
                   </div>
                 )}
@@ -184,7 +187,7 @@ export function DarkJeansHero({ hero, onShopClick, preview = false }: HeroProps)
         {slides.length > 1 && (
           <>
             {/* Desktop Carousel Indicators & Controls */}
-            <div className="hidden md:flex absolute bottom-4 left-6 z-30 items-center gap-3 bg-black/60 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/10 text-xs font-mono text-zinc-300">
+            <div className="dj-hero-controls hidden md:flex absolute bottom-4 left-6 z-30 items-center gap-3 text-xs font-mono">
               <span className="font-bold text-white tracking-widest">
                 {padZero(currentIndex + 1)} / {padZero(slides.length)}
               </span>
@@ -193,7 +196,7 @@ export function DarkJeansHero({ hero, onShopClick, preview = false }: HeroProps)
                   type="button"
                   onClick={prevSlide}
                   aria-label="Slide sebelumnya"
-                  className="p-1 hover:text-[#D9AC61] transition-colors"
+                  className="p-1 hover:text-[var(--dj-gold)] transition-colors"
                 >
                   <ChevronLeft size={16} />
                 </button>
@@ -201,7 +204,7 @@ export function DarkJeansHero({ hero, onShopClick, preview = false }: HeroProps)
                   type="button"
                   onClick={nextSlide}
                   aria-label="Slide berikutnya"
-                  className="p-1 hover:text-[#D9AC61] transition-colors"
+                  className="p-1 hover:text-[var(--dj-gold)] transition-colors"
                 >
                   <ChevronRight size={16} />
                 </button>
@@ -213,7 +216,7 @@ export function DarkJeansHero({ hero, onShopClick, preview = false }: HeroProps)
               {slides.map((_, i) => (
                 <span
                   key={i}
-                  className={`h-1.5 rounded-full transition-all duration-300 ${
+                  className={`h-1.5 rounded-full transition-[width,background-color] duration-150 motion-reduce:transition-none ${
                     i === currentIndex
                       ? "w-5 bg-[#D9AC61]"
                       : "w-1.5 bg-white/40"

@@ -37,9 +37,10 @@ import { ProductCard } from "@/components/storefront/product-card";
 vi.stubGlobal("React", React);
 
 describe("ProductCard interactive HTML invariants", () => {
-  it("renders wishlist control next to the image link, never nested in an anchor", () => {
+  it.each(["default", "dark-jeans"] as const)("%s: wishlist and cart controls stay outside product links", (variant) => {
     const view = render(
       React.createElement(ProductCard, {
+        variant,
         product: {
           id: "p1",
           slug: "shirt",
