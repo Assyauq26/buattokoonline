@@ -282,13 +282,13 @@ export async function cleanupBranding() {
         SELECT 1 FROM "StoreAppearance" AS appearance
         WHERE appearance."key" = 'primary'
           AND (
-            (appearance."draft"->'identity'->>'logoAssetId' = asset."id"::text OR appearance."draft"->'collections' @> jsonb_build_array(jsonb_build_object('backgroundId', asset."id"::text)) OR appearance."draft"->'collections' @> jsonb_build_array(jsonb_build_object('cutoutId', asset."id"::text)))
-            OR (appearance."published"->'identity'->>'logoAssetId' = asset."id"::text OR appearance."published"->'collections' @> jsonb_build_array(jsonb_build_object('backgroundId', asset."id"::text)) OR appearance."published"->'collections' @> jsonb_build_array(jsonb_build_object('cutoutId', asset."id"::text)))
+            (appearance."draft"->'identity'->>'logoAssetId' = asset."id"::text OR appearance."draft"->'darkJeans'->'promoBanner'->>'desktopAssetId' = asset."id"::text OR appearance."draft"->'darkJeans'->'promoBanner'->>'mobileAssetId' = asset."id"::text OR appearance."draft"->'collections' @> jsonb_build_array(jsonb_build_object('backgroundId', asset."id"::text)) OR appearance."draft"->'collections' @> jsonb_build_array(jsonb_build_object('cutoutId', asset."id"::text)))
+            OR (appearance."published"->'identity'->>'logoAssetId' = asset."id"::text OR appearance."published"->'darkJeans'->'promoBanner'->>'desktopAssetId' = asset."id"::text OR appearance."published"->'darkJeans'->'promoBanner'->>'mobileAssetId' = asset."id"::text OR appearance."published"->'collections' @> jsonb_build_array(jsonb_build_object('backgroundId', asset."id"::text)) OR appearance."published"->'collections' @> jsonb_build_array(jsonb_build_object('cutoutId', asset."id"::text)))
           )
       )
       AND NOT EXISTS (
         SELECT 1 FROM "StoreAppearanceRevision" AS revision
-        WHERE (revision."config"->'identity'->>'logoAssetId' = asset."id"::text OR revision."config"->'collections' @> jsonb_build_array(jsonb_build_object('backgroundId', asset."id"::text)) OR revision."config"->'collections' @> jsonb_build_array(jsonb_build_object('cutoutId', asset."id"::text)))
+        WHERE (revision."config"->'identity'->>'logoAssetId' = asset."id"::text OR revision."config"->'darkJeans'->'promoBanner'->>'desktopAssetId' = asset."id"::text OR revision."config"->'darkJeans'->'promoBanner'->>'mobileAssetId' = asset."id"::text OR revision."config"->'collections' @> jsonb_build_array(jsonb_build_object('backgroundId', asset."id"::text)) OR revision."config"->'collections' @> jsonb_build_array(jsonb_build_object('cutoutId', asset."id"::text)))
       )
     ORDER BY asset."expiresAt" ASC, asset."id" ASC
     LIMIT 100

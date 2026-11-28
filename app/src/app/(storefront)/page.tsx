@@ -16,6 +16,7 @@ import { getPublishedAppearance } from "@/modules/appearance/published";
 import { fashionFrame } from "@/modules/catalog/fashion-catalog";
 import { FashionCatalog } from "@/components/fashion/catalog";
 import { DarkJeansCatalog } from "@/components/dark-jeans/catalog";
+import { resolvePromoVoucherById } from "@/modules/promotions/dark-jeans-voucher";
 import "./home.css";
 
 export const metadata = { alternates: { canonical: "/" } };
@@ -52,6 +53,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       productSource === "featured" && featured.items.length > 0
         ? featured.items
         : latest.items.slice(0, config.darkJeans?.newArrival?.displayCount || 4);
+    const promo = config.darkJeans?.promoBanner;
+    const promoVoucher =
+      promo?.enabled && promo.displayMode === "voucher" && promo.voucherId
+        ? await resolvePromoVoucherById(promo.voucherId)
+        : null;
 
     return (
       <DarkJeansCatalog
@@ -60,6 +66,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         products={darkJeansItems.map(toCardData)}
         wishlistIds={wl}
         campaign={campaign}
+        promoVoucher={promoVoucher}
         config={config}
       />
     );

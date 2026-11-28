@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FashionFrame } from "@/modules/catalog/fashion-catalog";
 import { readFashionPreview } from "@/modules/appearance/fashion-preview";
+import { readDarkJeansVoucherPreview } from "@/modules/appearance/dark-jeans-actions";
+import type { PublicPromoVoucher } from "@/modules/promotions/dark-jeans-voucher";
 import { useRouter } from "next/navigation";
 import {
   appearanceSchema,
@@ -97,7 +99,9 @@ export function AppearanceEditor({
     return () => window.removeEventListener("message", receive);
   }, [nonce]);
   const [previewFrame,setPreviewFrame] = useState<FashionFrame | null>(null);
+  const [djVoucher, setDjVoucher] = useState<PublicPromoVoucher | null>(null);
   const collectionKey = JSON.stringify(draft.collections?.map(({id,source,category})=>[id,source,category]));
+  const djVoucherId = draft.darkJeans?.promoBanner?.displayMode === "voucher" ? draft.darkJeans?.promoBanner?.voucherId ?? null : null;
   useEffect(()=>{
     let active=true;
     setPreviewFrame(null);
@@ -108,9 +112,31 @@ export function AppearanceEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[collectionKey,draft.themeId,validation.success]);
   useEffect(()=>{
+    let active=true;
+    if (draft.themeId !== "dark-jeans" || !djVoucherId) {
+      setDjVoucher(null);
+      return;
+    }
+    void readDarkJeansVoucherPreview(djVoucherId).then(v=>{if(active)setDjVoucher(v);}).catch(()=>{if(active)setDjVoucher(null);});
+    return ()=>{active=false;};
+  },[draft.themeId,djVoucherId]);
+  useEffect(()=>{
     const receive=async(e:MessageEvent)=>{
-      if(!nonce || e.source!==iframe.current?.contentWindow || e.origin!=="null" || e.data?.nonce!==nonce || !e.ports[0] || !validation.success || draft.themeId!=="immersive-fashion")return;
+      if(!nonce || e.source!==iframe.current?.contentWindow || e.origin!=="null" || e.data?.nonce!==nonce || !e.ports[0] || !validation.success)return;
       const {type,id,pos}=e.data, port=e.ports[0];
+      if(type==="dark-jeans-asset" && draft.themeId==="dark-jeans"){
+        try{
+          const pb = draft.darkJeans?.promoBanner;
+          if(!id || (pb?.desktopAssetId!==id && pb?.mobileAssetId!==id)) throw Error();
+          const response=await fetch("/api/v1/admin/store-branding/"+id,{cache:"no-store"});
+          if(!response.ok)throw Error();
+          const value=await response.arrayBuffer();
+          if(value.byteLength>5242880)throw Error();
+          port.postMessage({ok:true,value});
+        }catch{port.postMessage({ok:false});}finally{port.close();}
+        return;
+      }
+      if(draft.themeId!=="immersive-fashion")return;
       if(type!=="fashion-position" && type!=="fashion-asset")return;
       try{
         let value;
@@ -160,8 +186,9 @@ export function AppearanceEditor({
       nonce: string;
       config: StoreAppearanceV1;
       frame: FashionFrame | null;
+      djVoucher: PublicPromoVoucher | null;
       logo?: ArrayBuffer;
-    } = { type: "appearance", nonce, frame:previewFrame, config: validation.data };
+    } = { type: "appearance", nonce, frame:previewFrame, djVoucher, config: validation.data };
     if (sentLogo.current !== logoId) {
       if (logoBytes?.id === logoId) {
         message.logo = logoBytes.bytes;
@@ -169,7 +196,7 @@ export function AppearanceEditor({
       } else sentLogo.current = null;
     }
     iframe.current?.contentWindow?.postMessage(message, "*");
-  }, [validation, ready, nonce, logoId, logoBytes, previewFrame]);
+  }, [validation, ready, nonce, logoId, logoBytes, previewFrame, djVoucher]);
   async function history(before?: number) {
     const r = await appearanceHistory(before);
     if (r.ok && r.data)

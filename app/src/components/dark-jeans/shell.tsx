@@ -25,6 +25,7 @@ import {
   StoreFrontIcon,
 } from "./icons";
 import { StoreLogo, useAppearance } from "@/components/appearance/context";
+import { safeFooterHref } from "@/modules/appearance/schema";
 import { CART_COUNT_EVENT } from "@/modules/cart/cart-events";
 
 function renderAnnouncementIcon(icon?: string) {
@@ -161,17 +162,30 @@ export function DarkJeansShell({
 
   const storeName = config?.identity?.name || "Toko Anda";
   const storeTagline = config?.identity?.tagline || config?.footer?.tagline || "";
+  const storeDescription = config?.identity?.description || "";
   const storeAddress = config?.identity?.operationalAddress || "";
+  const storeHours = config?.identity?.serviceHours || "";
+  const storeWhatsapp =
+    config?.identity?.showWhatsApp && config?.identity?.whatsapp
+      ? config.identity.whatsapp
+      : "";
 
   const isHomepage = path === "/";
 
-  // Footer links
+  // Footer links & visibility (preserve legacy defaults ONLY when undefined; honor empty [] and visible: false)
   const footerConfig = config?.darkJeans?.footer;
+  const footerEnabled = footerConfig?.enabled !== false;
+  const showStoreIdentity = footerConfig?.showStoreIdentity !== false;
+  const showQuickLinks = footerConfig?.showQuickLinks !== false;
+  const showCustomerCare = footerConfig?.showCustomerCare !== false;
+  const showOurStore = footerConfig?.showOurStore !== false;
+  const showLegalLinks = footerConfig?.showLegalLinks !== false;
+
   const quickLinksTitle = footerConfig?.quickLinksTitle || "Quick Link";
   const customerCareTitle = footerConfig?.customerCareTitle || "Customer Care";
   const quickLinks =
-    footerConfig?.quickLinks && footerConfig.quickLinks.length > 0
-      ? footerConfig.quickLinks.filter((l) => l.visible)
+    footerConfig?.quickLinks !== undefined
+      ? footerConfig.quickLinks.filter((l) => l.visible && safeFooterHref(l.href))
       : [
           { id: "ql-1", label: "Home", href: "/" },
           { id: "ql-2", label: "Shop", href: "/shop" },
@@ -180,8 +194,8 @@ export function DarkJeansShell({
           { id: "ql-5", label: "Promo", href: "/shop?flash=1" },
         ];
   const customerCareLinks =
-    footerConfig?.customerCare && footerConfig.customerCare.length > 0
-      ? footerConfig.customerCare.filter((l) => l.visible)
+    footerConfig?.customerCare !== undefined
+      ? footerConfig.customerCare.filter((l) => l.visible && safeFooterHref(l.href))
       : [
           { id: "cc-1", label: "Cara Belanja", href: "/account/help" },
           { id: "cc-2", label: "Pengiriman", href: "/account/help" },
@@ -189,6 +203,16 @@ export function DarkJeansShell({
           { id: "cc-4", label: "Retur & Refund", href: "/account/help" },
           { id: "cc-5", label: "FAQ", href: "/account/help" },
         ];
+  const termsLabel = footerConfig?.termsLabel || "Syarat & Ketentuan";
+  const termsHref =
+    footerConfig?.termsHref && safeFooterHref(footerConfig.termsHref)
+      ? footerConfig.termsHref
+      : "/syarat-ketentuan";
+  const privacyLabel = footerConfig?.privacyLabel || "Kebijakan Privasi";
+  const privacyHref =
+    footerConfig?.privacyHref && safeFooterHref(footerConfig.privacyHref)
+      ? footerConfig.privacyHref
+      : "/kebijakan-privasi";
 
   return (
     <div className="dj-shell flex flex-col min-h-screen">
@@ -458,10 +482,12 @@ export function DarkJeansShell({
       </main>
 
       {/* 4. FOOTER (Matching Mockup 4 Compact Columns + Copyright) */}
+      {footerEnabled && (
       <footer className="dj-footer mt-auto">
         <div className="dj-container dj-footer-columns">
           
           {/* Column 1: Store Brand & Socials */}
+          {showStoreIdentity && (
           <div className="flex flex-col gap-3">
             <Link href="/" className="inline-block">
               {config?.identity?.logoAssetId ? (
@@ -477,6 +503,11 @@ export function DarkJeansShell({
                 {storeTagline}
               </p>
             )}
+            {storeDescription && (
+              <p className="text-[11px] text-zinc-500 max-w-xs line-clamp-2">
+                {storeDescription}
+              </p>
+            )}
             {footerSocials.length > 0 && (
               <div className="flex items-center gap-2.5 mt-2 text-zinc-400">
                 {footerSocials.map((s) => (
@@ -484,7 +515,7 @@ export function DarkJeansShell({
                     key={s.platform}
                     href={s.url}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="dj-icon-btn !w-8 !h-8 text-zinc-300 hover:text-[var(--dj-gold)]"
                     aria-label={s.platform}
                   >
@@ -498,8 +529,10 @@ export function DarkJeansShell({
               </div>
             )}
           </div>
+          )}
 
           {/* Column 2: Quick Links */}
+          {showQuickLinks && quickLinks.length > 0 && (
           <div className="flex flex-col gap-2.5">
             <h4 className="text-xs font-bold tracking-wider text-white uppercase font-display">
               {quickLinksTitle}
@@ -507,15 +540,28 @@ export function DarkJeansShell({
             <ul className="flex flex-col gap-1.5 text-xs text-zinc-400">
               {quickLinks.map((l) => (
                 <li key={l.id}>
-                  <Link href={l.href} className="hover:text-white transition-colors">
-                    {l.label}
-                  </Link>
+                  {l.href.startsWith("/") ? (
+                    <Link href={l.href} className="hover:text-white transition-colors">
+                      {l.label}
+                    </Link>
+                  ) : (
+                    <a
+                      href={l.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-white transition-colors"
+                    >
+                      {l.label}
+                    </a>
+                  )}
                 </li>
               ))}
             </ul>
           </div>
+          )}
 
           {/* Column 3: Customer Care */}
+          {showCustomerCare && customerCareLinks.length > 0 && (
           <div className="flex flex-col gap-2.5">
             <h4 className="text-xs font-bold tracking-wider text-white uppercase font-display">
               {customerCareTitle}
@@ -523,44 +569,71 @@ export function DarkJeansShell({
             <ul className="flex flex-col gap-1.5 text-xs text-zinc-400">
               {customerCareLinks.map((l) => (
                 <li key={l.id}>
-                  <Link href={l.href} className="hover:text-white transition-colors">
-                    {l.label}
-                  </Link>
+                  {l.href.startsWith("/") ? (
+                    <Link href={l.href} className="hover:text-white transition-colors">
+                      {l.label}
+                    </Link>
+                  ) : (
+                    <a
+                      href={l.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-white transition-colors"
+                    >
+                      {l.label}
+                    </a>
+                  )}
                 </li>
               ))}
             </ul>
           </div>
+          )}
 
           {/* Column 4: Our Store */}
+          {showOurStore && (
           <div className="flex flex-col gap-2.5">
             <h4 className="text-xs font-bold tracking-wider text-white uppercase font-display">
               Our Store
             </h4>
             <div className="text-xs text-zinc-400 leading-relaxed space-y-1">
               <p className="text-white font-semibold">{storeName}</p>
-              {storeAddress ? (
-                <p>{storeAddress}</p>
-              ) : (
-                <p className="text-zinc-500 italic">Informasi toko</p>
-              )}
+              {storeAddress && <p>{storeAddress}</p>}
+              {storeHours && <p className="text-zinc-500">{storeHours}</p>}
+              {storeWhatsapp && <p className="text-zinc-400">WhatsApp: {storeWhatsapp}</p>}
             </div>
           </div>
+          )}
 
         </div>
 
         {/* Bottom Bar: Copyright & Legal */}
         <div className="dj-container dj-footer-bottom flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
           <p>© {new Date().getFullYear()} {storeName}. All rights reserved.</p>
+          {showLegalLinks && (
           <div className="flex items-center gap-4 text-zinc-500 text-[11px]">
-            <Link href="/syarat-ketentuan" className="hover:text-zinc-300">
-              Syarat &amp; Ketentuan
-            </Link>
-            <Link href="/kebijakan-privasi" className="hover:text-zinc-300">
-              Kebijakan Privasi
-            </Link>
+            {termsHref.startsWith("/") ? (
+              <Link href={termsHref} className="hover:text-zinc-300">
+                {termsLabel}
+              </Link>
+            ) : (
+              <a href={termsHref} target="_blank" rel="noopener noreferrer" className="hover:text-zinc-300">
+                {termsLabel}
+              </a>
+            )}
+            {privacyHref.startsWith("/") ? (
+              <Link href={privacyHref} className="hover:text-zinc-300">
+                {privacyLabel}
+              </Link>
+            ) : (
+              <a href={privacyHref} target="_blank" rel="noopener noreferrer" className="hover:text-zinc-300">
+                {privacyLabel}
+              </a>
+            )}
           </div>
+          )}
         </div>
       </footer>
+      )}
 
     </div>
   );

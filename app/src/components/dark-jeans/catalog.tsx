@@ -9,6 +9,7 @@ import { DarkJeansTrustNewsletter } from "./trust-newsletter";
 import type { HeroConfig } from "@/modules/hero/schema";
 import type { ProductCardData } from "@/components/storefront/product-card";
 import type { CampaignClock } from "@/modules/promotions/campaign.validation";
+import type { PublicPromoVoucher } from "@/modules/promotions/dark-jeans-voucher";
 import type { StoreAppearanceV1 } from "@/modules/appearance/schema";
 
 const PREVIEW_PRODUCTS: ProductCardData[] = [
@@ -68,8 +69,10 @@ export function DarkJeansCatalog({
   products = [],
   wishlistIds,
   campaign,
+  promoVoucher,
   config,
   preview = false,
+  previewAssets,
 }: {
   hero?: {
     config: HeroConfig;
@@ -79,8 +82,10 @@ export function DarkJeansCatalog({
   products?: ProductCardData[];
   wishlistIds?: Set<string>;
   campaign?: CampaignClock | null;
+  promoVoucher?: PublicPromoVoucher | null;
   config?: StoreAppearanceV1;
   preview?: boolean;
+  previewAssets?: Record<string, string>;
 }) {
   const catalogProducts =
     products.length > 0 ? products : preview ? PREVIEW_PRODUCTS : [];
@@ -104,8 +109,10 @@ export function DarkJeansCatalog({
       {/* 4. Special Promo Banner (Full Background Artwork) */}
       <DarkJeansPromoBanner
         campaign={campaign}
+        promoVoucher={promoVoucher}
         config={config?.darkJeans?.promoBanner}
         preview={preview}
+        previewAssets={previewAssets}
       />
 
       {/* 5. Trust Pillars & Brand Calligraphy */}

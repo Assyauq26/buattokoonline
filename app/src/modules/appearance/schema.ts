@@ -149,6 +149,17 @@ export function safeInternalUrl(value: string): boolean {
     return false;
   }
 }
+export function safeFooterHref(value: string): boolean {
+  if (!value) return false;
+  if (value.startsWith("/")) return safeInternalUrl(value);
+  if (value.length > 240) return false;
+  try {
+    const u = new URL(value);
+    return u.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
 const label = z.string().trim().min(1).max(60);
 const icon = z.enum(["home", "shop", "cart", "account", "heart", "star"]);
 export const CORE_HREFS = {
@@ -278,12 +289,18 @@ export const darkJeansPromoSchema = z
     desktopAssetId: z.string().uuid().nullable().optional(),
     mobileAssetId: z.string().uuid().nullable().optional(),
     altText: z.string().max(120).default("Special Promo"),
-    displayMode: z.enum(["artwork", "overlay"]).default("artwork"),
+    displayMode: z.enum(["artwork", "overlay", "voucher"]).default("artwork"),
+    eyebrow: z.string().max(40).default("SPECIAL PROMO").optional(),
+    voucherId: z.string().max(64).nullable().optional(),
     heading: z.string().max(60).default("DISKON"),
     highlightedDiscount: z.string().max(20).default("50%"),
     description: z.string().max(160).default("UPGRADE STYLE, SAVE MORE!"),
     ctaLabel: z.string().max(40).default("SHOP NOW"),
-    ctaHref: z.string().max(240).default("/shop"),
+    ctaHref: z
+      .string()
+      .max(240)
+      .refine((v) => !v || safeFooterHref(v), "Gunakan rute internal (/...) atau URL https:// yang valid")
+      .default("/shop"),
     alignment: z.enum(["left", "center", "right"]).default("left"),
     overlayOpacity: z.number().int().min(0).max(100).default(0),
     campaignId: z.string().optional(),
@@ -306,8 +323,11 @@ export type TrustFeatureItem = z.infer<typeof trustFeatureItemSchema>;
 export const footerLinkSchema = z
   .object({
     id: z.string().regex(/^[a-z0-9-]{1,40}$/),
-    label: z.string().max(60),
-    href: z.string().max(240),
+    label: z.string().trim().min(1).max(60),
+    href: z
+      .string()
+      .max(240)
+      .refine(safeFooterHref, "Gunakan rute internal (/...) atau URL https:// yang valid"),
     visible: z.boolean().default(true),
   })
   .strict();
@@ -329,10 +349,28 @@ export const darkJeansConfigSchema = z
       .optional(),
     footer: z
       .object({
+        enabled: z.boolean().default(true).optional(),
+        showStoreIdentity: z.boolean().default(true).optional(),
+        showQuickLinks: z.boolean().default(true).optional(),
+        showCustomerCare: z.boolean().default(true).optional(),
+        showOurStore: z.boolean().default(true).optional(),
+        showLegalLinks: z.boolean().default(true).optional(),
         quickLinksTitle: z.string().max(40).default("Quick Link"),
         customerCareTitle: z.string().max(40).default("Customer Care"),
         quickLinks: z.array(footerLinkSchema).max(10).optional(),
         customerCare: z.array(footerLinkSchema).max(10).optional(),
+        termsLabel: z.string().max(40).optional(),
+        termsHref: z
+          .string()
+          .max(240)
+          .refine((v) => !v || safeFooterHref(v), "URL tidak valid")
+          .optional(),
+        privacyLabel: z.string().max(40).optional(),
+        privacyHref: z
+          .string()
+          .max(240)
+          .refine((v) => !v || safeFooterHref(v), "URL tidak valid")
+          .optional(),
       })
       .strict()
       .optional(),
@@ -391,16 +429,16 @@ export function defaultDarkJeansConfig(): DarkJeansConfig {
       quickLinks: [
         { id: "ql-1", label: "Home", href: "/", visible: true },
         { id: "ql-2", label: "Shop", href: "/shop", visible: true },
-        { id: "ql-3", label: "Kategori", href: "/shop", visible: true },
-        { id: "ql-4", label: "Brand", href: "/shop", visible: true },
+        { id: "ql-3", label: "Pencarian", href: "/search", visible: true },
+        { id: "ql-4", label: "Wishlist", href: "/wishlist", visible: true },
         { id: "ql-5", label: "Promo", href: "/shop?flash=1", visible: true },
       ],
       customerCare: [
-        { id: "cc-1", label: "Cara Belanja", href: "/account/help", visible: true },
-        { id: "cc-2", label: "Pengiriman", href: "/account/help", visible: true },
-        { id: "cc-3", label: "Pembayaran", href: "/account/help", visible: true },
-        { id: "cc-4", label: "Retur & Refund", href: "/account/help", visible: true },
-        { id: "cc-5", label: "FAQ", href: "/account/help", visible: true },
+        { id: "cc-1", label: "Cara Belanja", href: "/shop", visible: true },
+        { id: "cc-2", label: "Lacak Pesanan", href: "/orders", visible: true },
+        { id: "cc-3", label: "Voucher Promo", href: "/account/vouchers", visible: true },
+        { id: "cc-4", label: "Pusat Bantuan", href: "/account/help", visible: true },
+        { id: "cc-5", label: "Akun Saya", href: "/account", visible: true },
       ],
     },
   };
