@@ -51,12 +51,14 @@ def main(expected):
         styles=''.join(urllib.request.urlopen('https://hubify.web.id'+p,timeout=20).read().decode() for p in page.styles if p.startswith('/'))
         assert 'data-adaptive' in styles and 'aspect-ratio' in styles
         results.append(dict(path=path,status=200,productHeaderOwnership=page.product,adaptiveGallery=page.adaptive))
-    _,final=get('/wishlist');assert '/login' in final
+    wishlist,_=get('/wishlist')
+    assert '/login?redirectTo=/wishlist' in wishlist.links
+    assert 'Masuk untuk melihat wishlist' in ' '.join(wishlist.empty_text)
     with urllib.request.urlopen('https://buattokosendiri.web.id/api/platform/health',timeout=15) as response:assert json.load(response)['ok']
     logs=subprocess.check_output(['docker','logs','single-store-app-1'],stderr=subprocess.STDOUT,text=True)
     errors=re.findall(r'(?:TypeError|ReferenceError|PrismaClientInitializationError|PrismaClientKnownRequestError|UnhandledPromiseRejection)',logs)
     assert not errors,'application error names found; review private logs'
-    result=dict(sha=expected,readOnly=True,browserUsed=False,databaseMigrationsExecuted=False,platformHealthy=True,wishlistAnonymousRedirect=True,runtimeErrorNames=errors,categories=len(rows['category']),brands=len(rows['brand']),routes=results,visualLayoutVerified=False)
+    result=dict(sha=expected,readOnly=True,browserUsed=False,databaseMigrationsExecuted=False,platformHealthy=True,wishlistAnonymousLoginGate=True,runtimeErrorNames=errors,categories=len(rows['category']),brands=len(rows['brand']),routes=results,visualLayoutVerified=False)
     Path('/var/backups/btos-legacy-recovery/hubify-ui-http-proof.json').write_text(json.dumps(result,indent=2));print(json.dumps(result,indent=2))
 
 if __name__=='__main__':
