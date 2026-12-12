@@ -48,18 +48,28 @@ def main(action):
     with open('/run/single-store-operation.lock','w') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         if action=='prepare':
-            assert not ROOT.exists() and not RECEIPT.exists()
+            assert not RECEIPT.exists()
             archive=Path('/home/ubuntu/store-v193-approved.tar.gz');assert sha(archive)==DIGEST
             old=load(CFG/'version.json');assert old['version']=='1.8.1' and old['source_sha']=='0a4e16c2e4590c7a7413f07ff71b7523824b294d'
             assert old['migrations']==ledger()
             backup=Path('/var/backups/single-store/20261212-083736-e80c1752');assert (backup/'backup.json').exists()
-            ROOT.mkdir(mode=0o700,parents=True)
-            cmd(['git','init',ROOT]);cmd(['git','-C',ROOT,'remote','add','origin','https://github.com/Assyauq26/buattokoonline.git'])
-            cmd(['git','-C',ROOT,'fetch','--depth','1','origin',SHA],timeout=300);cmd(['git','-C',ROOT,'checkout','--detach',SHA])
+            if not ROOT.exists():
+                ROOT.mkdir(mode=0o700,parents=True)
+                cmd(['git','init',ROOT]);cmd(['git','-C',ROOT,'remote','add','origin','https://github.com/Assyauq26/buattokoonline.git'])
+                cmd(['git','-C',ROOT,'fetch','--depth','1','origin',SHA],timeout=300);cmd(['git','-C',ROOT,'checkout','--detach',SHA])
             assert cmd(['git','-C',ROOT,'rev-parse','HEAD'])==SHA
+            assert not cmd(['git','-C',ROOT,'diff','HEAD','--'])
             with tarfile.open(archive) as tar:
                 manifest=json.load(tar.extractfile('release.json'));assert manifest['source_sha']==SHA and manifest['version']=='1.9.3'
-                for path,digest in manifest['files'].items():assert sha(ROOT/path)==digest
+                for path,digest in manifest['files'].items():
+                    actual=sha(ROOT/path)
+                    if actual!=digest:
+                        # One historical evidence JSON was packed with Windows
+                        # CRLF. Exact GitHub checkout is canonical; no code/SQL
+                        # normalization or generic digest exception is allowed.
+                        assert path=='docs/assets/updater-readiness/candidate-integrity.json'
+                        assert tar.extractfile(path).read().replace(b'\r\n',b'\n')==(ROOT/path).read_bytes()
+                        manifest['files'][path]=actual
             assert all(manifest['migrations'].get(n)==h for n,h in old['migrations'].items())
             assert set(manifest['migrations'])-set(old['migrations'])==NEW
             for name in NEW:
