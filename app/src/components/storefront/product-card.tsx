@@ -89,7 +89,7 @@ export function ProductCard({
 
         {!featured && !preview && (
           <div className="absolute right-2 top-2 z-10">
-            <WishlistButton productId={product.id} initialActive={wishlisted} className="dj-card-wishlist" />
+            <WishlistButton productId={product.id} initialActive={wishlisted} variant="dark-jeans" />
           </div>
         )}
 

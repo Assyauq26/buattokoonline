@@ -16,17 +16,16 @@ import {
   Tag,
   Star,
   Heart,
-  ChevronDown,
 } from "lucide-react";
 import {
   TikTokIcon,
   InstagramIcon,
   YouTubeIcon,
-  StoreFrontIcon,
 } from "./icons";
 import { StoreLogo, useAppearance } from "@/components/appearance/context";
 import { safeFooterHref } from "@/modules/appearance/schema";
 import { CART_COUNT_EVENT } from "@/modules/cart/cart-events";
+import { DARK_JEANS_NAV, activeCatalogNavIndex, catalogNavLinks } from "./navigation";
 
 function renderAnnouncementIcon(icon?: string) {
   switch (icon) {
@@ -89,44 +88,16 @@ export function DarkJeansShell({
 
   // Nav links: Use native Hubify routes
   const configuredLinks = config?.header?.links?.filter((l) => l.visible);
-  const navLinks =
+  const navLinks = catalogNavLinks(
     configuredLinks && configuredLinks.length > 0
       ? configuredLinks.map((l) => ({
           id: l.id,
           label: l.label,
           href: l.href,
         }))
-      : [
-          { id: "home", label: "Home", href: "/" },
-          { id: "shop", label: "Shop", href: "/shop" },
-          { id: "category", label: "Kategori", href: "/shop" },
-          { id: "brand", label: "Brand", href: "/shop" },
-          { id: "promo", label: "Promo", href: "/shop?flash=1" },
-        ];
-
-  // Deterministic active nav resolution (only ONE menu active at a time)
-  function isLinkActive(item: { id: string; href: string }) {
-    if (preview) return item.id === "home";
-
-    const isFlashQuery = searchParams?.get("flash") === "1";
-    if (item.id === "promo" || item.href.includes("flash=1")) {
-      return pathname === "/shop" && isFlashQuery;
-    }
-
-    if (item.id === "shop" && pathname === "/shop") {
-      return !isFlashQuery && !searchParams?.get("category") && !searchParams?.get("brand");
-    }
-
-    if (item.id === "home" && pathname === "/") {
-      return true;
-    }
-
-    if (item.href === pathname) {
-      return true;
-    }
-
-    return false;
-  }
+      : DARK_JEANS_NAV);
+  const activeNavIndex = activeCatalogNavIndex(navLinks, path, new URLSearchParams(preview ? "" : searchParams?.toString()));
+  const isProductPage = path.startsWith("/product/");
 
   // Structured announcement items
   const djAnnouncementItems = config?.darkJeans?.announcementItems?.filter((i) => i.visible);
@@ -189,8 +160,8 @@ export function DarkJeansShell({
       : [
           { id: "ql-1", label: "Home", href: "/" },
           { id: "ql-2", label: "Shop", href: "/shop" },
-          { id: "ql-3", label: "Kategori", href: "/shop" },
-          { id: "ql-4", label: "Brand", href: "/shop" },
+          { id: "ql-3", label: "Kategori", href: "/category" },
+          { id: "ql-4", label: "Brand", href: "/brand" },
           { id: "ql-5", label: "Promo", href: "/shop?flash=1" },
         ];
   const customerCareLinks =
@@ -215,7 +186,7 @@ export function DarkJeansShell({
       : "/kebijakan-privasi";
 
   return (
-    <div className="dj-shell flex flex-col min-h-screen">
+    <div className="dj-shell flex flex-col min-h-screen" data-product-page={isProductPage || undefined}>
       
       {/* 1. TOP ANNOUNCEMENT BAR (Normal flow, scrolls away naturally) */}
       {announcementItems.length > 0 && (
@@ -298,12 +269,13 @@ export function DarkJeansShell({
 
           {/* DESKTOP CENTER: Native Navigation Menus */}
           <nav className="dj-header-nav hidden lg:flex items-center">
-            {navLinks.map((item) => {
-              const active = isLinkActive(item);
+            {navLinks.map((item, index) => {
+              const active = index === activeNavIndex;
               return (
                 <Link
                   key={item.id}
                   href={item.href}
+                  aria-current={active ? "page" : undefined}
                   className={`dj-nav-link text-sm font-medium transition-colors relative py-1 ${
                     active ? "text-white active" : "text-zinc-300 hover:text-white"
                   }`}
@@ -431,12 +403,13 @@ export function DarkJeansShell({
 
               {/* Navigation list */}
               <nav className="flex flex-col gap-1 py-4">
-                {navLinks.map((item) => {
-                  const active = isLinkActive(item);
+                {navLinks.map((item, index) => {
+                  const active = index === activeNavIndex;
                   return (
                     <Link
                       key={item.id}
                       href={item.href}
+                      aria-current={active ? "page" : undefined}
                       onClick={() => setMobileMenuOpen(false)}
                       className={`flex items-center justify-between py-2.5 px-3 rounded-lg text-sm font-medium transition-colors ${
                         active
@@ -475,7 +448,7 @@ export function DarkJeansShell({
         {isHomepage ? (
           children
         ) : (
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-10 min-h-[60vh]">
+          <div className={`dj-page-content max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-10 min-h-[60vh]${isProductPage ? " dj-product-content" : ""}`}>
             {children}
           </div>
         )}

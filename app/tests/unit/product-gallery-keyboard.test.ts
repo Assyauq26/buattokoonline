@@ -32,7 +32,34 @@ vi.mock("@/components/storefront/product-selection", () => ({
   useProductSelection: () => selection,
 }));
 import { ProductGallery } from "@/components/storefront/product-gallery";
+import { naturalAspectRatio } from "@/components/storefront/gallery-ratio";
 vi.stubGlobal("React", React);
+it.each([[100,100],[400,300],[300,400],[1600,900],[900,1600]])("uses decoded %s×%s photo dimensions without cropping or forcing a square", (width, height) => {
+  const view = render(React.createElement(ProductGallery, { images: [{ url: "/ratio.webp", alt: "Ratio" }], name: "Item", adaptive: true }));
+  const image = view.getByRole("img");
+  Object.defineProperties(image, { naturalWidth: { value: width }, naturalHeight: { value: height } });
+  fireEvent.load(image);
+  expect((view.container.querySelector(".pdp-gallery-frame") as HTMLElement).style.aspectRatio).toBe(String(width / height));
+});
+it("switches cached ratios with thumbnails and swipe while legacy themes keep their original frame", () => {
+  const images = [{ url: "/square.webp", alt: "Square" }, { url: "/portrait.webp", alt: "Portrait" }];
+  const view = render(React.createElement(ProductGallery, { images, name: "Item", adaptive: true }));
+  for (const [alt,width,height] of [["Square",100,100],["Portrait",900,1600]] as const) {
+    const image = view.getByAltText(alt);Object.defineProperties(image, { naturalWidth: { value: width }, naturalHeight: { value: height } });fireEvent.load(image);
+  }
+  const frame = view.container.querySelector(".pdp-gallery-frame") as HTMLElement;
+  expect(frame.style.aspectRatio).toBe("1");
+  fireEvent.click(view.getByRole("button", { name: "Lihat foto produk 2 dari 2" }));
+  expect(frame.style.aspectRatio).toBe("0.5625");
+  const track = view.getByTestId("product-gallery-track");Object.defineProperty(track, "clientWidth", { value: 400 });
+  track.scrollLeft=0;fireEvent.scroll(track);
+  expect(frame.style.aspectRatio).toBe("1");
+  view.rerender(React.createElement(ProductGallery, { images, name: "Classic", adaptive: false }));
+  expect(frame.style.aspectRatio).toBe("");
+});
+it("ignores incomplete/invalid dimensions", () => {
+  for (const [width,height] of [[0,1],[1,0],[-1,2],[NaN,10],[Infinity,1]]) expect(naturalAspectRatio(width,height)).toBeUndefined();
+});
 afterEach(() => {
   cleanup();
   selection.image = null;

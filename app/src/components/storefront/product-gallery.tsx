@@ -5,16 +5,20 @@ import * as Dialog from "@radix-ui/react-dialog";
 import Image from "next/image";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { useProductSelection } from "./product-selection";
+import { naturalAspectRatio } from "./gallery-ratio";
 
 type Photo = { url: string; alt: string };
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-export function ProductGallery({ images, name, showProgress = true }: { images: Photo[]; name: string; showProgress?: boolean }) {
+export function ProductGallery({ images, name, showProgress = true, adaptive = false }: { images: Photo[]; name: string; showProgress?: boolean; adaptive?: boolean }) {
   const [zoom, setZoom] = useState(false);
   const [zoomInstant, setZoomInstant] = useState(false);
   const [active, setActive] = useState(0);
   const [failed, setFailed] = useState<string[]>([]);
   const [loaded, setLoaded] = useState<string[]>([]);
+  const [ratios, setRatios] = useState<Record<string, number>>({});
+  const [instantResize, setInstantResize] = useState(false);
+  const previousRatio = useRef<number>(1);
   const optionImage = useProductSelection()?.image;
   const track = useRef<HTMLDivElement>(null);
   const fullTrack = useRef<HTMLDivElement>(null);
@@ -38,11 +42,15 @@ export function ProductGallery({ images, name, showProgress = true }: { images: 
   currentIndex.current = index;
   const listKey = list.map((photo) => photo.url).join("\n");
   const count = list.length;
+  const activeRatio = ratios[list[index]?.url];
+  const displayedRatio = activeRatio ?? previousRatio.current;
+  useEffect(() => { if (activeRatio) previousRatio.current = activeRatio; }, [activeRatio]);
 
   function position(node: HTMLDivElement | null, target: number, smooth = false) {
     node?.scrollTo?.({ left: target * node.clientWidth, behavior: smooth && !reducedMotion() ? "smooth" : "instant" });
   }
   function navigate(target: number, keyboard = false) {
+    setInstantResize(keyboard);
     const next = Math.max(0, Math.min(count - 1, target));
     setActive(next);
     currentIndex.current = next;
@@ -80,7 +88,12 @@ export function ProductGallery({ images, name, showProgress = true }: { images: 
     if (!zoom) position(track.current, currentIndex.current);
   }, [zoom]);
   useEffect(() => {
+    let previousWidth = track.current?.clientWidth;
     const resize = () => {
+      // Height changes belong to the active photo, not a resize/snap request.
+      const width = track.current?.clientWidth;
+      if (width === previousWidth) return;
+      previousWidth = width;
       position(track.current, currentIndex.current);
       position(fullTrack.current, currentIndex.current);
     };
@@ -97,15 +110,24 @@ export function ProductGallery({ images, name, showProgress = true }: { images: 
       sizes={fullscreen ? "100vw" : "(max-width: 767px) 100vw, (max-width: 1280px) 50vw, 560px"}
       className="pdp-gallery-image" draggable={false}
       unoptimized={image.url.startsWith("/api/v1/product-images/")}
-      onLoad={() => setLoaded((previous) => previous.includes(image.url) ? previous : [...previous, image.url])}
+      onLoad={(event) => {
+        const ratio = naturalAspectRatio(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight);
+        if (ratio) setRatios(previous => previous[image.url] === ratio ? previous : { ...previous, [image.url]: ratio });
+        setLoaded((previous) => previous.includes(image.url) ? previous : [...previous, image.url]);
+      }}
       onError={() => setFailed((previous) => previous.includes(image.url) ? previous : [...previous, image.url])}
     />;
   }
 
-  return <div className="pdp-gallery min-w-0" data-testid="product-gallery" aria-busy={Boolean(list[index] && !loaded.includes(list[index].url))} aria-label="Galeri produk">
-    <div className="pdp-gallery-frame">
+  return <div className="pdp-gallery min-w-0" data-adaptive={adaptive || undefined} data-testid="product-gallery" aria-busy={Boolean(list[index] && !loaded.includes(list[index].url))} aria-label="Galeri produk">
+    <div className="pdp-gallery-frame" data-instant={instantResize || undefined} style={adaptive && count ? {
+      aspectRatio: displayedRatio,
+      // Only unusually tall artwork needs a viewport bound. Shrink the frame
+      // itself rather than putting a small photo inside a padded fixed frame.
+      width: displayedRatio < 0.35 ? `min(100%, calc(90svh * ${displayedRatio}))` : undefined,
+    } : undefined}>
       <div ref={track} className="pdp-gallery-track" data-testid="product-gallery-track" onScroll={onScroll} onKeyDown={onKeys}
-        onPointerDown={(event) => { pointer.current = { x: event.clientX, y: event.clientY, moved: false }; }}
+        onPointerDown={(event) => { setInstantResize(false); pointer.current = { x: event.clientX, y: event.clientY, moved: false }; }}
         onPointerMove={(event) => { if (pointer.current && (Math.abs(event.clientX - pointer.current.x) > 8 || Math.abs(event.clientY - pointer.current.y) > 8)) pointer.current.moved = true; }}
         onPointerCancel={() => { if (pointer.current) pointer.current.moved = true; }}>
         {list.map((image, i) => <button type="button" key={image.url} className="pdp-gallery-slide"

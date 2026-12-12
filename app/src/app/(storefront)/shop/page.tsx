@@ -18,12 +18,14 @@ type ShopPageProps = {
     flash?: string;
     sort?: string;
     page?: string;
+    category?: string;
+    brand?: string;
   }>;
 };
 
 export default async function ShopPage({ searchParams }: ShopPageProps) {
   const params = await searchParams;
-  if (!params.q && !params.flash && !params.sort && !params.page && (await getPublishedAppearance()).config.themeId === "immersive-fashion") redirect("/");
+  if (!params.q && !params.flash && !params.sort && !params.page && !params.category && !params.brand && (await getPublishedAppearance()).config.themeId === "immersive-fashion") redirect("/");
   const wishIdsPromise = getStorefrontUserContext().then((user) =>
     user ? wishlistProductIds(user.id) : [],
   );
@@ -32,6 +34,8 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
   const [result, wishIds] = await Promise.all([
     listProducts({
       search: params.q,
+      categorySlug: params.category,
+      brandSlug: params.brand,
       flashSale: params.flash === "1",
       sort,
       page: Number(params.page) || 1,
@@ -69,6 +73,8 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
         query={{
           ...(params.q ? { q: params.q } : {}),
           ...(params.flash ? { flash: "1" } : {}),
+          ...(params.category ? { category: params.category } : {}),
+          ...(params.brand ? { brand: params.brand } : {}),
         }}
       />
     </div>

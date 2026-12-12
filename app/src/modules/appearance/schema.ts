@@ -596,8 +596,8 @@ function monochromeDefault(): StoreAppearanceV1 {
       links: [
         { id: "home", label: "Home", href: "/", visible: true },
         { id: "shop", label: "Shop", href: "/shop", visible: true },
-        { id: "category", label: "Kategori", href: "/shop", visible: true },
-        { id: "brand", label: "Brand", href: "/shop", visible: true },
+        { id: "category", label: "Kategori", href: "/category", visible: true },
+        { id: "brand", label: "Brand", href: "/brand", visible: true },
         { id: "promo", label: "Promo", href: "/shop?flash=1", visible: true },
       ],
     },

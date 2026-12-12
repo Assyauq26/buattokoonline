@@ -260,7 +260,7 @@ export default async function ProductPage({ params }: ProductRouteProps) {
 
           <div className="pdp-hero">
             <div className="pdp-media">
-              <ProductGallery images={product.images} name={product.name} showProgress={appearance.config.themeId !== "immersive-fashion"} />
+              <ProductGallery images={product.images} name={product.name} showProgress={appearance.config.themeId !== "immersive-fashion"} adaptive={appearance.config.themeId === "dark-jeans"} />
             </div>
           </div>
 
