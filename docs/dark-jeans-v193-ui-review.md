@@ -1,5 +1,11 @@
 # Dark Jeans v1.9.3: ready for owner UI review
 
+Historical first candidate. The subsequent owner-reported UI bugs are fixed and
+live on Hubify at `df5714d473e54318f52908327acb862592b0b649`. Use
+[the current UI fix report](dark-jeans-ui-fixes-20261212.md) for the new package,
+deployment evidence and manual review checklist. The original package below is
+retained for history and is superseded for the next release review.
+
 Frozen candidate source: `0eafb82da8f39d9429425f95b67f992a35d5e1d1`.
 Artifact: `output/readiness/store-v1.9.3-candidate-recovery.tar.gz`.
 SHA256: `1193b79cdddc86742d54957fdd63a79993b7ca4c3bc6ec08254dfb5be2a8b295`.

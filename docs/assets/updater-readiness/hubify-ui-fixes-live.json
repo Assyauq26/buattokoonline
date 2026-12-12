@@ -1,0 +1,131 @@
+{
+  "deploymentSha": "df5714d473e54318f52908327acb862592b0b649",
+  "image": "sha256:22e7a923da0a467ad5389f2c0f00e0acc686d2efcfdb415c8b2b7d102a05f303",
+  "previousImageRetained": true,
+  "platformSha": "cd687e61bf61193ef04030b5f3edcaecc0263fc0",
+  "protectedConfigurationUnchanged": true,
+  "databaseDataUnchanged": {
+    "readOnly": true,
+    "tablesChecked": 14,
+    "unchanged": true,
+    "changedTables": [],
+    "rowsLogged": false
+  },
+  "http": {
+    "sha": "df5714d473e54318f52908327acb862592b0b649",
+    "readOnly": true,
+    "browserUsed": false,
+    "databaseMigrationsExecuted": false,
+    "platformHealthy": true,
+    "wishlistAnonymousLoginGate": true,
+    "runtimeErrorNames": [],
+    "categories": 1,
+    "brands": 0,
+    "routes": [
+      {
+        "path": "/",
+        "status": 200,
+        "darkJeans": true,
+        "active": [
+          "/"
+        ]
+      },
+      {
+        "path": "/shop",
+        "status": 200,
+        "darkJeans": true,
+        "active": [
+          "/shop"
+        ]
+      },
+      {
+        "path": "/category",
+        "status": 200,
+        "darkJeans": true,
+        "active": [
+          "/category"
+        ]
+      },
+      {
+        "path": "/brand",
+        "status": 200,
+        "darkJeans": true,
+        "active": [
+          "/brand"
+        ]
+      },
+      {
+        "path": "/shop?flash=1",
+        "status": 200,
+        "darkJeans": true,
+        "active": [
+          "/shop?flash=1"
+        ]
+      },
+      {
+        "path": "/category/loose-jeans-pria",
+        "status": 200,
+        "active": [
+          "/category"
+        ]
+      },
+      {
+        "path": "/product/celana-loose-jeans-panjang-pris-model-tagline",
+        "status": 200,
+        "productHeaderOwnership": true,
+        "adaptiveGallery": true
+      }
+    ],
+    "visualLayoutVerified": false
+  },
+  "backup": "/var/backups/btos-encrypted/20261212T070844Z.tar.gz.aesgcm",
+  "backupRestore": {
+    "encryptedBackup": "/var/backups/btos-encrypted/20261212T070844Z.tar.gz.aesgcm",
+    "authenticatedDecryption": true,
+    "allFileDigestsVerified": true,
+    "bothDatabasesRestored": true,
+    "historicalIdentities": 2,
+    "linkedOriginalUuid": 1,
+    "historicalInstallations": 1,
+    "sqliteIntegrity": "ok",
+    "updaterSequence": "3",
+    "signingAndAppKeysIncluded": true,
+    "productionDatabaseModified": false
+  },
+  "rollbackCheckpoint": "/opt/single-store/ui-pilots/df5714d473e54318f52908327acb862592b0b649/checkpoint",
+  "rollbackOperator": "/opt/btos-platform/operator/hubify-ui-pilot.py",
+  "containers": [
+    {
+      "name": "/single-store-app-1",
+      "health": "healthy",
+      "status": "running",
+      "restarts": 0
+    },
+    {
+      "name": "/single-store-db-1",
+      "health": "healthy",
+      "status": "running",
+      "restarts": 0
+    },
+    {
+      "name": "/single-store-proxy-1",
+      "health": null,
+      "status": "running",
+      "restarts": 0
+    },
+    {
+      "name": "/btos-platform-app-1",
+      "health": "healthy",
+      "status": "running",
+      "restarts": 0
+    },
+    {
+      "name": "/btos-platform-db-1",
+      "health": "healthy",
+      "status": "running",
+      "restarts": 0
+    }
+  ],
+  "stableReleasePublished": false,
+  "browserAutomationUsed": false
+}
