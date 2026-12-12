@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import React from "react";
-import { afterEach, it, expect } from "vitest";
+import { afterEach, it, expect, vi } from "vitest";
+vi.mock("@/modules/appearance/dark-jeans-actions", () => ({
+  readDarkJeansVouchers: vi.fn(async () => []),
+  readDarkJeansVoucherPreview: vi.fn(async () => null),
+}));
 import { render, cleanup, screen } from "@testing-library/react";
 import { Controls, TABS } from "@/components/appearance/controls";
 import { makeDefault } from "@/modules/appearance/schema";
