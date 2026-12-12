@@ -1,0 +1,52 @@
+// @vitest-environment jsdom
+import React from "react";
+import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import { makeDefault } from "@/modules/appearance/schema";
+const state = vi.hoisted(() => ({ path: "/shop", query: new URLSearchParams(), custom: false, hidden: false }));
+vi.mock("next/navigation", () => ({ usePathname: () => state.path, useSearchParams: () => state.query, useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/link", () => ({ default: ({ href, children, ...props }: React.PropsWithChildren<{href:string}>) => React.createElement("a", { href, ...props }, children) }));
+vi.mock("@/components/appearance/context", () => ({
+  StoreLogo: () => React.createElement("span", null, "Store"),
+  useAppearance: () => { const config=makeDefault();config.themeId="dark-jeans";
+    if (state.custom) config.header.links=[{id:"custom",label:"Pilihan saya",href:"/shop?q=custom",visible:true}];
+    if (state.hidden) config.header.links=config.header.links.map(link=>({...link,visible:false}));
+    return { config, preview:false }; },
+}));
+import { DarkJeansShell } from "@/components/dark-jeans/shell";
+afterEach(() => { cleanup();state.custom=false;state.hidden=false;state.query=new URLSearchParams(); });
+it("wires exactly one active link in each desktop/mobile menu", () => {
+  state.path="/category/denim";
+  const view=render(React.createElement(DarkJeansShell, null, "Content"));
+  const desktop=view.container.querySelector(".dj-header-nav")!;
+  expect(desktop.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  expect(desktop.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe("/category");
+  fireEvent.click(view.getByRole("button", {name:"Buka navigasi menu"}));
+  for (const nav of view.container.querySelectorAll("nav")) expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+});
+it("preserves the seller's custom navigation destination", () => {
+  state.custom=true;state.path="/shop";state.query=new URLSearchParams("q=custom");
+  const view=render(React.createElement(DarkJeansShell, null, "Content"));
+  expect(view.container.querySelector('.dj-header-nav a')?.getAttribute('href')).toBe('/shop?q=custom');
+});
+it("marks only real product routes for responsive product header ownership", () => {
+  state.path="/product/denim";
+  const view=render(React.createElement(DarkJeansShell, null, "Product"));
+  expect(view.container.querySelector('.dj-shell')?.getAttribute('data-product-page')).toBe('true');
+  expect(view.container.querySelector('.dj-product-content')).not.toBeNull();
+  state.path="/shop";view.rerender(React.createElement(DarkJeansShell, null, "Shop"));
+  expect(view.container.querySelector('.dj-product-content')).toBeNull();
+});
+it("honors deliberately hidden seller menus instead of injecting fallback links", () => {
+  state.path="/";state.hidden=true;
+  const view=render(React.createElement(DarkJeansShell, null, "Content"));
+  expect(view.container.querySelectorAll('.dj-header-nav a')).toHaveLength(0);
+});
+it("closes the mobile drawer when navigation changes through history", () => {
+  state.path="/shop";
+  const view=render(React.createElement(DarkJeansShell, null, "Content"));
+  fireEvent.click(view.getByRole('button',{name:'Buka navigasi menu'}));
+  expect(view.queryByRole('button',{name:'Tutup menu'})).not.toBeNull();
+  state.path='/product/denim';view.rerender(React.createElement(DarkJeansShell, null, "Product"));
+  expect(view.queryByRole('button',{name:'Tutup menu'})).toBeNull();
+});

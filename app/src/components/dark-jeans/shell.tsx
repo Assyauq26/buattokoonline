@@ -57,6 +57,7 @@ export function DarkJeansShell({
   const { config, preview } = useAppearance();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const queryString = searchParams?.toString() ?? "";
   const path = preview ? "/" : pathname;
   const router = useRouter();
 
@@ -68,6 +69,10 @@ export function DarkJeansShell({
   const accountHref = signedIn ? "/account" : "/login?redirectTo=/account";
 
   useEffect(() => setUnits(count), [count]);
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    setMobileSearchOpen(false);
+  }, [pathname, queryString]);
   useEffect(() => {
     const handleCartUpdate = (e: Event) => {
       const detail = (e as CustomEvent<number | { delta: number }>).detail;
@@ -89,14 +94,14 @@ export function DarkJeansShell({
   // Nav links: Use native Hubify routes
   const configuredLinks = config?.header?.links?.filter((l) => l.visible);
   const navLinks = catalogNavLinks(
-    configuredLinks && configuredLinks.length > 0
+    configuredLinks !== undefined
       ? configuredLinks.map((l) => ({
           id: l.id,
           label: l.label,
           href: l.href,
         }))
       : DARK_JEANS_NAV);
-  const activeNavIndex = activeCatalogNavIndex(navLinks, path, new URLSearchParams(preview ? "" : searchParams?.toString()));
+  const activeNavIndex = activeCatalogNavIndex(navLinks, path, new URLSearchParams(preview ? "" : queryString));
   const isProductPage = path.startsWith("/product/");
 
   // Structured announcement items
