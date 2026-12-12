@@ -22,7 +22,7 @@ def save(p,v):
     with temp.open('x') as f:json.dump(v,f,indent=2);f.flush();os.fsync(f.fileno())
     os.replace(temp,p)
 def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
-def sql(q,container='single-store-db-1'):return cmd(['docker','exec',container,'psql','-U','postgres','-d','store','-At','-v','ON_ERROR_STOP=1'],q.encode())
+def sql(q,container='single-store-db-1'):return cmd(['docker','exec','-i',container,'psql','-U','postgres','-d','store','-At','-v','ON_ERROR_STOP=1'],q.encode())
 def ledger(container='single-store-db-1'):
     return {r['name']:r['checksum'] for r in json.loads(sql('SELECT coalesce(json_agg(json_build_object(\'name\',migration_name,\'checksum\',checksum)),\'[]\') FROM "_prisma_migrations" WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;',container))}
 def snapshot(container='single-store-db-1',names=None):
