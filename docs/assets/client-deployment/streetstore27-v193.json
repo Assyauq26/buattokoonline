@@ -1,0 +1,62 @@
+{
+  "status": "LIVE",
+  "ip": "43.173.20.10",
+  "domain": "streetstore27.id",
+  "before": "1.8.1",
+  "after": "1.9.3",
+  "sha": "df5714d473e54318f52908327acb862592b0b649",
+  "image": "sha256:e459d1f3851b997772adee0132dd206c71fd3a643a560c72118c29a6fd1b1aac",
+  "databaseRowsPreserved": true,
+  "existingTableCount": 81,
+  "migrations": 35,
+  "scratchMigrationVerified": true,
+  "mediaLocalFiles": 8,
+  "mediaReferencesPreserved": true,
+  "themeActive": "classic",
+  "themesAvailable": [
+    "classic",
+    "immersive-fashion",
+    "dark-jeans"
+  ],
+  "backup": "/var/backups/single-store/20261212-083736-e80c1752",
+  "rollbackCheckpoint": "/opt/single-store/client-releases/df5714d473e54318f52908327acb862592b0b649",
+  "httpsVerified": true,
+  "routes": [
+    {
+      "path": "/",
+      "status": 200,
+      "loginGate": false
+    },
+    {
+      "path": "/shop",
+      "status": 200,
+      "loginGate": false
+    },
+    {
+      "path": "/category",
+      "status": 200,
+      "loginGate": false
+    },
+    {
+      "path": "/brand",
+      "status": 200,
+      "loginGate": false
+    },
+    {
+      "path": "/api/v1/ready",
+      "status": 200,
+      "loginGate": false
+    },
+    {
+      "path": "/api/v1/products",
+      "status": 200,
+      "loginGate": false
+    },
+    {
+      "path": "/admin/customize",
+      "status": 200,
+      "loginGate": true
+    }
+  ],
+  "browserUsed": false
+}
