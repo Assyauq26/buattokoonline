@@ -22,7 +22,7 @@ it("blocks another issuance while an attempt is active", () => {
   expect(screen.getByText("Rp 10.001",{exact:false})).toBeDefined();
 });
 it("does not offer transfer/copy after expiry and explains late reads", () => {
-  view([{...test,expiresAt:new Date(Date.now()-1000).toISOString()}]);
+  view([{...test,expiresAt:new Date(+new Date(now)-1000).toISOString()}]);
   expect(screen.queryByRole("button",{name:"Salin nominal"})).toBeNull();
   expect(screen.queryByText(test.bank.number)).toBeNull();
   expect(screen.getByText(/waktu transaksi, bukan waktu pembacaan/)).toBeDefined();
