@@ -145,9 +145,72 @@
 }
 
 .admin-shell {
+  /* Admin controls are independent of the published storefront theme. */
+  --admin-accent: #d9ac61;
+  --admin-accent-hover: #c59648;
+  --admin-accent-pressed: #b28235;
+  --admin-accent-text: #201708;
+  --admin-ink: #18181b;
+  --admin-muted: #52525b;
+  --admin-soft: #f4f4f5;
+  --admin-disabled-bg: #e4e4e7;
+  --admin-focus: #81560e;
   --ui-primary-rgb: 17 17 17;
   --ui-primary-hover: #242424;
   accent-color: #111111;
+}
+
+/* Shared admin button states: preserve accessible foregrounds across
+ * light/dark seller theme selections, including settings and dialogs. */
+.admin-shell :is(button, a)[data-button-variant="default"],
+.admin-shell :is(button, a)[data-button-variant="accent"],
+.admin-shell :is(button, a).bg-primary:not([data-button-variant]) {
+  background-color: var(--admin-accent);
+  color: var(--admin-accent-text);
+}
+.admin-shell :is(button, a)[data-button-variant="default"]:is(:hover, :focus-visible),
+.admin-shell :is(button, a)[data-button-variant="accent"]:is(:hover, :focus-visible),
+.admin-shell :is(button, a).bg-primary:not([data-button-variant]):hover {
+  background-color: var(--admin-accent-hover);
+  color: var(--admin-accent-text);
+}
+.admin-shell :is(button, a)[data-button-variant="default"]:active,
+.admin-shell :is(button, a)[data-button-variant="accent"]:active,
+.admin-shell :is(button, a).bg-primary:not([data-button-variant]):active {
+  background-color: var(--admin-accent-pressed);
+}
+.admin-shell :is(button, a)[data-button-variant="outline"],
+.admin-shell :is(button, a)[data-button-variant="secondary"] {
+  background-color: #fff;
+  color: var(--admin-ink);
+  border-color: #d4d4d8;
+}
+.admin-shell :is(button, a)[data-button-variant="outline"]:hover,
+.admin-shell :is(button, a)[data-button-variant="secondary"]:hover,
+.admin-shell :is(button, a)[data-button-variant="ghost"]:hover {
+  background-color: var(--admin-soft);
+  color: var(--admin-ink);
+}
+.admin-shell :is(button, a).bg-black:not([data-button-variant]) {
+  background-color: var(--admin-ink);
+  color: #fff;
+}
+.admin-shell :is(button, a).bg-black:not([data-button-variant]):hover {
+  background-color: #3f3f46;
+  color: #fff;
+}
+.admin-shell :is(button, a, [role="button"], summary):focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 3px;
+}
+.admin-shell :is(button, a)[data-button-variant]:disabled,
+.admin-shell :is(button, a).bg-primary:not([data-button-variant]):disabled,
+.admin-shell :is(button, a).bg-black:not([data-button-variant]):disabled {
+  background-color: var(--admin-disabled-bg);
+  border-color: #d4d4d8;
+  color: var(--admin-muted);
+  opacity: 1;
+  cursor: not-allowed;
 }
 
 
