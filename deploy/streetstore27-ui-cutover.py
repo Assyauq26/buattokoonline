@@ -75,17 +75,17 @@ def source_checkout(sha):
         raise RuntimeError("Refusing deploy: source path is a symlink")
     if not location.exists():
         core.run([
-            "git", "clone", "--depth", "1", "--filter=blob:none",
+            "git", "clone", "--depth", "100", "--filter=blob:none",
             "--branch", BRANCH, REPOSITORY, location
         ], timeout=300)
     remote = core.run(["git", "-C", location, "remote", "get-url", "origin"])
     if remote != REPOSITORY:
         raise RuntimeError("Refusing deploy: repository remote mismatch")
-    core.run(["git", "-C", location, "fetch", "--depth", "1", "origin", sha], timeout=300)
+    core.run(["git", "-C", location, "fetch", "--depth", "100", "origin", sha], timeout=300)
     core.run(["git", "-C", location, "checkout", "--detach", sha], timeout=45)
     if core.run(["git", "-C", location, "rev-parse", "HEAD"]) != sha:
         raise RuntimeError("Refusing deploy: target SHA mismatch")
-    core.run(["git", "-C", location, "fetch", "--depth", "1", "origin", BASE_SHA], timeout=300)
+    core.run(["git", "-C", location, "fetch", "--depth", "100", "origin", BASE_SHA], timeout=300)
     core.run(["git", "-C", location, "merge-base", "--is-ancestor", BASE_SHA, sha])
     changed = set(core.run([
         "git", "-C", location, "diff", "--name-only", BASE_SHA, sha
