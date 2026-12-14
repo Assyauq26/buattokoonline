@@ -29,6 +29,9 @@ REPOSITORY = "https://github.com/Assyauq26/buattokoonline.git"
 BRANCH = "fix/admin-control-contrast-20261214"
 ALLOWED_CHANGES = {
     ".github/workflows/admin-ui-nonbrowser-verify.yml",
+    ".github/workflows/management.yml",
+    "tests/promotions_release_test.py",
+    "tests/promotions_transition_test.py",
     "app/src/app/admin/orders/orders.css",
     "app/src/app/admin/orders/simple.css",
     "app/src/app/globals.css",
