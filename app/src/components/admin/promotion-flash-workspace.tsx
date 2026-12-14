@@ -7,7 +7,7 @@ import {
   writePromotionSession,
   clearPromotionSession,
 } from "./promotion-session";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -20,6 +20,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { formatIDR } from "@/lib/money";
+import { RupiahInput } from "@/components/ui/rupiah-input";
 import { formatWibDate } from "@/modules/promotions/marketing-display";
 import {
   campaignState,
@@ -47,6 +48,45 @@ type Row = Omit<
   Awaited<ReturnType<typeof listCampaigns>>[number],
   "startsAt" | "endsAt"
 > & { startsAt: string; endsAt: string };
+type CampaignNumericInputProps = Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "type" | "value" | "onChange"
+> & {
+  value: string;
+  onChangeValue: (raw: string) => void;
+  currency: boolean;
+};
+
+/** Quantities remain normal number inputs; only Rupiah values get separators. */
+function CampaignNumericInput({
+  currency,
+  value,
+  onChangeValue,
+  min,
+  max,
+  ...rest
+}: CampaignNumericInputProps) {
+  return currency ? (
+    <RupiahInput
+      {...rest}
+      min={min == null ? undefined : Number(min)}
+      max={max == null ? undefined : Number(max)}
+      value={value}
+      onValueChange={onChangeValue}
+    />
+  ) : (
+    <input
+      {...rest}
+      type="number"
+      inputMode="numeric"
+      min={min}
+      max={max}
+      value={value}
+      onChange={(e) => onChangeValue(e.target.value)}
+    />
+  );
+}
+
 type StoredDraft = {
   name: string;
   startsAt: string | null;
@@ -313,6 +353,15 @@ export function PromotionFlashWorkspace({
     return null;
   }
   function nextStep() {
+    const invalidRupiah = document.querySelector<HTMLInputElement>(
+      '.promo-form input[data-rupiah-invalid="true"]',
+    );
+    if (invalidRupiah) {
+      message("Perbaiki format nominal Rupiah sebelum melanjutkan.");
+      invalidRupiah.closest("details")?.setAttribute("open", "");
+      invalidRupiah.focus();
+      return;
+    }
     const error = step === 1 ? validateSchedule() : validateOffers(form.items);
     if (error) {
       setAttempted(true);
@@ -337,6 +386,15 @@ export function PromotionFlashWorkspace({
   }
   async function save(draft: boolean) {
     if (busy.current || uncertain) return;
+    const invalidRupiah = document.querySelector<HTMLInputElement>(
+      '.promo-form input[data-rupiah-invalid="true"]',
+    );
+    if (invalidRupiah) {
+      message("Perbaiki format nominal Rupiah sebelum menyimpan promosi.");
+      invalidRupiah.closest("details")?.setAttribute("open", "");
+      invalidRupiah.focus();
+      return;
+    }
     const error = draft
       ? null
       : validateSchedule() || validateOffers(form.items);
@@ -829,11 +887,11 @@ export function PromotionFlashWorkspace({
                   <div className="promo-two">
                     <label>
                       Harga promo
-                      <input
-                        type="number"
-                        min="1"
+                      <RupiahInput
+                        min={1}
+                        max={2147483647}
                         value={bulkPrice}
-                        onChange={(e) => setBulkPrice(e.target.value)}
+                        onValueChange={setBulkPrice}
                       />
                     </label>
                     <label>
@@ -954,10 +1012,11 @@ export function PromotionFlashWorkspace({
                     {(["price", "quota"] as const).map((key) => (
                       <label key={key}>
                         {key === "price" ? "Harga promo" : "Kuota per SKU"} *
-                        <input
-                          type="number"
+                        <CampaignNumericInput
+                          currency={key === "price"}
                           inputMode="numeric"
                           min="1"
+                          max={key === "price" ? 2147483647 : undefined}
                           aria-label={`${key === "price" ? "Harga promo produk" : "Kuota SKU produk"} ${p.name}`}
                           placeholder={
                             new Set(p.offers.map((o) => o[key])).size > 1
@@ -970,7 +1029,7 @@ export function PromotionFlashWorkspace({
                               : ""
                           }
                           disabled={!p.offers.length}
-                          onChange={(e) =>
+                          onChangeValue={(raw) =>
                             setForm((f) => ({
                               ...f,
                               items: f.items.map((item) =>
@@ -979,7 +1038,7 @@ export function PromotionFlashWorkspace({
                                       ...item,
                                       offers: item.offers.map((o) => ({
                                         ...o,
-                                        [key]: e.target.value,
+                                        [key]: raw,
                                       })),
                                     }
                                   : item,
@@ -1053,7 +1112,8 @@ export function PromotionFlashWorkspace({
                             (["price", "quota"] as const).map((key) => (
                               <label key={key}>
                                 {key === "price" ? "Harga promo *" : "Kuota *"}
-                                <input
+                                <CampaignNumericInput
+                                  currency={key === "price"}
                                   aria-label={`${key === "price" ? "Harga promo" : "Kuota"} ${v.sku}`}
                                   id={`promotion-${key}-${v.id}`}
                                   aria-invalid={Boolean(
@@ -1075,7 +1135,6 @@ export function PromotionFlashWorkspace({
                                       : undefined
                                   }
                                   inputMode="numeric"
-                                  type="number"
                                   min="1"
                                   max={
                                     key === "price"
@@ -1083,7 +1142,7 @@ export function PromotionFlashWorkspace({
                                       : v.stock
                                   }
                                   value={offer[key]}
-                                  onChange={(e) =>
+                                  onChangeValue={(raw) =>
                                     setForm((f) => ({
                                       ...f,
                                       items: f.items.map((i) =>
@@ -1094,7 +1153,7 @@ export function PromotionFlashWorkspace({
                                                 o.variantId === v.id
                                                   ? {
                                                       ...o,
-                                                      [key]: e.target.value,
+                                                      [key]: raw,
                                                     }
                                                   : o,
                                               ),

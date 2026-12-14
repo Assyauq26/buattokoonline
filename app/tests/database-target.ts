@@ -16,7 +16,8 @@ export function databaseTestTarget(
           port: "5557",
           database: "/hubify_promotions_test",
         }
-      : file.endsWith("/product-editor-remediation.test.ts")
+      : ["product-editor-remediation.test.ts", "rupiah-amount-persistence.test.ts"]
+          .some(name => file.endsWith("/" + name))
         ? {
             key: "PRODUCT_EDITOR_TEST_DATABASE_URL",
             port: "5432",
