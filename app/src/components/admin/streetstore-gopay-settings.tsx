@@ -46,7 +46,7 @@ export function StreetstoreGoPayCard() {
 
 function Step({ number, title, done, children }: { number: number; title: string; done: boolean; children: ReactNode }) {
   return <section className="settings-card min-w-0 space-y-4">
-    <h2 className="flex items-center gap-2 text-base font-semibold">
+    <h2 className="!mb-0 flex items-center gap-2 text-base font-semibold">
       <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-xs text-zinc-800">
         {done ? <Check size={15} aria-label="Selesai" /> : number}
       </span>{title}
@@ -167,14 +167,14 @@ export function StreetstoreGoPaySettings() {
     !status.activationAllowed && "Aktivasi untuk pilot atau checkout publik belum dibuka operator.",
   ].filter(Boolean) : [];
 
-  return <div className="settings-form mx-auto max-w-4xl space-y-5" aria-busy={busy}>
+  return <div className="settings-form mx-auto max-w-4xl" aria-busy={busy}>
     <header className="space-y-2">
       <Link className="inline-flex min-h-10 items-center gap-2 text-sm underline" href="/admin/settings/payment-methods"><ArrowLeft size={16} aria-hidden /> Metode Pembayaran</Link>
-      <div className="flex flex-wrap items-center gap-3"><h1>QRIS GoPay</h1><StatusBadge status={status} /></div>
+      <div className="flex flex-wrap items-center gap-3"><h1 className="text-2xl font-bold tracking-tight">QRIS GoPay</h1><StatusBadge status={status} /></div>
       <p>Hubungkan QRIS toko dan akun GoPay Merchant untuk menerima pembayaran otomatis.</p>
     </header>
     {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-    <p role="status" className="text-sm text-zinc-700">{busy ? "Memproses permintaan…" : notice}</p>
+    <p role="status" className="text-sm text-zinc-700 empty:hidden">{busy ? "Memproses permintaan…" : notice}</p>
     <dl className="settings-card grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
       <div><dt className="text-zinc-600">QRIS</dt><dd className="font-medium">{status?.qr ? "Tersimpan" : "Belum tersimpan"}</dd></div>
       <div><dt className="text-zinc-600">Akun merchant</dt><dd className="break-words font-medium">{status?.merchant ?? "Belum terhubung"}</dd></div>
@@ -191,7 +191,9 @@ export function StreetstoreGoPaySettings() {
           }}>Simpan QRIS</Button>
           <Button type="button" variant="outline" disabled={busy} onClick={() => picker.current?.click()}>Ganti gambar</Button>
         </div>
-      </div> : <div className={`space-y-2 rounded-xl border border-dashed p-4 ${drag ? "border-zinc-800 bg-zinc-100" : "border-zinc-300 bg-zinc-50"}`}
+      </div> : status?.qr ? <Button type="button" variant="outline" disabled={busy} onClick={() => picker.current?.click()}>
+        <Upload size={16} aria-hidden /> Ganti gambar
+      </Button> : <div className={`space-y-2 rounded-xl border border-dashed p-4 ${drag ? "border-zinc-800 bg-zinc-100" : "border-zinc-300 bg-zinc-50"}`}
         onDragOver={e => { e.preventDefault(); if (!busy) setDrag(true); }} onDragLeave={() => setDrag(false)}
         onDrop={e => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files.length !== 1) setError("Pilih satu gambar QRIS."); else void upload(e.dataTransfer.files[0]); }}>
         <QrCode size={22} aria-hidden />

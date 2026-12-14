@@ -13,10 +13,9 @@ import { releaseStock } from "@/modules/inventory/inventory.service";
 import { GET as settings, POST as saveSettings } from "@/app/api/v1/admin/streetstore-gopay/route";
 import { crc16 } from "@/modules/payments/streetstore-gopay/qris";
 const admin = vi.hoisted(() => ({ id: "" }));
-vi.mock("@/lib/auth/session", async importOriginal => {
-  const actual = await importOriginal<typeof import("@/lib/auth/session")>();
+vi.mock("@/lib/auth/session", async () => {
   const { HttpError } = await import("@/lib/http-error");
-  return { ...actual, requirePermission: async () => {
+  return { requirePermission: async () => {
     if (!admin.id) throw new HttpError("Forbidden", 403);
     return { id: admin.id };
   } };

@@ -108,6 +108,7 @@ jobs:
             node node_modules/playwright/cli.js install --with-deps chromium
             cd ..
             node tests/management-browser.mjs
+            node tests/streetstore-qris-browser.mjs
           fi
       - name: Fixed PDF and barcode evidence
         run: |
