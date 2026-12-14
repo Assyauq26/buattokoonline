@@ -11,6 +11,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Copy, Info, Plus, Ticket } from "lucide-react";
 import { formatIDR } from "@/lib/money";
+import { RupiahInput } from "@/components/ui/rupiah-input";
 import {
   formatWibDate,
   voucherStatusAt,
@@ -635,42 +636,49 @@ export function PromotionVoucherWorkspace({
               </div>
               <label>
                 Nilai diskon ({draft.discountType === "PERCENT" ? "%" : "Rp"}) *
-                <input
-                  id="voucher-value"
-                  type="number"
-                  min="1"
-                  max={draft.discountType === "PERCENT" ? 100 : 2147483647}
-                  step="1"
-                  value={draft.discountValue}
-                  onChange={(e) => field("discountValue", e.target.value)}
-                  required
-                />
+                {draft.discountType === "PERCENT" ? (
+                  <input
+                    id="voucher-value"
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="1"
+                    value={draft.discountValue}
+                    onChange={(e) => field("discountValue", e.target.value)}
+                    required
+                  />
+                ) : (
+                  <RupiahInput
+                    id="voucher-value"
+                    min={1}
+                    max={2147483647}
+                    value={draft.discountValue}
+                    onValueChange={(digits) => field("discountValue", digits)}
+                    required
+                  />
+                )}
               </label>
               <div className="promo-two">
                 <label>
                   Minimal belanja (Rp) *
-                  <input
+                  <RupiahInput
                     id="voucher-min"
-                    type="number"
-                    min="0"
-                    max="2147483647"
-                    step="1"
+                    min={0}
+                    max={2147483647}
                     value={draft.minSpend}
-                    onChange={(e) => field("minSpend", e.target.value)}
+                    onValueChange={(digits) => field("minSpend", digits)}
                     required
                   />
                 </label>
                 {draft.discountType === "PERCENT" && (
                   <label>
                     Maksimal diskon (opsional)
-                    <input
+                    <RupiahInput
                       id="voucher-max"
-                      type="number"
-                      min="1"
-                      max="2147483647"
-                      step="1"
+                      min={1}
+                      max={2147483647}
                       value={draft.maxDiscount}
-                      onChange={(e) => field("maxDiscount", e.target.value)}
+                      onValueChange={(digits) => field("maxDiscount", digits)}
                       placeholder="Tanpa batas"
                     />
                   </label>
