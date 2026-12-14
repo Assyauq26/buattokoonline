@@ -27,6 +27,8 @@ jobs:
           node node_modules/@prisma/engines/scripts/postinstall.js
           npm run security:prepare
           npx prisma generate
+      - name: Guarded client deployment script syntax
+        run: python3 -m py_compile deploy/streetstore27-ui-cutover.py
       - name: TypeScript
         working-directory: app
         run: npm run typecheck
