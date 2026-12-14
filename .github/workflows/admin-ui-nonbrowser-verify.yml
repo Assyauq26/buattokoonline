@@ -35,6 +35,8 @@ jobs:
         run: npm run lint
       - name: UI money input tests
         working-directory: app
+        env:
+          CI: ''
         run: npm test -- tests/unit/rupiah-input.test.ts
       - name: Production build
         working-directory: app
