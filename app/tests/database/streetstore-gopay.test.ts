@@ -10,6 +10,17 @@ import { sha256, type GatewayInvoice } from "@/modules/payments/streetstore-gopa
 import { injectAmount } from "@/modules/payments/streetstore-gopay/qris";
 import { POST } from "@/app/api/v1/payments/streetstore-gopay/webhook/route";
 import { releaseStock } from "@/modules/inventory/inventory.service";
+import { GET as settings, POST as saveSettings } from "@/app/api/v1/admin/streetstore-gopay/route";
+import { crc16 } from "@/modules/payments/streetstore-gopay/qris";
+const admin = vi.hoisted(() => ({ id: "" }));
+vi.mock("@/lib/auth/session", async importOriginal => {
+  const actual = await importOriginal<typeof import("@/lib/auth/session")>();
+  const { HttpError } = await import("@/lib/http-error");
+  return { ...actual, requirePermission: async () => {
+    if (!admin.id) throw new HttpError("Forbidden", 403);
+    return { id: admin.id };
+  } };
+});
 
 const target = new URL(process.env.DATABASE_URL || "http://invalid");
 if (target.hostname !== "127.0.0.1" || target.pathname !== "/management_v130_test")
@@ -23,16 +34,16 @@ let ready = true;
 beforeAll(async () => {
   for (const [name, value] of Object.entries({
     APP_ORIGIN: "https://streetstore27.id", STREETSTORE_GOPAY_API_KEY: "synthetic-api-key-0000000000000000000000",
-    STREETSTORE_GOPAY_WEBHOOK_KEY: key, STREETSTORE_GOPAY_STATIC_QRIS: payload,
-    STREETSTORE_GOPAY_MERCHANT_ID: "GTEST", STREETSTORE_GOPAY_CHECKOUT: "live", STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED: "true",
+    STREETSTORE_GOPAY_WEBHOOK_KEY: key, STREETSTORE_GOPAY_APPROVED_BINDING: sha256(scope + ":" + sha256(payload)),
+    STREETSTORE_GOPAY_CHECKOUT: "live", STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED: "true",
     JWT_SECRET: "synthetic-jwt-key-000000000000000000000000000000000000",
   })) vi.stubEnv(name, value);
   await prisma.shippingSettings.upsert({ where: { id: 1 },
     create: { id: 1, manualFlat: 5000 }, update: { manualFlat: 5000, activeJntId: null } });
   await prisma.flashSaleControl.upsert({ where: { key: "primary" }, create: { key: "primary" }, update: {} });
   await prisma.streetstoreQrisSetting.upsert({ where: { id: "streetstore27" },
-    create: { id: "streetstore27", binding: sha256(scope + ":" + sha256(payload)), enabled: true },
-    update: { binding: sha256(scope + ":" + sha256(payload)), enabled: true } });
+    create: { id: "streetstore27", binding: sha256(scope + ":" + sha256(payload)), enabled: true, staticPayload: payload, merchantId: "GTEST" },
+    update: { binding: sha256(scope + ":" + sha256(payload)), enabled: true, staticPayload: payload, merchantId: "GTEST" } });
   vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
     if (url !== "http://streetstore-gopay:8080/providers" && !url.startsWith("http://streetstore-gopay:8080/invoices"))
       throw new Error("Unexpected fixture network destination");
@@ -144,4 +155,33 @@ it("fails closed before reserving stock when the merchant session expires", asyn
   try { await expect(createOrder(user.id, input)).rejects.toMatchObject({ status: 409 }); }
   finally { ready = true; }
   expect(await prisma.inventory.findUnique({ where: { variantId } })).toMatchObject({ reserved: 0 });
+});
+
+it("persists a replacement QR, pauses checkout, and keeps issued invoices bound to their original QR", async () => {
+  const { order, user, reply } = await purchase();
+  const altered = payload.slice(0, -4).replace("TEST CITY", "TEST TOWN");
+  const replacement = altered + crc16(altered);
+  const settingsURL = "https://streetstore27.id/api/v1/admin/streetstore-gopay";
+  const post = () => saveSettings(new Request(settingsURL, { method: "POST",
+    headers: { origin: "https://streetstore27.id", "content-type": "application/json" },
+    body: JSON.stringify({ action: "save", payload: replacement }) }));
+  expect((await post()).status).toBe(403);
+  admin.id = user.id;
+  try {
+    expect((await post()).status).toBe(200);
+    const reopened = await (await settings(new Request(settingsURL))).json();
+    expect(reopened.data).toMatchObject({ active: false, enabled: false,
+      configuredMerchant: null, qr: { merchantCity: "TEST TOWN" } });
+    expect(JSON.stringify(reopened)).not.toContain(key);
+    expect(await prisma.streetstoreQrisSetting.findUnique({ where: { id: "streetstore27" } }))
+      .toMatchObject({ staticPayload: replacement, merchantId: null, enabled: false });
+    expect(await prisma.streetstoreQrisInvoice.findUnique({ where: { id: reply.id } }))
+      .toMatchObject({ staticQrPayload: payload, qrPayload: reply.payload, merchantScope: scope });
+    await applyInvoice({ ...reply, state: "paid", tx_id: randomUUID(), paid_at: reply.created_at, verified_settlement: true });
+    expect((await invoiceView(order.id, user.id)).state).toBe("PAID");
+  } finally {
+    admin.id = "";
+    await prisma.streetstoreQrisSetting.update({ where: { id: "streetstore27" },
+      data: { staticPayload: payload, merchantId: "GTEST", binding: sha256(scope + ":" + sha256(payload)), enabled: true } });
+  }
 });

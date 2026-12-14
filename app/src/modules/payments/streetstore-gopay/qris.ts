@@ -23,9 +23,10 @@ export function crc16(data: string): string {
 }
 export function validateStaticQris(payload: string) {
   const tags = parse(payload), values = Object.fromEntries(tags);
+  if (values["01"] === "12" || ["54", "55", "56", "57"].some(tag => Object.hasOwn(values, tag)))
+    throw new Error("QRIS memiliki nominal tetap atau biaya tambahan. Unggah QRIS statis tanpa nominal pembayaran.");
   if (values['00'] !== '01' || values['01'] !== '11' || values['53'] !== '360' || values['58'] !== 'ID' || !values['59'] || !values['60'] || !/^\d{4}$/.test(values['52'] || '') || !tags.some(([t]) => Number(t) >= 26 && Number(t) <= 51)) throw new Error('Gunakan QRIS statis toko berdenominasi rupiah, bukan QR transfer pribadi atau QR transaksi.');
   if (tags.at(-1)?.[0] !== '63' || !/^[0-9A-F]{4}$/.test(values['63'] || '') || crc16(payload.slice(0, -4)) !== values['63']) throw new Error('Checksum QRIS tidak cocok. Unggah ulang QRIS asli.');
-  if (values['54'] || values['55'] || values['56'] || values['57']) throw new Error('QRIS dengan nominal atau biaya tambahan belum didukung. Gunakan QRIS statis tanpa nominal.');
   return {tags, merchantName: values['59'], merchantCity: values['60']};
 }
 export function injectAmount(payload: string, amount: number): string {

@@ -69,7 +69,14 @@ export async function gatewayRequest(path: string, body?: object): Promise<unkno
       body: body ? JSON.stringify(body) : undefined,
       cache: "no-store", redirect: "error", signal: AbortSignal.timeout(body ? 22_000 : 5_000),
     });
-    if (!res.ok) throw new HttpError("Gateway belum siap. Periksa koneksi merchant.", [400, 409, 422, 429].includes(res.status) ? res.status : 503);
+    if (!res.ok) {
+      const message = res.status === 429 ? "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi."
+        : path === "/gopay/otp/verify" && res.status === 400 ? "Kode OTP salah atau kedaluwarsa."
+        : path === "/gopay/otp/confirm" && res.status === 409 ? "QRIS dan akun merchant belum dapat dipastikan sesuai, atau merchant sebelumnya masih memiliki invoice yang perlu dipantau."
+        : res.status === 409 && path.startsWith("/gopay/otp/") ? "Sesi verifikasi berakhir. Mulai ulang OTP."
+        : "Gateway belum siap. Periksa koneksi merchant.";
+      throw new HttpError(message, [400, 409, 422, 429].includes(res.status) ? res.status : 503);
+    }
     const text = await res.text();
     if (text.length > 32_768) throw new Error("Invalid response length");
     return JSON.parse(text);

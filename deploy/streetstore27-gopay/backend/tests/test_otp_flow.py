@@ -31,7 +31,7 @@ def setup(tmp_path, monkeypatch):
             return {'access_token': 'private-access-token', 'refresh_token': 'private-refresh-token'}
     class FakeMerchants:
         def search(self, from_, size):
-            return {'hits': [{'id': 'GTEST', 'merchant_name': 'Toko uji'}], 'total': 1}
+            return {'hits': [{'id': 'GTEST', 'merchant_name': 'TEST ONLY'}, {'id': 'GOTHER', 'merchant_name': 'Different merchant'}], 'total': 2}
     class FakeClient:
         auth = FakeAuth()
         merchants = FakeMerchants()
@@ -65,6 +65,8 @@ def test_browser_login_challenge_is_bound_and_secrets_stay_private(setup):
     assert stores['stores'][0]['id'] == 'GTEST'
     assert client.post('/gopay/otp/confirm', headers=headers,
                        json={'owner': 'admin', 'challenge_id': challenge, 'merchant_id': 'WRONG', 'payload': STATIC}).status_code == 400
+    assert client.post('/gopay/otp/confirm', headers=headers,
+                       json={'owner': 'admin', 'challenge_id': challenge, 'merchant_id': 'GOTHER', 'payload': STATIC}).status_code == 409
     result = client.post('/gopay/otp/confirm', headers=headers,
                          json={'owner': 'admin', 'challenge_id': challenge, 'merchant_id': 'GTEST', 'payload': STATIC})
     assert result.status_code == 200, result.text
