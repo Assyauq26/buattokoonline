@@ -44,6 +44,7 @@ ALLOWED_CHANGES = {
     "app/src/lib/rupiah-amount.ts",
     "app/tests/unit/rupiah-input.test.ts",
     "app/tests/database/rupiah-amount-persistence.test.ts",
+    "app/tests/database-target.ts",
     "deploy/streetstore27-ui-cutover.py",
     "docs/assets/updater-readiness/hubify-ui-fixes-live.json",
     "docs/dark-jeans-ui-fixes-20261212.md",
