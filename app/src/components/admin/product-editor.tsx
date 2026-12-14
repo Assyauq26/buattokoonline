@@ -37,6 +37,7 @@ import {
 import { ProductVariationSheet } from "./product-variation-sheet";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
+import { RupiahInput } from "@/components/ui/rupiah-input";
 import {
   saveProductAction,
   allocateProductSkusAction,
@@ -1344,32 +1345,29 @@ export function ProductEditor({
                           *
                         </span>
                       </Label>
-                      <Input
+                      <RupiahInput
                         id="product-price"
                         {...validationProps("product-price")}
                         aria-label="Harga normal (Rp)"
-                        type="number"
-                        inputMode="numeric"
                         min={1}
                         max={2147483647}
-                        step={1}
                         required
                         value={
                           (simple
                             ? (values.variants[0].price ?? values.basePrice)
                             : values.basePrice) || ""
                         }
-                        onChange={(e) =>
+                        onValueChange={(digits) =>
                           setValues((current) => ({
                             ...current,
-                            basePrice: Number(e.target.value),
+                            basePrice: Number(digits),
                             variants: simple
                               ? current.variants.map((row) => ({
                                   ...row,
                                   price:
                                     row.price == null
                                       ? null
-                                      : Number(e.target.value),
+                                      : Number(digits),
                                 }))
                               : current.variants,
                           }))
@@ -1382,32 +1380,28 @@ export function ProductEditor({
                       <Label htmlFor="product-sale-price">
                         Harga diskon (opsional)
                       </Label>
-                      <Input
+                      <RupiahInput
                         id="product-sale-price"
                         {...validationProps("product-sale-price")}
-                        type="number"
-                        inputMode="numeric"
                         min={1}
-                        step={1}
+                        max={2147483647}
                         value={
                           (simple && values.variants[0].price != null
                             ? values.variants[0].salePrice
                             : values.salePrice) ?? ""
                         }
-                        onChange={(e) =>
+                        onValueChange={(digits) =>
                           setValues((current) => ({
                             ...current,
-                            salePrice: e.target.value
-                              ? Number(e.target.value)
-                              : null,
+                            salePrice: digits ? Number(digits) : null,
                             variants: simple
                               ? current.variants.map((row) => ({
                                   ...row,
                                   salePrice:
                                     row.price == null
                                       ? null
-                                      : e.target.value
-                                        ? Number(e.target.value)
+                                      : digits
+                                        ? Number(digits)
                                         : null,
                                 }))
                               : current.variants,
