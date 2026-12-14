@@ -19,5 +19,8 @@ jobs:
         env:
           PYTHONPATH: deploy/streetstore27-gopay/backend
           GOPAY_AMOUNT_UNIT_VERIFIED: idr-minor-100
-      - run: docker compose -f deploy/streetstore27-gopay/compose.yaml config --no-env-resolution --quiet
+      - name: Validate Compose with an empty runner-only env file
+        run: |
+          sudo install -D -m 0600 /dev/null /etc/single-store/streetstore27-gopay-gateway.env
+          sudo docker compose -f deploy/streetstore27-gopay/compose.yaml config --quiet
       - run: docker build --tag streetstore-gopay:ci deploy/streetstore27-gopay/backend
