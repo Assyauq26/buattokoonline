@@ -266,13 +266,14 @@ async function createVariants(tx: Prisma.TransactionClient, productId: string, r
 
 async function writeSelections(
   tx: Prisma.TransactionClient, productId: string, input: ReturnType<typeof parseProduct>,
-  ids: Map<VariantInput, string>,
+  ids: Map<VariantInput, string>, onlyNew = false,
 ) {
   const groups = input.optionGroups ?? [];
   if (!groups.length) return;
   const groupByValue = new Map(groups.flatMap(group => group.values.map(value => [value.id, group.id] as const)));
   let batch: Prisma.ProductVariantOptionValueCreateManyInput[] = [];
   for (const row of input.variants) {
+    if (onlyNew && row.id) continue;
     for (const valueId of row.optionValueIds!) {
       batch.push({ productId, variantId: row.id ?? ids.get(row)!, groupId: groupByValue.get(valueId)!, valueId });
       if (batch.length === SKU_BATCH_SIZE) {
@@ -529,13 +530,30 @@ export async function updateManagedProduct(
       await tx.inventory.deleteMany({ where: { variantId: old.id } });
       await tx.productVariant.delete({ where: { id: old.id } });
     }
-    if (input.optionGroups)
+    const optionsChanged = input.optionGroups !== undefined && (
+      !p.optionsEnabled ||
+      input.optionGroups.length !== p.optionGroups.length ||
+      input.optionGroups.some((group, index) => {
+        const old = p.optionGroups[index];
+        return group.id !== old.id || group.name !== old.name || group.allowsImage !== old.allowsImage ||
+          group.values.length !== old.values.length || group.values.some((value, valueIndex) => {
+            const previous = old.values[valueIndex];
+            return value.id !== previous.id || value.value !== previous.value ||
+              (value.imageId ?? null) !== previous.imageId;
+          });
+      })
+    );
+    if (optionsChanged)
       await writeOptionGroups(
         tx,
         id,
         input,
         allImages.map((i) => i.id),
       );
+    else if (input.optionGroups?.some(group =>
+      group.values.some(value => value.imageId && !allImages.some(image => image.id === value.imageId)),
+    ))
+      throw new HttpError("Gambar opsi bukan milik produk ini", 422);
     const newIds = await createVariants(tx, id, input.variants.filter(row => !row.id), Boolean(input.optionGroups?.length));
     for (const v of input.variants) {
       const old = oldById.get(v.id ?? "");
@@ -581,10 +599,10 @@ export async function updateManagedProduct(
         }
       }
     }
-    await writeSelections(tx, id, input, newIds);
-    if (input.optionGroups)
+    await writeSelections(tx, id, input, newIds, !optionsChanged);
+    if (optionsChanged && input.optionGroups)
       await finishOptions(tx, id, input.optionGroups, updatedAt);
-    else
+    else if (!input.optionGroups)
       await tx.$queryRaw`SELECT store_backfill_legacy_options(${id}::text)::text`;
     for (const old of p.images.filter(
       (image) => !allImages.some((i) => i.id === image.id),
