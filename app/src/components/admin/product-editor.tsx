@@ -395,6 +395,20 @@ export function ProductEditor({
   async function save(event: FormEvent<HTMLFormElement>, publish = false) {
     event.preventDefault();
     if (busy.current || queueBusy || navigating) return;
+    // This editor uses noValidate for draft saving; explicitly block any
+    // rejected Rupiah edit so the previous price cannot be saved by mistake.
+    const invalidRupiah = event.currentTarget.querySelector<HTMLInputElement>(
+      'input[data-rupiah-invalid="true"]',
+    );
+    if (invalidRupiah) {
+      setActiveTab("pricing");
+      setNotice("Perbaiki format nominal Rupiah sebelum menyimpan. Harga sebelumnya tetap utuh.");
+      requestAnimationFrame(() => {
+        invalidRupiah.focus();
+        invalidRupiah.scrollIntoView({ block: "center" });
+      });
+      return;
+    }
     busy.current = true;
     setPending("save");
     setError("");
