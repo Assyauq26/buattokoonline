@@ -9,6 +9,8 @@ import {
   updateManagedProduct,
 } from "@/modules/catalog/product-management.service";
 import { combinationKey, generateCombinations } from "@/modules/catalog/variation-domain";
+import { getPurchaseOptions } from "@/modules/catalog/purchase-options.service";
+import { selectedPurchaseVariant } from "@/modules/catalog/purchase-options";
 import {
   reserveStock,
   releaseStock,
@@ -114,7 +116,16 @@ describe("remediasi editor dengan transaksi PostgreSQL nyata", () => {
     expect(reopened.variants.map(row => row.id)).toEqual(product.variants.map(row => row.id));
     expect(reopened.variants.find(row => row.id === target.id)).toMatchObject({ price: 310000, salePrice: 250000 });
     expect(await prisma.inventory.count({ where: { variant: { productId: result.id } } })).toBe(1152);
-    console.info("1,152 SKU create/read/update/read ms:", Math.round(performance.now() - started));
+    await prisma.product.update({ where: { id: product.id }, data: { status: "PUBLISHED" } });
+    const storefront = await getPurchaseOptions(product.slug);
+    expect(storefront.variants).toHaveLength(1152);
+    const selection = Object.fromEntries(storefront.groups.map(group => [
+      group.id, group.values.find(value => target.optionValueIds?.includes(value.id))!.id,
+    ]));
+    expect(selectedPurchaseVariant(storefront, selection)).toMatchObject({
+      id: target.id, originalPrice: 310000, price: 250000,
+    });
+    console.info("1,152 SKU create/read/update/storefront ms:", Math.round(performance.now() - started));
   }, 45_000);
   it("melindungi foto internal yang dibagikan dengan produk lain", async () => {
     let p = await simple();
