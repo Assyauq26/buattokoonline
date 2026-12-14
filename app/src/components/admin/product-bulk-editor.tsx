@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { RupiahInput } from "@/components/ui/rupiah-input";
 import { Info, Settings2 } from "lucide-react";
 import { applyBulk } from "@/modules/catalog/product-editor-domain";
 import type { ProductInput } from "@/modules/catalog/product-management.validation";
@@ -60,22 +61,29 @@ export function ProductBulkEditor({
         ).map(([key, label]) => (
           <div className="variation-field" key={key}>
             <label htmlFor={`bulk-${key}`}>{label}</label>
-            <input
-              id={`bulk-${key}`}
-              inputMode="numeric"
-              placeholder={
-                key === "price"
-                  ? "Contoh: 20000"
-                  : key === "salePrice"
-                    ? "Contoh: 17000"
-                    : "Contoh: 10"
-              }
-              value={fields[key]}
-              disabled={disabled || (key === "onHand" && !canStock)}
-              onChange={(e) =>
-                setFields((current) => ({ ...current, [key]: e.target.value }))
-              }
-            />
+            {key === "onHand" ? (
+              <input
+                id={`bulk-${key}`}
+                inputMode="numeric"
+                placeholder="Contoh: 10"
+                value={fields[key]}
+                disabled={disabled || !canStock}
+                onChange={(e) =>
+                  setFields((current) => ({ ...current, [key]: e.target.value }))
+                }
+              />
+            ) : (
+              <RupiahInput
+                id={`bulk-${key}`}
+                placeholder={key === "price" ? "Contoh: 20.000" : "Contoh: 17.000"}
+                value={fields[key]}
+                max={2147483647}
+                disabled={disabled}
+                onValueChange={(digits) =>
+                  setFields((current) => ({ ...current, [key]: digits }))
+                }
+              />
+            )}
           </div>
         ))}
       </div>
@@ -119,7 +127,7 @@ export function ProductBulkEditor({
               if (fields[key].trim()) {
                 if (!/^\d+$/.test(fields[key].trim()))
                   throw new Error(
-                    "Gunakan bilangan bulat, tanpa tanda atau pemisah.",
+                    "Gunakan bilangan bulat. Pemisah titik pada Rupiah hanya untuk tampilan.",
                   );
                 patch[key] = Number(fields[key]);
               }
