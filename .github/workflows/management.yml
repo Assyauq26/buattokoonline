@@ -77,9 +77,13 @@ jobs:
       - name: Validate operator upgrade syntax
         env:
           PROMOTION_BASELINE_ARCHIVE: promotion-evidence/store-v1.7.4.tar.gz
+          PROMOTION_V180_ARCHIVE: promotion-evidence/store-v1.8.0.tar.gz
         run: |
           mkdir -p promotion-evidence
           curl --fail --location --silent --show-error https://github.com/Assyauq26/buattokoonline/releases/download/v1.7.4/store-v1.7.4.tar.gz -o "$PROMOTION_BASELINE_ARCHIVE"
+          curl --fail --location --silent --show-error https://github.com/Assyauq26/buattokoonline/releases/download/v1.8.0/store-v1.8.0.tar.gz -o "$PROMOTION_V180_ARCHIVE"
+          curl --fail --location --silent --show-error https://github.com/Assyauq26/buattokoonline/releases/download/v1.8.0/SHA256SUMS -o promotion-evidence/v1.8.0.SHA256SUMS
+          (cd promotion-evidence && sha256sum --check v1.8.0.SHA256SUMS)
           python3 -m compileall -q deploy installer
           python3 -m unittest discover -s deploy -p "test_hubify_v*.py"
           python3 -m unittest discover -s tests -p "promotions*test.py"
