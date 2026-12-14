@@ -15,23 +15,27 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'installer'))
 import core
-import release
 import promotions_transition as t
 
 
+# This read-only review is tied to the published v1.8.0 artifact, NOT to
+# the mutable latest source (currently v1.9.3). Mandatory CI downloads both
+# signed-off historical releases and checks their published SHA256SUMS.
+V180 = Path(os.environ.get('PROMOTION_V180_ARCHIVE', ROOT / 'promotion-evidence/store-v1.8.0.tar.gz'))
+V180_SOURCE = '7e81f8e60b27ab5695ac50ac6b653b63095e36d1'
+
+
+@unittest.skipUnless(V180.is_file(), 'Pinned historical v1.8.0 archive required; mandatory CI supplies it')
 class PackageTests(unittest.TestCase):
     def test_exact_archive_and_full_files(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = Path(folder) / 'candidate.tar.gz'
-            manifest = release.pack(ROOT, path, fixture=True)
-            sha = t.digest(path.read_bytes())
-            got, files = t.package(path, sha, manifest['source_sha'], '1.8.0')
-            self.assertEqual(got, manifest)
-            self.assertEqual(t.digest(files['app/prisma/migrations/' + t.NEW_NAME + '/migration.sql']), t.NEW_SQL)
-            for digest, source, version in [('0' * 64, manifest['source_sha'], '1.8.0'),
-                                            (sha, 'a' * 40, '1.8.0'), (sha, manifest['source_sha'], '1.7.4')]:
-                with self.assertRaises(core.StoreError):
-                    t.package(path, digest, source, version)
+        sha = t.digest(V180.read_bytes())
+        manifest, files = t.package(V180, sha, V180_SOURCE, '1.8.0')
+        self.assertEqual(manifest['version'], '1.8.0')
+        self.assertEqual(t.digest(files['app/prisma/migrations/' + t.NEW_NAME + '/migration.sql']), t.NEW_SQL)
+        for digest, source, version in [('0' * 64, V180_SOURCE, '1.8.0'),
+                                        (sha, 'a' * 40, '1.8.0'), (sha, V180_SOURCE, '1.7.4')]:
+            with self.assertRaises(core.StoreError):
+                t.package(V180, digest, source, version)
 
     def test_unsafe_duplicate_and_symlink_archives_rejected(self):
         for kind in ['traversal', 'duplicate', 'symlink']:
@@ -53,15 +57,13 @@ class PackageTests(unittest.TestCase):
 ARCHIVE = Path(os.environ.get('PROMOTION_BASELINE_ARCHIVE', ROOT / 'promotion-evidence/store-v1.7.4.tar.gz'))
 
 
-@unittest.skipUnless(ARCHIVE.is_file(), 'Pinned v1.7.4 archive required; mandatory management CI supplies it')
+@unittest.skipUnless(ARCHIVE.is_file() and V180.is_file(), 'Both historical archives required; mandatory management CI supplies them')
 class TransitionTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.baseline = t.package(ARCHIVE, t.BASE_ARCHIVE, t.BASE_RELEASE_SOURCE, '1.7.4')
         cls.temp = tempfile.TemporaryDirectory()
-        path = Path(cls.temp.name) / 'candidate.tar.gz'
-        m = release.pack(ROOT, path, fixture=True)
-        cls.candidate = t.package(path, t.digest(path.read_bytes()), m['source_sha'], '1.8.0')
+        cls.candidate = t.package(V180, t.digest(V180.read_bytes()), V180_SOURCE, '1.8.0')
 
     @classmethod
     def tearDownClass(cls):
