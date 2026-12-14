@@ -70,8 +70,12 @@ class Engine:
         with self.db() as db:
             db.execute('BEGIN IMMEDIATE')
             old = db.execute('SELECT scope FROM providers WHERE provider=?',(provider,)).fetchone()
-            if old and old['scope'] != scope and db.execute("SELECT 1 FROM invoices WHERE provider=? AND state='pending'",(provider,)).fetchone():
-                raise Conflict('Pending invoices still use the previous merchant')
+            if old and old['scope'] != scope and db.execute(
+                """SELECT 1 FROM invoices WHERE provider=? AND scope=?
+                   AND (state='pending' OR delivered=0 AND state IN ('paid','needs_review') OR expires_at>=?)""",
+                (provider, old['scope'], int(self.clock()) - 86400),
+            ).fetchone():
+                raise Conflict('Recent or unsettled invoices still use the previous merchant')
             db.execute('INSERT INTO providers(provider,scope,encrypted,payload,state,last_poll) VALUES(?,?,?,?,?,?) ON CONFLICT(provider) DO UPDATE SET scope=excluded.scope,encrypted=excluded.encrypted,payload=excluded.payload,state=excluded.state,last_poll=excluded.last_poll,error=NULL',(provider,scope,encrypted,payload,'ready',int(self.clock())))
 
     def providers(self, private=False):

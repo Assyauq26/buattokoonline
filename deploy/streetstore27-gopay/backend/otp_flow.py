@@ -7,6 +7,7 @@ import time
 
 from fastapi import HTTPException
 from qrismerchantid.core.exceptions import ApiException
+from qrismerchantid.gopay import qris
 
 from providers import gopay_client, fetch_transactions, scope_for
 from engine import Conflict
@@ -130,6 +131,10 @@ class OtpFlow:
             raise HTTPException(409, 'QRIS berubah selama verifikasi. Mulai ulang koneksi.')
         if merchant_id not in state.get('seen_stores', []):
             raise HTTPException(400, 'Pilih toko dari daftar akun merchant.')
+        qr_name = dict(qris.parse(current_payload)).get('59', '')
+        account_name = state['seen_stores'][merchant_id]
+        if not qr_name or ' '.join(qr_name.casefold().split()) != ' '.join(account_name.casefold().split()):
+            raise HTTPException(409, 'QRIS dan akun merchant belum dapat dipastikan sesuai.')
         credentials = {'merchant_id': merchant_id, 'merchant_name': state['seen_stores'][merchant_id], 'access_token': state['access_token'],
                        'refresh_token': state['refresh_token'], 'store_id': '', 'token': ''}
         try:
