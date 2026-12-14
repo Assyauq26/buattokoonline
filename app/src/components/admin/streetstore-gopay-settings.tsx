@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 const url = "/api/v1/admin/streetstore-gopay";
 type Qr = { image: string; merchantName: string; merchantCity: string; reference: string };
 type Status = { state: string; ready: boolean; active: boolean; enabled: boolean; activationAllowed: boolean;
-  unitVerified: boolean; approved: boolean; binding: string | null; configuredMerchant: string | null;
+  unitVerified: boolean; approved: boolean; liveVerified: boolean; pilot: boolean; binding: string | null; configuredMerchant: string | null;
   gatewayConfigured: boolean; merchant: string | null; lastSync: string | null; qr: Qr | null };
 type Draft = Qr & { payload: string };
 
@@ -39,7 +39,7 @@ export function StreetstoreGoPayCard() {
   return <section className="settings-card space-y-3">
     <div className="flex flex-wrap items-center gap-2"><QrCode size={20} aria-hidden /><h2 className="!mb-0">QRIS GoPay Merchant</h2><StatusBadge status={status} /></div>
     <p>Terima pembayaran QRIS dengan pemeriksaan transaksi otomatis melalui akun GoPay Merchant.</p>
-    {status && <p className="text-sm font-medium">Pembayaran {status.active ? "aktif" : "nonaktif"}</p>}
+    {status && <p className="text-sm font-medium">Pembayaran {status.active ? status.pilot ? "aktif untuk pilot" : "aktif" : "nonaktif"}</p>}
     <Link className="setting-outline" href="/admin/settings/payment-methods/streetstore-gopay">Kelola QRIS GoPay</Link>
   </section>;
 }
@@ -164,6 +164,7 @@ export function StreetstoreGoPaySettings() {
     status.configuredMerchant && !status.approved && "Minta operator mencocokkan QRIS dan akun merchant menggunakan referensi verifikasi.",
     status.configuredMerchant && status.state !== "ready" && "Periksa koneksi atau hubungkan ulang merchant.",
     status.configuredMerchant && !status.unitVerified && "Satuan nominal transaksi belum diverifikasi.",
+    status.configuredMerchant && !status.liveVerified && "Pembayaran nyata untuk QRIS ini belum dikonfirmasi.",
     !status.activationAllowed && "Aktivasi untuk pilot atau checkout publik belum dibuka operator.",
   ].filter(Boolean) : [];
 
@@ -179,7 +180,7 @@ export function StreetstoreGoPaySettings() {
       <div><dt className="text-zinc-600">QRIS</dt><dd className="font-medium">{status?.qr ? "Tersimpan" : "Belum tersimpan"}</dd></div>
       <div><dt className="text-zinc-600">Akun merchant</dt><dd className="break-words font-medium">{status?.merchant ?? "Belum terhubung"}</dd></div>
       <div><dt className="text-zinc-600">Sinkronisasi terakhir</dt><dd className="font-medium">{status?.lastSync ? new Date(status.lastSync).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" }) + " WIB" : "Belum ada"}</dd></div>
-      <div><dt className="text-zinc-600">Pembayaran otomatis</dt><dd className="font-medium">{status?.active ? "Aktif" : "Nonaktif"}</dd></div>
+      <div><dt className="text-zinc-600">Pembayaran otomatis</dt><dd className="font-medium">{status?.active ? status.pilot ? "Aktif untuk pilot" : "Aktif" : "Nonaktif"}</dd></div>
     </dl>
     <Step number={1} title="Upload QRIS Merchant" done={Boolean(status?.qr)}>
       {status?.qr && !draft && <QrPreview qr={status.qr} />}

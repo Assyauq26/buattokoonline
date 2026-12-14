@@ -104,11 +104,20 @@ export async function gatewayStatus(cfg: ReturnType<typeof merchantConfig>) {
 export async function checkoutAvailable(userId: string) {
   if (!checkoutEnabled(userId)) return false;
   const cfg = merchantConfig(await readMerchantSetting());
-  return Boolean(cfg?.enabled && bindingApproved(cfg.binding) && (await gatewayStatus(cfg)).ready);
+  return Boolean(cfg?.enabled && bindingMayActivate(cfg.binding) && (await gatewayStatus(cfg)).ready);
 }
 
 export function bindingApproved(binding: string) {
   return process.env.STREETSTORE_GOPAY_APPROVED_BINDING === binding;
+}
+
+export function liveBindingVerified(binding: string) {
+  return process.env.STREETSTORE_GOPAY_CHECKOUT !== "live" ||
+    process.env.STREETSTORE_GOPAY_REAL_PAYMENT_BINDING === binding;
+}
+
+export function bindingMayActivate(binding: string) {
+  return bindingApproved(binding) && liveBindingVerified(binding);
 }
 
 export function validSignature(secret: string, timestamp: string, signature: string, body: Uint8Array, now: number) {

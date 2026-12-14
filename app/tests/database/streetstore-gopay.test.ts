@@ -34,6 +34,7 @@ beforeAll(async () => {
   for (const [name, value] of Object.entries({
     APP_ORIGIN: "https://streetstore27.id", STREETSTORE_GOPAY_API_KEY: "synthetic-api-key-0000000000000000000000",
     STREETSTORE_GOPAY_WEBHOOK_KEY: key, STREETSTORE_GOPAY_APPROVED_BINDING: sha256(scope + ":" + sha256(payload)),
+    STREETSTORE_GOPAY_REAL_PAYMENT_BINDING: sha256(scope + ":" + sha256(payload)),
     STREETSTORE_GOPAY_CHECKOUT: "live", STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED: "true",
     JWT_SECRET: "synthetic-jwt-key-000000000000000000000000000000000000",
   })) vi.stubEnv(name, value);
@@ -153,6 +154,17 @@ it("fails closed before reserving stock when the merchant session expires", asyn
   ready = false;
   try { await expect(createOrder(user.id, input)).rejects.toMatchObject({ status: 409 }); }
   finally { ready = true; }
+  expect(await prisma.inventory.findUnique({ where: { variantId } })).toMatchObject({ reserved: 0 });
+});
+
+it("requires live payment verification for the currently approved QR", async () => {
+  const { user, variantId, input } = await setup();
+  vi.stubEnv("STREETSTORE_GOPAY_REAL_PAYMENT_BINDING", "previous-qr-binding");
+  try {
+    await expect(createOrder(user.id, input)).rejects.toMatchObject({ status: 409 });
+  } finally {
+    vi.stubEnv("STREETSTORE_GOPAY_REAL_PAYMENT_BINDING", sha256(scope + ":" + sha256(payload)));
+  }
   expect(await prisma.inventory.findUnique({ where: { variantId } })).toMatchObject({ reserved: 0 });
 });
 

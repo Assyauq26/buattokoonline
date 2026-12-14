@@ -5,13 +5,13 @@ import { prisma } from "@/lib/prisma";
 import { HttpError } from "@/lib/response";
 import { lockPaymentOrder } from "@/modules/orders/transaction-locks";
 import { settlePaymentInTransaction } from "../payment-settlement";
-import { bindingApproved, checkoutEnabled, gatewayStatus, gatewayRequest, invoiceSchema, merchantConfig, readMerchantSetting, settingId, sha256, type GatewayInvoice } from "./gateway";
+import { bindingMayActivate, checkoutEnabled, gatewayStatus, gatewayRequest, invoiceSchema, merchantConfig, readMerchantSetting, settingId, sha256, type GatewayInvoice } from "./gateway";
 import { STREETSTORE_GOPAY_METHOD } from "./policy";
 import { crc16, injectAmount, parse } from "./qris";
 
 export async function prepareCheckout(userId: string) {
   const cfg = merchantConfig(await readMerchantSetting());
-  if (!checkoutEnabled(userId) || !cfg?.enabled || !bindingApproved(cfg.binding) || !(await gatewayStatus(cfg)).ready)
+  if (!checkoutEnabled(userId) || !cfg?.enabled || !bindingMayActivate(cfg.binding) || !(await gatewayStatus(cfg)).ready)
     throw new HttpError("QRIS GoPay belum siap. Pilih metode pembayaran lain.", 409);
   return { merchantScope: cfg.scope, staticQrHash: cfg.qrHash, staticQrPayload: cfg.payload, merchantName: cfg.merchantName };
 }
@@ -85,7 +85,7 @@ export async function openInvoice(orderId: string, userId: string) {
   if (row.payableAmount !== null || row.state !== "NEW") return invoiceView(orderId, userId);
   const cfg = merchantConfig(await readMerchantSetting());
   const order = row.payment.order;
-  if (!cfg?.enabled || !checkoutEnabled(userId) || !bindingApproved(cfg.binding) || order.status !== "PENDING_PAYMENT" ||
+  if (!cfg?.enabled || !checkoutEnabled(userId) || !bindingMayActivate(cfg.binding) || order.status !== "PENDING_PAYMENT" ||
       !order.expiresAt || +order.expiresAt - Date.now() < 901_000 ||
       cfg.scope !== row.merchantScope || cfg.qrHash !== row.staticQrHash)
     throw new HttpError("QRIS belum siap atau waktu pembuatan invoice telah lewat", 409);

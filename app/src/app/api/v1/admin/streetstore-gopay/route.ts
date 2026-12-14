@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { writeAudit } from "@/modules/audit/audit.service";
 import { jsonBody } from "@/modules/payments/midtrans/http";
 import { readQrImage } from "@/modules/payments/evidence/qris-image";
-import { bindingApproved, checkoutEnabled, gatewayConfig, gatewayRequest, gatewayStatus, merchantConfig, readMerchantSetting, settingId, sha256 } from "@/modules/payments/streetstore-gopay/gateway";
+import { bindingApproved, bindingMayActivate, checkoutEnabled, gatewayConfig, gatewayRequest, gatewayStatus, liveBindingVerified, merchantConfig, readMerchantSetting, settingId, sha256 } from "@/modules/payments/streetstore-gopay/gateway";
 import { validateStaticQris } from "@/modules/payments/streetstore-gopay/qris";
 
 export const dynamic = "force-dynamic";
@@ -64,8 +64,10 @@ async function adminView(includeQr = true) {
   const status = await gatewayStatus(cfg);
   const qr = setting?.staticPayload ? includeQr ? await preview(setting.staticPayload) : qrMetadata(setting.staticPayload) : null;
   return { ...status, qr, enabled: cfg?.enabled ?? false, activationAllowed: checkoutEnabled(),
-    active: Boolean(cfg?.enabled && bindingApproved(cfg.binding) && checkoutEnabled() && status.ready),
+    active: Boolean(cfg?.enabled && bindingMayActivate(cfg.binding) && checkoutEnabled() && status.ready),
     approved: Boolean(cfg && bindingApproved(cfg.binding)), binding: cfg?.binding ?? null,
+    liveVerified: Boolean(cfg && liveBindingVerified(cfg.binding)),
+    pilot: process.env.STREETSTORE_GOPAY_CHECKOUT === "pilot",
     configuredMerchant: cfg?.merchant ?? null, gatewayConfigured: Boolean(gatewayConfig()) };
 }
 
@@ -117,7 +119,7 @@ export async function POST(req: Request) {
     const setting = await readMerchantSetting();
     const cfg = merchantConfig(setting);
     if (action.action === "toggle") {
-      if (action.enabled && (!cfg || !checkoutEnabled() || !bindingApproved(cfg.binding) || !(await gatewayStatus(cfg)).ready))
+      if (action.enabled && (!cfg || !checkoutEnabled() || !bindingMayActivate(cfg.binding) || !(await gatewayStatus(cfg)).ready))
         throw new HttpError("Selesaikan pemeriksaan merchant, nominal, dan aktivasi terlebih dahulu", 409);
       await prisma.$transaction(async tx => {
         const changed = await tx.streetstoreQrisSetting.updateMany({ where: {
