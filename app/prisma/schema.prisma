@@ -664,6 +664,7 @@ model BankAccount {
 }
 
 model Payment {
+  streetstoreQris StreetstoreQrisInvoice?
   midtransAttempts MidtransAttempt[]
   evidenceAttempt PaymentEvidenceAttempt?
   id            String        @id @default(cuid())
@@ -680,6 +681,31 @@ model Payment {
   bankAccount  BankAccount?          @relation(fields: [bankAccountId], references: [id])
   confirmations PaymentConfirmation[]
   events       PaymentEvent[]
+}
+
+model StreetstoreQrisSetting {
+  id String @id
+  enabled Boolean @default(false)
+  binding String
+  updatedAt DateTime @updatedAt
+}
+
+model StreetstoreQrisInvoice {
+  id String @id @db.Uuid
+  paymentId String @unique
+  merchantScope String
+  staticQrHash String
+  baseAmount Int
+  payableAmount Int?
+  qrPayload String?
+  merchantName String
+  openedAt DateTime?
+  expiresAt DateTime?
+  state String @default("NEW")
+  transactionIdentity String? @unique
+  lastCheckedAt DateTime?
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  @@index([state])
 }
 
 // Payment evidence sources activate only through an explicit seller opt-in.

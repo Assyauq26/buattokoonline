@@ -16,6 +16,8 @@ export default async function Page() {
         <p>Metode pembayaran yang tersedia di toko Anda.</p>
       </header>
       <section className="settings-card space-y-3"><h2>Midtrans Snap</h2><p className="text-sm text-zinc-600">Gateway resmi untuk QRIS, e-wallet, dan bank yang aktif pada merchant. Konfirmasi otomatis tanpa unggah bukti.</p><Link className="setting-outline" href="/admin/settings/payment-methods/midtrans">Kelola Midtrans</Link></section>
+      {process.env.APP_ORIGIN === "https://streetstore27.id" && user.permissions.includes(PERMISSIONS.BANK_MANAGE) &&
+        <section className="settings-card space-y-3"><h2>QRIS GoPay</h2><Link className="setting-outline" href="/admin/settings/payment-methods/streetstore-gopay">Kelola QRIS GoPay</Link></section>}
       <section className="settings-card identity-fields">
         <div className="flex items-center gap-3">
           <Landmark size={22} />

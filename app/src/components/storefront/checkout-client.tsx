@@ -1,5 +1,7 @@
 "use client";
 
+import { STREETSTORE_GOPAY_LABEL } from "@/modules/payments/streetstore-gopay/policy";
+
 import { useFormState, useFormStatus } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { Truck, CreditCard, Ticket, Info } from "lucide-react";
@@ -89,6 +91,7 @@ export function CheckoutClient({
   intentId,
   banks,
   midtransAvailable = false,
+  gopayAvailable = false,
   address,
   jntCheckout = false,
 }: {
@@ -99,6 +102,7 @@ export function CheckoutClient({
   intentId?: string;
   banks: Bank[];
   midtransAvailable?: boolean;
+  gopayAvailable?: boolean;
   address: Addr | null;
   jntCheckout?: boolean;
 }) {
@@ -134,7 +138,9 @@ export function CheckoutClient({
   const [phone, setPhone] = useState(address?.phone || "");
   const [street, setStreet] = useState(address?.line || "");
   const [now, setNow] = useState(0);
-  const [midtrans, setMidtrans] = useState(midtransAvailable);
+  const [paymentMethod, setPaymentMethod] = useState(midtransAvailable ? "midtrans" : banks.length || !gopayAvailable ? "manual" : "streetstore_gopay");
+  const midtrans = paymentMethod === "midtrans";
+  const manual = paymentMethod === "manual";
   const [bankId, setBankId] = useState(banks[0]?.id ?? "");
   const [couponCode, setCouponCode] = useState("");
   const [couponDraft, setCouponDraft] = useState("");
@@ -304,7 +310,7 @@ export function CheckoutClient({
     !changedQuote &&
     !expired &&
     addressValid &&
-    (midtrans || !!bankId);
+    (!manual || !!bankId);
   function refreshShipping() {
     wanted.current = rate || rates[rateIdx];
     setRateContext("");
@@ -552,24 +558,30 @@ export function CheckoutClient({
           <h2 className="flex items-center gap-2 font-display text-lg font-bold text-ink">
             <CreditCard size={18} /> Metode Pembayaran
           </h2>
-          {!midtransAvailable && banks.length === 0 && (
+          {!midtransAvailable && !gopayAvailable && banks.length === 0 && (
             <p role="alert" className="text-sm text-destructive">
               Metode pembayaran belum tersedia. Hubungi toko untuk melanjutkan.
             </p>
           )}
           <div className="space-y-2">
-            <input type="hidden" name="paymentMethod" value={midtrans ? "midtrans" : "manual"} />
-            {midtrans && <input type="hidden" name="bankAccountId" value="" />}
+            <input type="hidden" name="paymentMethod" value={paymentMethod} />
+            {!manual && <input type="hidden" name="bankAccountId" value="" />}
             {midtransAvailable && <label className={cn("flex min-h-16 cursor-pointer items-start gap-3 rounded-xl border p-3", midtrans ? "checkout-option-selected" : "border-line")}>
-              <input type="radio" name="payment-choice" checked={midtrans} onChange={() => { setMidtrans(true); }} className="checkout-radio mt-1" />
+              <input type="radio" name="payment-choice" checked={midtrans} onChange={() => { setPaymentMethod("midtrans"); }} className="checkout-radio mt-1" />
               <span><strong className="block text-sm">Midtrans</strong><span className="text-xs text-ink-muted">QRIS, e-wallet, dan bank yang tersedia. Tanpa kode unik atau unggah bukti. Pilih kanal setelah pesanan dibuat.</span></span>
+            </label>}
+            {gopayAvailable && <label className={cn("flex min-h-16 cursor-pointer items-start gap-3 rounded-xl border p-3", paymentMethod === "streetstore_gopay" ? "checkout-option-selected" : "border-line")}>
+              <input type="radio" name="payment-choice" className="checkout-radio mt-1"
+                checked={paymentMethod === "streetstore_gopay"} onChange={() => setPaymentMethod("streetstore_gopay")} />
+              <span><strong className="block text-sm">{STREETSTORE_GOPAY_LABEL}</strong>
+                <span className="text-xs text-ink-muted">Nominal QRIS mencakup kode unik Rp1 sampai Rp999. Jumlah yang harus dibayar tampil setelah pesanan dibuat.</span></span>
             </label>}
             {banks.map((b) => (
               <label
                 key={b.id}
                 className={cn(
                   "flex cursor-pointer items-center gap-3 rounded-xl border p-3",
-                  !midtrans && bankId === b.id ? "checkout-option-selected" : "border-line",
+                  manual && bankId === b.id ? "checkout-option-selected" : "border-line",
                 )}
                 data-testid={`bank-option-${b.id}`}
               >
@@ -577,10 +589,10 @@ export function CheckoutClient({
                   type="radio"
                   name="bankAccountId"
                   value={b.id}
-                  checked={!midtrans && bankId === b.id}
-                  onChange={() => { setMidtrans(false); setBankId(b.id); }}
+                  checked={manual && bankId === b.id}
+                  onChange={() => { setPaymentMethod("manual"); setBankId(b.id); }}
                   className="checkout-radio"
-                  required={!midtrans}
+                  required={manual}
                 />
                 <div>
                   <p className="text-sm font-semibold text-ink">

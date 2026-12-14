@@ -1,3 +1,4 @@
+import { checkoutAvailable as streetstoreGoPayAvailable } from "@/modules/payments/streetstore-gopay/gateway";
 import { readShippingSettings } from "@/modules/shipping/shipping-settings.service";
 import { cookies } from "next/headers";
 import { CHECKOUT_INTENT_COOKIE, checkoutIntentId, claimCheckoutIntent, getIntentCheckoutView } from "@/modules/checkout/checkout-intent";
@@ -39,7 +40,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
     }
   }
 
-  const [cart, banks, customer, shippingSettings, midtransAvailable] = await Promise.all([
+  const [cart, banks, customer, shippingSettings, midtransAvailable, gopayAvailable] = await Promise.all([
     intent ? directView! : getCartView(user.id, prisma, selectedIds).catch(error=>{if(error instanceof HttpError && error.status === 409) redirect("/cart?changed=1"); throw error;}),
     listActiveBankAccounts(),
     prisma.customer.findUnique({
@@ -48,6 +49,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
     }),
     readShippingSettings(),
     checkoutAvailable(),
+    streetstoreGoPayAvailable(user.id),
   ]);
   if (cart.lines.length === 0) redirect("/cart");
 
@@ -85,6 +87,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         expectedLines={cart.lines.map(({ variantId, quantity, unitPrice }) => ({ variantId, quantity, unitPrice }))}
         banks={banks}
         midtransAvailable={midtransAvailable}
+        gopayAvailable={gopayAvailable}
         address={addr ? {
           recipientName: addr.recipientName,
           phone: addr.phone,

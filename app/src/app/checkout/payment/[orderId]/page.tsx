@@ -1,3 +1,6 @@
+import { StreetstoreGoPayPayment } from "@/components/storefront/streetstore-gopay-payment";
+import { STREETSTORE_GOPAY_METHOD } from "@/modules/payments/streetstore-gopay/policy";
+import { invoiceView as streetstoreInvoiceView } from "@/modules/payments/streetstore-gopay/service";
 import { paymentDisplayStatus } from "@/lib/order-status";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -33,6 +36,7 @@ export default async function PaymentPage({ params }: PaymentRouteProps) {
   const order = await getOrderForUser(user.id, orderId);
   const payment = order.payment!;
   if (payment.method === "midtrans_snap") return <div className="mx-auto max-w-2xl space-y-5"><h1 className="text-2xl font-bold">Pembayaran · {order.orderNumber}</h1><MidtransPayment orderId={order.id} initial={JSON.parse(JSON.stringify(await paymentView(order.id)))} /></div>;
+  if (payment.method === STREETSTORE_GOPAY_METHOD) return <StreetstoreGoPayPayment orderId={order.id} orderNumber={order.orderNumber} initial={await streetstoreInvoiceView(order.id, user.id)} />;
   if (payment.method === BLU_TEST_METHOD) redirect("/admin/payments/evidence/test");
   const bank = payment.bankAccount;
   const attempt = [BLU_CHECKOUT_METHOD,GOPAY_CHECKOUT_METHOD].includes(payment.method) ? await prisma.paymentEvidenceAttempt.findUnique({ where: { paymentId: payment.id } }) : null;

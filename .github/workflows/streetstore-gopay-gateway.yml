@@ -1,0 +1,23 @@
+name: StreetStore27 GoPay gateway verification
+on:
+  pull_request:
+    paths:
+      - 'deploy/streetstore27-gopay/**'
+      - '.github/workflows/streetstore-gopay-gateway.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic-gateway:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r deploy/streetstore27-gopay/backend/requirements.txt pytest==8.4.2
+      - run: python -m pytest -q deploy/streetstore27-gopay/backend/tests
+        env:
+          PYTHONPATH: deploy/streetstore27-gopay/backend
+          GOPAY_AMOUNT_UNIT_VERIFIED: idr-minor-100
+      - run: docker compose -f deploy/streetstore27-gopay/compose.yaml config --no-env-resolution --quiet
+      - run: docker build --tag streetstore-gopay:ci deploy/streetstore27-gopay/backend
