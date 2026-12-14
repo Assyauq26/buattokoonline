@@ -50,7 +50,8 @@ export const RupiahInput = React.forwardRef<HTMLInputElement, RupiahInputProps>(
       (element: HTMLInputElement | null) => {
         innerRef.current = element;
         if (typeof forwardedRef === "function") forwardedRef(element);
-        else if (forwardedRef) forwardedRef.current = element;
+        else if (forwardedRef)
+          (forwardedRef as React.MutableRefObject<HTMLInputElement | null>).current = element;
       },
       [forwardedRef],
     );
