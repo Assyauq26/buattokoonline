@@ -1,5 +1,7 @@
 "use server";
 
+import { SKU_BATCH_SIZE } from "./variation-domain";
+
 import { productEditorSessionHash } from "./product-editor-session";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { requirePermission } from "@/lib/auth/session";
@@ -124,12 +126,12 @@ export async function allocateProductSkusAction(
       throw new HttpError("Izin edit produk diperlukan", 403);
     if (
       !Array.isArray(candidates) ||
-      candidates.length > 50 ||
+      candidates.length > SKU_BATCH_SIZE ||
       candidates.some(
         (c) =>
           !c ||
           typeof c.key !== "string" ||
-          c.key.length > 200 ||
+          !c.key.length || c.key.length > 65_536 ||
           !/^[A-Z0-9-]{1,80}$/.test(c.sku),
       )
     )

@@ -73,3 +73,28 @@ export function formatRupiahAmount(value: string | number | null | undefined): s
   if (!parsed.ok) return String(value);
   return parsed.digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
+
+/** Separators already in the control are presentation, not pasted syntax. */
+export function readRupiahDigitEdit(
+  raw: string,
+  previous: string,
+  caret: number,
+  inputType: string,
+  data: string | null,
+): { digits: string; caret: number } | null {
+  const deleting = inputType.startsWith("delete");
+  if (!/^[0-9.]*$/.test(raw) ||
+      (!deleting && !(inputType === "insertText" && data && /^\d+$/.test(data)))) return null;
+
+  const digits = raw.replace(/\./g, "");
+  const offset = raw.slice(0, caret).replace(/\./g, "").length;
+  // Backspace/Delete beside a grouping dot should remove the adjacent digit.
+  if (digits === previous.replace(/\./g, "") && raw.length === previous.length - 1 &&
+      (inputType === "deleteContentBackward" || inputType === "deleteContentForward")) {
+    const index = inputType === "deleteContentBackward" ? offset - 1 : offset;
+    if (index >= 0 && index < digits.length) {
+      return { digits: digits.slice(0, index) + digits.slice(index + 1), caret: index };
+    }
+  }
+  return { digits, caret: offset };
+}

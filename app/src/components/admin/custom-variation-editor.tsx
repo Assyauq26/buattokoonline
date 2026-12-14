@@ -31,6 +31,7 @@ import {
   combinationCount,
   combinationKey,
   generateCombinations,
+  SKU_BATCH_SIZE,
   type OptionGroup,
 } from "@/modules/catalog/variation-domain";
 import type { ProductInput } from "@/modules/catalog/product-management.validation";
@@ -125,6 +126,7 @@ export function CustomVariationEditor(p: Props) {
     setSelected(new Set());
   }, [identities]);
   const count = combinationCount(p.groups);
+  const [picked, setPicked] = useState<Record<string, string>>({});
   const blocked =
     p.disabled || upload !== null || generating || confirmation !== null;
   const onBusy = p.onBusy;
@@ -249,14 +251,8 @@ export function CustomVariationEditor(p: Props) {
       setUpload(null);
     }
   }
-  function generate() {
+  function generate(selectedIds?: string[]) {
     if (blocked || generationLock.current) return;
-    if (count > 50) {
-      setError(
-        "Jumlah kombinasi melebihi batas maksimum 50 SKU. Kurangi beberapa opsi untuk melanjutkan.",
-      );
-      return;
-    }
     if (
       !p.groups.length ||
       p.groups.some(
@@ -286,21 +282,19 @@ export function CustomVariationEditor(p: Props) {
       );
       return;
     }
-    const combinations = generateCombinations(p.groups),
-      keys = new Set(combinations.map(combinationKey));
-    const existing = new Map(
-      p.rows.map((row) => [combinationKey(row.optionValueIds ?? []), row]),
-    );
-    const survivor =
-      p.rows.length === 1 &&
-      !p.rows[0].optionValueIds?.length &&
-      !p.rows[0].protected
-        ? p.rows[0]
-        : undefined;
-    const removed = p.rows.filter(
-      (row) =>
-        row !== survivor && !keys.has(combinationKey(row.optionValueIds ?? [])),
-    );
+    const groupByValue = new Map(p.groups.flatMap(group => group.values.map(value => [value.id, group.id] as const)));
+    const existing = new Map(p.rows.filter(row => {
+      const ids = row.optionValueIds ?? [];
+      const groups = new Set(ids.map(id => groupByValue.get(id)));
+      return ids.length === p.groups.length && !groups.has(undefined) && groups.size === p.groups.length;
+    }).map(row => [combinationKey(row.optionValueIds ?? []), row]));
+    const combinations = selectedIds
+      ? (existing.has(combinationKey(selectedIds)) ? [] : [selectedIds])
+      : generateCombinations(p.groups, { skip: new Set(existing.keys()) });
+    const survivor = p.rows.length === 1 && !p.rows[0].optionValueIds?.length && !p.rows[0].protected
+      ? p.rows[0] : undefined;
+    const retained = new Set(existing.values());
+    const removed = p.rows.filter(row => row !== survivor && !retained.has(row));
     if (removed.some((row) => row.protected)) {
       setError(
         "Pembentukan ini mengubah identitas SKU dengan stok/riwayat. Pertahankan opsi lama atau gunakan produk baru untuk jenis variasi baru.",
@@ -313,7 +307,7 @@ export function CustomVariationEditor(p: Props) {
       setGenerating(true);
       try {
         const used = new Set(p.rows.map((row) => row.sku.toUpperCase()));
-        const rows = combinations.map((ids, index) => {
+        const added = combinations.map((ids, index) => {
           const old = existing.get(combinationKey(ids));
           if (old) return old;
           if (index === 0 && survivor)
@@ -337,7 +331,7 @@ export function CustomVariationEditor(p: Props) {
             optionValueIds: ids,
           };
         });
-        const fresh = rows.filter(
+        const fresh = added.filter(
           (row) =>
             !row.id &&
             row.sku !== survivor?.sku &&
@@ -352,13 +346,14 @@ export function CustomVariationEditor(p: Props) {
           );
           if (!result.ok || !result.data)
             throw new Error(result.error || "SKU gagal dibuat.");
-          for (const row of fresh)
-            row.sku = result.data.find(
-              (candidate) =>
-                candidate.key === combinationKey(row.optionValueIds ?? []),
-            )!.sku;
+          const allocated = new Map(result.data.map(row => [row.key, row.sku]));
+          for (const row of fresh) row.sku = allocated.get(combinationKey(row.optionValueIds ?? []))!;
+          const allCodes = [...existing.values(), ...added].map(row => row.sku.toUpperCase());
+          if (new Set(allCodes).size !== allCodes.length)
+            throw new Error("Kode SKU bentrok dengan kombinasi yang sudah ada.");
         }
         setSelected(new Set());
+        const rows = [...existing.values(), ...added];
         change(p.groups, rows);
         p.onPrepared?.(p.groups, rows);
       } catch (error) {
@@ -377,7 +372,7 @@ export function CustomVariationEditor(p: Props) {
       });
     else apply();
   }
-  useImperativeHandle(p.handleRef, () => ({ prepare: generate }));
+  useImperativeHandle(p.handleRef, () => ({ prepare: () => generate() }));
   function rowChange(index: number, patch: Partial<Row>) {
     change(
       p.groups,
@@ -972,7 +967,7 @@ export function CustomVariationEditor(p: Props) {
                     <Button
                       type="button"
                       variant="ghost"
-                      disabled={blocked || group.values.length >= 50}
+                      disabled={blocked}
                       onClick={() =>
                         groupChange(group.id, {
                           values: [
@@ -989,7 +984,7 @@ export function CustomVariationEditor(p: Props) {
                       <Plus size={17} /> Tambahkan opsi
                     </Button>
                     <span className="variation-option-count">
-                      {group.values.length} / 50 opsi
+                      {group.values.length} opsi
                     </span>
                   </footer>
                 </details>
@@ -1001,7 +996,7 @@ export function CustomVariationEditor(p: Props) {
               type="button"
               variant="outline"
               className="variation-add-group"
-              disabled={blocked || p.groups.length >= 3}
+              disabled={blocked}
               onClick={() =>
                 change([
                   ...p.groups,
@@ -1017,7 +1012,7 @@ export function CustomVariationEditor(p: Props) {
               }
             >
               <Plus size={18} /> Tambah variasi{" "}
-              <span>({p.groups.length}/3)</span>
+              <span>({p.groups.length})</span>
             </Button>
           )}
           {(p.optionPhotos.length > 0 || p.canUndoPhotos) && (
@@ -1083,54 +1078,38 @@ export function CustomVariationEditor(p: Props) {
           )}
         </>
       )}
-      <div hidden={p.mode === "groups"} className="variation-stock-panel">
-        {p.groups.length > 0 && (p.mode === "all" || p.mode === undefined) && (
+      {p.groups.length > 0 && (
           <section className="variation-review">
             <div>
               <h3>Kombinasi SKU</h3>
               <p aria-live="polite">
-                {count > 50 ? "Lebih dari 50" : count} kombinasi akan dibuat.
-                Harga dan stok lama dipertahankan untuk kombinasi yang sama.
+                {count.toLocaleString("id-ID")} kemungkinan · {p.rows.length} SKU saat ini.
+                Buat hingga {SKU_BATCH_SIZE} kombinasi per langkah, atau pilih satu kombinasi.
               </p>
-              {p.productName.trim() &&
-                count > 0 &&
-                count <= 50 &&
-                p.groups.every(
-                  (group) =>
-                    group.name.trim() &&
-                    group.values.every((value) => value.value.trim()),
-                ) && (
-                  <p>
-                    Pratinjau SKU baru:{" "}
-                    <strong>
-                      {suggestSku(
-                        p.productName,
-                        p.groups,
-                        generateCombinations(p.groups)[0],
-                      )}
-                    </strong>
-                    . SKU existing tetap dipertahankan.
-                  </p>
-                )}
-              {count > 50 && (
-                <p role="alert" className="variation-error">
-                  Jumlah kombinasi melebihi batas maksimum 50 SKU. Kurangi
-                  beberapa opsi untuk melanjutkan.
-                </p>
-              )}
+              {p.groups.map(group => (
+                <label key={group.id}>
+                  {group.name}
+                  <select disabled={blocked} value={picked[group.id] ?? ""}
+                    onChange={event => setPicked({ ...picked, [group.id]: event.target.value })}>
+                    <option value="">Pilih opsi</option>
+                    {group.values.map(value => <option key={value.id} value={value.id}>{value.value}</option>)}
+                  </select>
+                </label>
+              ))}
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={
-                blocked || !count || count > 50 || !p.productName.trim()
-              }
-              onClick={generate}
-            >
-              Buat {count > 50 ? "" : count} kombinasi
+            <Button type="button" variant="outline"
+              disabled={blocked || !p.productName.trim() || !p.groups.every(group => group.values.some(value => value.id === picked[group.id]))}
+              onClick={() => generate(p.groups.map(group => picked[group.id]))}>
+              Tambah kombinasi pilihan
+            </Button>
+            <Button type="button" variant="outline"
+              disabled={blocked || !count || !p.productName.trim()}
+              onClick={() => generate()}>
+              Buat batch SKU
             </Button>
           </section>
         )}
+      <div hidden={p.mode === "groups"} className="variation-stock-panel">
         {p.rows.some((row) => row.optionValueIds?.length) && (
           <>
             <div className="variation-bulk-disclosure">

@@ -7,7 +7,6 @@ import {
 import {
   canonicalOption,
   combinationKey,
-  combinationCount,
 } from "./variation-domain";
 const optionId = z
   .string()
@@ -37,11 +36,9 @@ const optionGroups = z
             imageId: z.string().max(64).nullable().optional(),
           }),
         )
-        .min(1)
-        .max(50),
+        .min(1),
     }),
-  )
-  .max(3);
+  );
 
 const money = z
   .number({ error: "Isi harga dengan angka yang valid." })
@@ -70,7 +67,7 @@ const variant = z
     size: z.string().trim().max(40).optional().default(""),
     price: optionalMoney,
     salePrice: optionalMoney,
-    optionValueIds: z.array(optionId).max(3).optional(),
+    optionValueIds: z.array(optionId).optional(),
     onHand: z
       .number({ error: "Isi stok dengan angka yang valid." })
       .int("Stok harus berupa bilangan bulat.")
@@ -121,8 +118,7 @@ const productObjectSchema = z
       .optional(),
     variants: z
       .array(variant)
-      .min(1, "Buat minimal satu SKU untuk produk.")
-      .max(50, "Maksimal 50 kombinasi SKU per produk."),
+      .min(1, "Buat minimal satu SKU untuk produk."),
     images: z
       .array(
         z.object({
@@ -199,18 +195,11 @@ const productObjectSchema = z
         if (!group.allowsImage && group.values.some((x) => x.imageId))
           issue("Foto hanya boleh dipasang pada variasi dengan gambar aktif");
       }
-      if (combinationCount(groups) > 50)
-        issue(
-          "Jumlah kombinasi melebihi batas maksimum 50 SKU. Kurangi beberapa opsi untuk melanjutkan.",
-        );
+      const groupByValue = new Map(groups.flatMap(group => group.values.map(value => [value.id, group.id] as const)));
       for (const row of v.variants) {
         const selected = row.optionValueIds ?? [];
-        if (
-          selected.length !== groups.length ||
-          groups.some(
-            (g) => g.values.filter((x) => selected.includes(x.id)).length !== 1,
-          )
-        )
+        const selectedGroups = new Set(selected.map(id => groupByValue.get(id)));
+        if (selected.length !== groups.length || selectedGroups.has(undefined) || selectedGroups.size !== groups.length)
           issue("Setiap SKU harus memilih tepat satu opsi dari setiap variasi");
       }
       if (

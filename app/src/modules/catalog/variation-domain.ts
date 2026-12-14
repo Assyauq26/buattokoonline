@@ -1,7 +1,3 @@
-/** Shared bounded domain logic; no React, database, labels or indices as identity. */
-export const MAX_OPTION_GROUPS = 3;
-export const MAX_OPTION_VALUES = 50;
-export const MAX_VARIANTS = 50;
 export type OptionValue = { id: string; value: string; imageId?: string | null };
 export type OptionGroup = { id: string; name: string; allowsImage: boolean; values: OptionValue[] };
 export function canonicalOption(value: string) {
@@ -10,22 +6,32 @@ export function canonicalOption(value: string) {
 export function combinationKey(valueIds: readonly string[]) {
   return [...valueIds].sort().join("|");
 }
-export function combinationCount(groups: readonly OptionGroup[]) {
-  if (!groups.length) return 0;
-  let count = 1;
-  for (const group of groups) {
-    if (!group.values.length) return 0;
-    count *= group.values.length;
-    if (count > MAX_VARIANTS) return MAX_VARIANTS + 1;
-  }
-  return count;
+export const SKU_BATCH_SIZE = 250;
+
+export function combinationCount(groups: readonly OptionGroup[]): bigint {
+  return groups.length ? groups.reduce((count, group) => count * BigInt(group.values.length), 1n) : 0n;
 }
-export function generateCombinations(groups: readonly OptionGroup[]): string[][] {
-  const count = combinationCount(groups);
-  if (groups.length > MAX_OPTION_GROUPS || count > MAX_VARIANTS)
-    throw new Error("Jumlah kombinasi melebihi batas maksimum 50 SKU. Kurangi beberapa opsi untuk melanjutkan.");
-  if (!count) return [];
-  return groups.reduce<string[][]>((rows, group) => rows.flatMap(row => group.values.map(value => [...row, value.id])), [[]]);
+
+/** Walk the Cartesian space in place, materializing only the requested batch. */
+export function generateCombinations(
+  groups: readonly OptionGroup[],
+  options: { skip?: ReadonlySet<string>; limit?: number } = {},
+): string[][] {
+  if (!combinationCount(groups)) return [];
+  const indices = groups.map(() => 0);
+  const rows: string[][] = [];
+  const limit = Math.min(options.limit ?? SKU_BATCH_SIZE, SKU_BATCH_SIZE);
+  while (rows.length < limit) {
+    const ids = groups.map((group, i) => group.values[indices[i]].id);
+    if (!options.skip?.has(combinationKey(ids))) rows.push(ids);
+    let i = indices.length - 1;
+    while (i >= 0 && ++indices[i] === groups[i].values.length) {
+      indices[i] = 0;
+      i--;
+    }
+    if (i < 0) break;
+  }
+  return rows;
 }
 export function optionLabel(groups: readonly OptionGroup[], ids: readonly string[]) {
   return groups.flatMap(group => group.values.filter(value => ids.includes(value.id)).map(value => `${group.name}: ${value.value}`)).join(" / ");

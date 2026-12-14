@@ -40,6 +40,8 @@ export function VariationSkuGrid({
   onChange: (index: number, patch: Partial<Row>) => void;
   onRemove: (index: number) => void;
 }) {
+  const pageSize = 25;
+  const [page, setPage] = useState(0);
   const [query, setQuery] = useState("");
   const [showFilter, setShowFilter] = useState(false);
   const [filter, setFilter] = useState("all");
@@ -50,14 +52,9 @@ export function VariationSkuGrid({
       setFilter("all");
     }
   }, [errors]);
+  const optionNames = new Map(groups.flatMap(group => group.values.map(value => [value.id, value.value] as const)));
   const label = (row: Row) =>
-    groups
-      .flatMap((g) =>
-        g.values
-          .filter((v) => row.optionValueIds?.includes(v.id))
-          .map((v) => v.value),
-      )
-      .join(" / ") || "SKU dasar";
+    row.optionValueIds?.map(id => optionNames.get(id)).filter(Boolean).join(" / ") || "SKU dasar";
   const visible = rows
     .map((row, index) => ({ row, index }))
     .filter(
@@ -70,6 +67,8 @@ export function VariationSkuGrid({
           (filter === "inherit" && row.price == null) ||
           (filter === "selected" && selected.has(index))),
     );
+  const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
+  const activePage = Math.min(page, pageCount - 1);
   const fieldError = (id: string) =>
     errors?.[id] ? (
       <p id={id + "-error"} role="alert" className="editor-field-error">
@@ -84,7 +83,7 @@ export function VariationSkuGrid({
           <span className="sr-only">Cari SKU atau kombinasi</span>
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => { setQuery(e.target.value); setPage(0); }}
             placeholder="Cari SKU (mis. Sage / M)"
           />
         </label>
@@ -119,7 +118,7 @@ export function VariationSkuGrid({
                   name="sku-filter"
                   value={id}
                   checked={filter === id}
-                  onChange={() => setFilter(id)}
+                  onChange={() => { setFilter(id); setPage(0); }}
                 />
                 {name}
               </label>
@@ -139,7 +138,14 @@ export function VariationSkuGrid({
           Tidak ada SKU yang sesuai pencarian atau filter.
         </p>
       )}
-      {visible.map(({ row, index }) => {
+      {pageCount > 1 && (
+        <nav aria-label="Halaman SKU">
+          <Button type="button" variant="outline" disabled={!activePage} onClick={() => setPage(activePage - 1)}>Sebelumnya</Button>
+          <span aria-live="polite"> {activePage + 1} / {pageCount} · {visible.length} SKU </span>
+          <Button type="button" variant="outline" disabled={activePage + 1 >= pageCount} onClick={() => setPage(activePage + 1)}>Berikutnya</Button>
+        </nav>
+      )}
+      {visible.slice(activePage * pageSize, (activePage + 1) * pageSize).map(({ row, index }) => {
         const text = label(row),
           value = groups
             .find((g) => g.allowsImage)

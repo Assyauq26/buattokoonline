@@ -3,13 +3,8 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { HttpError } from "@/lib/response";
 import { effectiveVariantPrice,variantPromotionAvailability } from "@/modules/promotions/scheduled-flash-sale";
-import {
-  MAX_OPTION_GROUPS,
-  MAX_OPTION_VALUES,
-  MAX_VARIANTS,
-} from "./variation-domain";
 import { purchaseGroups, type PurchaseProduct } from "./purchase-options";
-/** One public, bounded query on demand. Never hydrate every grid card with SKU/media/stock rows. */
+/** One product at a time on demand. Never hydrate every grid card with SKU/media/stock rows. */
 export async function getPurchaseOptions(
   slug: string,
 ): Promise<PurchaseProduct> {
@@ -35,14 +30,12 @@ export async function getPurchaseOptions(
       },
       optionGroups: {
         orderBy: { sortOrder: "asc" },
-        take: MAX_OPTION_GROUPS + 1,
         select: {
           id: true,
           name: true,
           allowsImage: true,
           values: {
             orderBy: { sortOrder: "asc" },
-            take: MAX_OPTION_VALUES + 1,
             select: {
               id: true,
               value: true,
@@ -52,7 +45,6 @@ export async function getPurchaseOptions(
         },
       },
       variants: {
-        take: MAX_VARIANTS + 1,
         select: {
           id: true,
           sku: true,
@@ -68,12 +60,6 @@ export async function getPurchaseOptions(
   });
   if (!raw) throw new HttpError("Produk tidak ditemukan", 404);
   const [p] = await withCampaignPricing([raw]);
-  if (
-    p.variants.length > MAX_VARIANTS ||
-    p.optionGroups.length > MAX_OPTION_GROUPS ||
-    p.optionGroups.some((g) => g.values.length > MAX_OPTION_VALUES)
-  )
-    throw new HttpError("Pilihan produk melebihi batas. Hubungi toko.", 422);
   if (p.optionsEnabled && !p.optionGroups.length)
     throw new HttpError("Pilihan produk belum tersedia", 422);
   const selection = purchaseGroups(
