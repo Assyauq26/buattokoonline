@@ -40,6 +40,32 @@ function Controlled({
 }
 
 describe("strict Indonesian Rupiah inputs", () => {
+  it("keeps successive mobile digit edits and the caret through regrouping", () => {
+    render(createElement(Controlled, { initial: "2" }));
+    const input = screen.getByLabelText("Harga normal (Rp)") as HTMLInputElement;
+    input.focus();
+    for (const expected of ["20", "200", "2.000", "20.000", "200.000", "2.000.000", "20.000.000", "200.000.000"]) {
+      const next = input.value + "0";
+      fireEvent.input(input, { inputType: "insertText", data: "0",
+        target: { value: next, selectionStart: next.length, selectionEnd: next.length } });
+      expect(input.value).toBe(expected);
+      expect(input.selectionStart).toBe(expected.length);
+    }
+    fireEvent.input(input, { inputType: "insertText", data: "3",
+      target: { value: "230.000.000", selectionStart: 2, selectionEnd: 2 } });
+    expect(input.value).toBe("230.000.000");
+    expect(input.selectionStart).toBe(2);
+    fireEvent.input(input, { inputType: "deleteContentBackward",
+      target: { value: "230000.000", selectionStart: 3, selectionEnd: 3 } });
+    expect(input.value).toBe("23.000.000");
+    expect(input.selectionStart).toBe(2);
+    input.select();
+    fireEvent.paste(input, { clipboardData: { getData: () => "Rp 299.999,00" } });
+    expect(input.value).toBe("299.999");
+    fireEvent.paste(input, { clipboardData: { getData: () => "1.00" } });
+    expect(input.checkValidity()).toBe(false);
+    expect(screen.getByTestId("previous-value").textContent).toBe("299999");
+  });
   it.each([
     ["299999", "299999"],
     ["299.999", "299999"],
