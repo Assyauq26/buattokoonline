@@ -87,7 +87,6 @@ export const RupiahInput = React.forwardRef<HTMLInputElement, RupiahInputProps>(
         type="text"
         inputMode="numeric"
         pattern="[0-9.]+"
-        minLength={undefined}
         value={formatted}
         onChange={(event) => {
           const input = event.currentTarget;
