@@ -4,7 +4,7 @@ import jsQR from "jsqr";
 import { validateStaticQris } from "./qris";
 import { HttpError } from "@/lib/response";
 
-export async function readQrImage(bytes: Uint8Array, declaredType: string, maxMb = 4) {
+export async function readQrImage(bytes: Uint8Array, declaredType: string, maxMb = 4, requireSingle = false) {
   if (!bytes.length || bytes.length > maxMb * 1024 * 1024 || !["image/png", "image/jpeg", "image/webp"].includes(declaredType))
     throw new HttpError(`Gunakan PNG, JPEG atau WebP maksimal ${maxMb} MB`, 422);
   let raster;
@@ -22,6 +22,7 @@ export async function readQrImage(bytes: Uint8Array, declaredType: string, maxMb
   const pixels = new Uint8ClampedArray(data);
   const qr = jsQR(pixels, info.width, info.height, { inversionAttempts: "attemptBoth" });
   if (!qr) throw new HttpError("Kode QR tidak terbaca. Gunakan gambar yang lebih jelas.", 422);
+  if (!requireSingle) return qr.data;
   const { topLeftCorner, topRightCorner, bottomLeftCorner, bottomRightCorner } = qr.location;
   const corners = [topLeftCorner, topRightCorner, bottomLeftCorner, bottomRightCorner];
   const left = Math.max(0, Math.floor(Math.min(...corners.map(p => p.x))) - 2);
