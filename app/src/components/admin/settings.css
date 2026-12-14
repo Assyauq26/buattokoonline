@@ -111,8 +111,8 @@
   height: 60px;
   object-fit: contain;
   border-radius: 50%;
-  background: var(--store-primary, #111);
-  color: var(--store-primaryText, #fff);
+  background: var(--admin-ink, #18181b);
+  color: #fff;
 }
 .store-initials {
   display: grid;
