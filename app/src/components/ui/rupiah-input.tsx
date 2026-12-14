@@ -2,16 +2,10 @@
 
 import * as React from "react";
 import { Input } from "@/components/ui/input";
+import { formatRupiahAmount, parseRupiahAmount } from "@/lib/rupiah-amount";
 
-/** UI-only thousands separators. Persist the original integer Rupiah value. */
-export function rupiahDigits(value: string | number | null | undefined): string {
-  if (value == null || value === "") return "";
-  return String(value).replace(/\D/g, "");
-}
-
-export function formatRupiahInput(value: string | number | null | undefined): string {
-  return rupiahDigits(value).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-}
+export { parseRupiahAmount } from "@/lib/rupiah-amount";
+export { formatRupiahAmount as formatRupiahInput } from "@/lib/rupiah-amount";
 
 function positionAfterDigits(formatted: string, count: number): number {
   if (count <= 0) return 0;
@@ -27,24 +21,39 @@ type RupiahInputProps = Omit<
   "type" | "value" | "onChange" | "inputMode" | "min" | "max"
 > & {
   value: number | string | null | undefined;
-  /** Digits only, e.g. "299999"; keep number conversion at form state boundary. */
+  /** Whole Rupiah amount represented only by digit characters. */
   onValueChange: (digits: string) => void;
   min?: number;
   max?: number;
 };
 
 /**
- * While editing, display 299.999 rather than 299999.
- * Integer values stay unformatted in form state and API payloads.
- * Keep the text cursor stable if a separator is inserted in the middle.
+ * Display thousand separators while keeping the saved amount unchanged.
+ * An invalid paste/typing attempt is visible with an inline error,
+ * but NEVER calls onValueChange and blocks form submission.
  */
 export const RupiahInput = React.forwardRef<HTMLInputElement, RupiahInputProps>(
   ({ value, onValueChange, min, max, ...props }, forwardedRef) => {
     const innerRef = React.useRef<HTMLInputElement | null>(null);
-    const pendingCaret = React.useRef<{ start: number; end: number } | null>(
-      null,
-    );
-    const formatted = formatRupiahInput(value);
+    const pendingCaret = React.useRef<{ start: number; end: number } | null>(null);
+    const [rejected, setRejected] = React.useState<{ raw: string; message: string } | null>(null);
+    const lastValue = React.useRef(value);
+    const errorId = React.useId();
+
+    // Reopening a saved product/voucher or loading a new value discards only
+    // the rejected transient edit, not the last valid persisted amount.
+    React.useEffect(() => {
+      if (value !== lastValue.current) {
+        lastValue.current = value;
+        setRejected(null);
+      }
+    }, [value]);
+
+    const formatted = formatRupiahAmount(value);
+    const externallyInvalid = parseRupiahAmount(String(value ?? ""), { min, max });
+    const error =
+      rejected?.message ??
+      (externallyInvalid.ok ? null : externallyInvalid.error);
 
     const setRefs = React.useCallback(
       (element: HTMLInputElement | null) => {
@@ -59,19 +68,8 @@ export const RupiahInput = React.forwardRef<HTMLInputElement, RupiahInputProps>(
     React.useLayoutEffect(() => {
       const input = innerRef.current;
       if (!input) return;
-      const raw = rupiahDigits(value);
-      const amount = raw === "" ? null : Number(raw);
-      const invalid =
-        amount != null &&
-        (!Number.isSafeInteger(amount) ||
-          (min !== undefined && amount < min) ||
-          (max !== undefined && amount > max));
-      input.setCustomValidity(
-        invalid
-          ? `Nominal harus bilangan bulat antara ${min ?? 0} dan ${max ?? "batas yang diizinkan"} rupiah.`
-          : "",
-      );
-      if (pendingCaret.current && document.activeElement === input) {
+      input.setCustomValidity(error ?? "");
+      if (!rejected && pendingCaret.current && document.activeElement === input) {
         const pending = pendingCaret.current;
         input.setSelectionRange(
           positionAfterDigits(formatted, pending.start),
@@ -79,41 +77,62 @@ export const RupiahInput = React.forwardRef<HTMLInputElement, RupiahInputProps>(
         );
       }
       pendingCaret.current = null;
-    }, [formatted, value, min, max]);
+    }, [formatted, rejected, error]);
+
+    const describedBy = [
+      props["aria-describedby"],
+      error ? errorId : null,
+    ].filter(Boolean).join(" ") || undefined;
 
     return (
-      <Input
-        {...props}
-        ref={setRefs}
-        type="text"
-        inputMode="numeric"
-        pattern="[0-9.]+"
-        value={formatted}
-        onChange={(event) => {
-          const input = event.currentTarget;
-          const before = input.value;
-          const digits = rupiahDigits(before).replace(/^0+(?=\d)/, "");
-          const start = input.selectionStart ?? before.length;
-          const end = input.selectionEnd ?? before.length;
-          pendingCaret.current = {
-            start: rupiahDigits(before.slice(0, start)).length,
-            end: rupiahDigits(before.slice(0, end)).length,
-          };
-          onValueChange(digits);
-          // Handles non-digit edits that do not change controlled form state.
-          requestAnimationFrame(() => {
-            if (document.activeElement !== input || !input.isConnected) return;
-            const pending = pendingCaret.current;
-            if (!pending) return;
-            const current = input.value;
-            input.setSelectionRange(
-              positionAfterDigits(current, pending.start),
-              positionAfterDigits(current, pending.end),
-            );
-            pendingCaret.current = null;
-          });
-        }}
-      />
+      <>
+        <Input
+          {...props}
+          ref={setRefs}
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9.]+"
+          aria-invalid={error ? true : props["aria-invalid"]}
+          aria-describedby={describedBy}
+          data-rupiah-invalid={error ? "true" : undefined}
+          value={rejected?.raw ?? formatted}
+          onChange={(event) => {
+            const input = event.currentTarget;
+            const raw = input.value;
+            const result = parseRupiahAmount(raw, { min, max });
+            if (!result.ok) {
+              pendingCaret.current = null;
+              setRejected({ raw, message: result.error });
+              input.setCustomValidity(result.error);
+              return;
+            }
+            input.setCustomValidity("");
+            setRejected(null);
+            const start = input.selectionStart ?? raw.length;
+            const end = input.selectionEnd ?? raw.length;
+            pendingCaret.current = {
+              start: raw.slice(0, start).replace(/\D/g, "").length,
+              end: raw.slice(0, end).replace(/\D/g, "").length,
+            };
+            onValueChange(result.digits);
+            requestAnimationFrame(() => {
+              if (document.activeElement !== input || !input.isConnected) return;
+              const pending = pendingCaret.current;
+              if (!pending) return;
+              input.setSelectionRange(
+                positionAfterDigits(input.value, pending.start),
+                positionAfterDigits(input.value, pending.end),
+              );
+              pendingCaret.current = null;
+            });
+          }}
+        />
+        {error && (
+          <span id={errorId} role="alert" className="mt-1 block text-xs text-red-700">
+            {error}
+          </span>
+        )}
+      </>
     );
   },
 );
