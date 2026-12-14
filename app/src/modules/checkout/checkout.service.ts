@@ -1,3 +1,5 @@
+import { prepareCheckout, snapshotInvoice } from "@/modules/payments/streetstore-gopay/service";
+import { CHECKOUT_WINDOW_MS, MAX_BASE_AMOUNT, STREETSTORE_GOPAY_METHOD } from "@/modules/payments/streetstore-gopay/policy";
 import { validateJntLocation } from "@/infrastructure/shipping/jnt/mapping-regions";
 import { lockCampaignPricing } from "@/modules/promotions/campaign-pricing";
 import { lockSkuOffers } from "@/modules/promotions/promotion-offers";
@@ -129,7 +131,7 @@ export async function createOrder(
     shipping: ShippingChoice;
     couponCode?: string;
     bankAccountId: string;
-    paymentMethod?: "manual" | "midtrans";
+    paymentMethod?: "manual" | "midtrans" | "streetstore_gopay";
     paymentEvidenceSourceId?: string;
     codeConsent?: boolean;
     note?: string;
@@ -141,8 +143,10 @@ export async function createOrder(
   },
 ) {
   if (input.intentId && input.selectedIds) throw new HttpError("Pilih satu sumber checkout.", 422);
-  if (input.paymentMethod !== undefined && !["manual", "midtrans"].includes(input.paymentMethod))
+  if (input.paymentMethod !== undefined && !["manual", "midtrans", "streetstore_gopay"].includes(input.paymentMethod))
     throw new HttpError("Metode pembayaran tidak didukung", 422);
+  if (input.paymentMethod === "streetstore_gopay" && !input.requestId && !input.intentId)
+    throw new HttpError("QRIS GoPay memerlukan ID checkout untuk menghindari pesanan ganda", 422);
   const confirmation = checkoutLinesSchema.safeParse(input.expectedLines);
   if (!confirmation.success) throw new HttpError("Muat ulang checkout dan konfirmasi harga sebelum membuat pesanan.", 409);
   const acceptedQuote = input.expectedQuote ? checkoutQuoteSchema.safeParse(input.expectedQuote) : null;
@@ -194,10 +198,11 @@ export async function createOrder(
 
   const isMidtrans = input.paymentMethod === "midtrans";
   if (input.paymentEvidenceSourceId) throw new HttpError("Metode otomatis lama tidak menerima pesanan baru. Pilih Midtrans atau transfer manual.", 409);
-  const bank = isMidtrans ? null : await prisma.bankAccount.findFirst({
+  const gopay = input.paymentMethod === "streetstore_gopay" ? await prepareCheckout(userId) : null;
+  const bank = isMidtrans || gopay ? null : await prisma.bankAccount.findFirst({
     where: { id: input.bankAccountId, isActive: true, deletedAt: null },
   });
-  if (!bank && !isMidtrans) throw new HttpError("Rekening bank tidak valid", 400);
+  if (!bank && !isMidtrans && !gopay) throw new HttpError("Rekening bank tidak valid", 400);
 
 
   const parsedAddress = addressSchema.parse(input.address);
@@ -220,7 +225,7 @@ export async function createOrder(
   const shippingCost = selectedRate.cost;
 
   const orderNumber = genOrderNumber();
-  const expiresAt = new Date(Date.now() + (isMidtrans ? MIDTRANS_WINDOW_MS : 24 * 60 * 60 * 1000));
+  const expiresAt = new Date(Date.now() + (isMidtrans ? MIDTRANS_WINDOW_MS : gopay ? CHECKOUT_WINDOW_MS : 24 * 60 * 60 * 1000));
 
   const result = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR SHARE`);
@@ -278,6 +283,7 @@ export async function createOrder(
     )) throw new HttpError("Harga, ongkir, atau kupon berubah. Muat ulang checkout dan konfirmasi ulang total pesanan.", 409);
     if (![current.subtotal, shippingCost, discount, total].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 2_147_483_647)) throw new HttpError("Total pesanan tidak valid", 422);
     if (isMidtrans && total < 1) throw new HttpError("Midtrans memerlukan total pembayaran lebih dari Rp0. Periksa diskon atau pilih metode lain.", 422);
+    if (gopay && (total < 1 || total > MAX_BASE_AMOUNT)) throw new HttpError("Total di luar rentang QRIS GoPay.", 422);
     const payableTotal = total;
     const created = await tx.order.create({
       data: {
@@ -334,14 +340,15 @@ export async function createOrder(
     const payment = await tx.payment.create({
       data: {
         orderId: created.id,
-        provider: isMidtrans ? "midtrans" : "manual",
-        method: isMidtrans ? MIDTRANS_METHOD : "bank_transfer",
+        provider: isMidtrans ? "midtrans" : gopay ? "streetstore_gopay" : "manual",
+        method: isMidtrans ? MIDTRANS_METHOD : gopay ? STREETSTORE_GOPAY_METHOD : "bank_transfer",
         amount: payableTotal,
         status: "PENDING_PAYMENT",
         bankAccountId: bank?.id,
       },
     });
     if (isMidtrans) await snapshotAttempt(tx, payment.id, payableTotal, expiresAt);
+    if (gopay) await snapshotInvoice(tx, payment.id, payableTotal, gopay);
 
     if (input.intentId) {
       await tx.checkoutIntent.update({ where: { id: input.intentId }, data: { consumedAt: new Date(), orderId: created.id } });

@@ -25,7 +25,7 @@ const schema = z.object({
   quoteToken: z.string().min(1).max(4096),
   provinceCode: z.string(), cityCode: z.string(), districtCode: z.string(), villageCode: z.string(),
   bankAccountId: z.string().max(100),
-  paymentMethod: z.enum(["manual", "midtrans"]).default("manual"),
+  paymentMethod: z.enum(["manual", "midtrans", "streetstore_gopay"]).default("manual"),
   paymentEvidenceSourceId: z.preprocess(v => v === "" ? undefined : v, z.string().min(1).max(100).optional()),
   codeConsent: z.preprocess(v => v === "on" || v === "true", z.boolean()),
   couponCode: z.string().optional(),

@@ -18,13 +18,13 @@ const schema = z.object({
   address: addressSchema.transform(address => ({ ...address, city: address.city || "", province: address.province || "" })),
   shipping: z.object({ courier: shippingCourierSchema, service: z.string().max(30), cost: z.number().int().nonnegative(), quoteToken: z.string().min(1).max(4096) }),
   bankAccountId: z.string().max(100).default(""),
-  paymentMethod: z.enum(["manual", "midtrans"]).default("manual"),
+  paymentMethod: z.enum(["manual", "midtrans", "streetstore_gopay"]).default("manual"),
   couponCode: z.string().optional(),
   note: z.string().optional(),
   expectedLines: checkoutLinesSchema.optional(),
   expectedQuote: checkoutQuoteSchema.optional(),
   requestId: z.string().uuid().optional(),
-}).strict().refine(input => input.paymentMethod === "midtrans" || input.bankAccountId.length > 0,
+}).strict().refine(input => input.paymentMethod !== "manual" || input.bankAccountId.length > 0,
   { message: "Pilih rekening untuk transfer manual", path: ["bankAccountId"] });
 
 export async function GET() {
