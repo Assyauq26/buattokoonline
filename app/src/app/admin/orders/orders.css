@@ -599,11 +599,11 @@
   display: grid;
   place-items: center;
 }
-/* Order workflow: colors are inherited from the trusted store appearance configuration. */
+/* Admin order workflow must not inherit storefront theme colors. */
 .order-workflow {
-  --flow-primary: var(--store-primary, #111);
-  --flow-text: var(--store-primaryText, #fff);
-  color: var(--store-text, #18181b);
+  --flow-primary: var(--admin-ink, #18181b);
+  --flow-text: #fff;
+  color: var(--admin-ink, #18181b);
 }
 .flow-back {
   display: inline-flex;
@@ -611,7 +611,7 @@
   gap: 8px;
   min-height: 44px;
   font-size: 14px;
-  color: var(--store-textMuted, #606068);
+  color: var(--admin-muted, #52525b);
 }
 .resolution-flow {
   max-width: 1120px;
@@ -635,10 +635,10 @@
   flex-basis: 100%;
 }
 .resolution-flow .order-panel {
-  border: 1px solid var(--store-decorative-border, #dedee3);
+  border: 1px solid #dedee3;
   border-radius: 12px;
   padding: 16px;
-  background: var(--store-card, #fff);
+  background: #fff;
   min-width: 0;
 }
 .flow-columns {
@@ -690,7 +690,7 @@
   border: 1px solid #b8b8bf;
   border-radius: 8px;
   padding: 10px 12px;
-  background: var(--store-card, #fff);
+  background: #fff;
   color: inherit;
 }
 .order-workflow textarea {
@@ -703,7 +703,7 @@
   font-size: 13px;
 }
 .order-workflow :focus-visible {
-  outline: 2px solid var(--flow-primary);
+  outline: 2px solid var(--admin-focus, #81560e);
   outline-offset: 3px;
 }
 .flow-primary,
@@ -731,7 +731,7 @@
 }
 .flow-secondary {
   border: 1px solid #b8b8bf;
-  background: var(--store-card, #fff);
+  background: #fff;
   color: inherit;
 }
 .flow-danger {
@@ -740,8 +740,11 @@
   border: 1px solid #bf1827;
 }
 .order-workflow button:disabled {
-  opacity: 0.55;
-  cursor: wait;
+  background: var(--admin-disabled-bg, #e4e4e7);
+  color: var(--admin-muted, #52525b);
+  border-color: #d4d4d8;
+  opacity: 1;
+  cursor: not-allowed;
 }
 .flow-primary:active,
 .flow-secondary:active,
@@ -800,7 +803,7 @@
 }
 .flow-muted {
   font-size: 12px;
-  color: var(--store-textMuted, #62626a);
+  color: var(--admin-muted, #52525b);
   line-height: 1.5;
   margin-top: 12px;
 }
@@ -907,7 +910,7 @@
   border-radius: 8px;
 }
 .order-workflow .order-panel {
-  background: var(--store-card, #fff);
+  background: #fff;
 }
 .order-workflow .orders-tabs a[aria-current] {
   border-color: var(--flow-primary);
@@ -1044,16 +1047,16 @@
   gap: 4px;
 }
 .flow-item-breakdown span {
-  color: var(--store-textMuted, #62626a);
+  color: var(--admin-muted, #52525b);
 }
 .order-workflow .order-filter-sheet footer button.flow-danger {
-  background: var(--store-primary,#111);
-  color: var(--store-primaryText,#fff);
-  border-color: var(--store-primary,#111);
+  background: #bf1827;
+  color: #fff;
+  border-color: #bf1827;
 }
 .order-workflow .order-filter-sheet footer button:not(.flow-danger) {
-  background: var(--store-card, #fff);
-  color: var(--store-text, #18181b);
+  background: #fff;
+  color: var(--admin-ink, #18181b);
   border-color: #b8b8bf;
 }
 .order-workflow button {
@@ -1069,8 +1072,16 @@
   min-height: 44px;
 }
 
-.order-workflow .flow-danger { background:var(--store-primary,#111);border-color:var(--store-primary,#111);color:var(--store-primaryText,#fff) }
-.order-workflow .flow-danger:hover {background:var(--store-primaryHover,#242424)}
+.order-workflow .flow-danger { background:#bf1827;border-color:#bf1827;color:#fff }
+.order-workflow .flow-danger:hover:not(:disabled) {background:#991b1b;border-color:#991b1b;color:#fff}
+.order-workflow :is(.flow-primary,.seller-order-action,.operation-form button[type="submit"]):hover:not(:disabled) {
+  background: #3f3f46;
+  color: #fff;
+}
+.order-workflow .flow-secondary:hover:not(:disabled) {
+  background: var(--admin-soft, #f4f4f5);
+  color: var(--admin-ink, #18181b);
+}
 
 /* Compact order surfaces override generic operation forms without changing other admin workflows. */
 .order-workflow.simple-orders form.simple-search,
