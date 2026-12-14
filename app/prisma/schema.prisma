@@ -687,6 +687,8 @@ model StreetstoreQrisSetting {
   id String @id
   enabled Boolean @default(false)
   binding String
+  staticPayload String?
+  merchantId String?
   updatedAt DateTime @updatedAt
 }
 
@@ -695,6 +697,7 @@ model StreetstoreQrisInvoice {
   paymentId String @unique
   merchantScope String
   staticQrHash String
+  staticQrPayload String?
   baseAmount Int
   payableAmount Int?
   qrPayload String?

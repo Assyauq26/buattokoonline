@@ -5,24 +5,28 @@ import { prisma } from "@/lib/prisma";
 import { HttpError } from "@/lib/response";
 import { lockPaymentOrder } from "@/modules/orders/transaction-locks";
 import { settlePaymentInTransaction } from "../payment-settlement";
-import { checkoutAvailable, checkoutEnabled, gatewayConfig, gatewayRequest, invoiceSchema, sellerEnabled, sha256, type GatewayInvoice } from "./gateway";
+import { bindingApproved, checkoutEnabled, gatewayStatus, gatewayRequest, invoiceSchema, merchantConfig, readMerchantSetting, settingId, sha256, type GatewayInvoice } from "./gateway";
 import { STREETSTORE_GOPAY_METHOD } from "./policy";
 import { crc16, injectAmount, parse } from "./qris";
 
 export async function prepareCheckout(userId: string) {
-  const cfg = gatewayConfig();
-  if (!cfg || !await checkoutAvailable(userId))
+  const cfg = merchantConfig(await readMerchantSetting());
+  if (!checkoutEnabled(userId) || !cfg?.enabled || !bindingApproved(cfg.binding) || !(await gatewayStatus(cfg)).ready)
     throw new HttpError("QRIS GoPay belum siap. Pilih metode pembayaran lain.", 409);
-  return { merchantScope: cfg.scope, staticQrHash: cfg.qrHash, merchantName: cfg.merchantName };
+  return { merchantScope: cfg.scope, staticQrHash: cfg.qrHash, staticQrPayload: cfg.payload, merchantName: cfg.merchantName };
 }
 
 export async function snapshotInvoice(tx: Prisma.TransactionClient, paymentId: string, baseAmount: number,
   merchant: Awaited<ReturnType<typeof prepareCheckout>>) {
+  await tx.$queryRaw`SELECT id FROM "StreetstoreQrisSetting" WHERE id = ${settingId} FOR UPDATE`;
+  const cfg = merchantConfig(await tx.streetstoreQrisSetting.findUnique({ where: { id: settingId } }));
+  if (!cfg?.enabled || cfg.scope !== merchant.merchantScope || cfg.qrHash !== merchant.staticQrHash)
+    throw new HttpError("Konfigurasi QRIS berubah. Muat ulang checkout.", 409);
   await tx.streetstoreQrisInvoice.create({ data: { id: randomUUID(), paymentId, baseAmount, ...merchant } });
 }
 
 const states = ["PAID", "REVIEW", "EXPIRED"] as const;
-type Snapshot = { id: string; merchantScope: string; baseAmount: number; staticQrHash: string;
+type Snapshot = { id: string; merchantScope: string; baseAmount: number; staticQrHash: string; staticQrPayload: string | null;
   payableAmount: number | null; qrPayload: string | null; openedAt: Date | null; expiresAt: Date | null };
 
 function canonicalQr(payload: string) {
@@ -44,9 +48,8 @@ export function boundInvoice(snapshot: Snapshot, reply: GatewayInvoice, orderDea
         reply.created_at * 1000 !== Number(snapshot.openedAt) || reply.expires_at * 1000 !== Number(snapshot.expiresAt))
       throw new HttpError("Snapshot invoice berubah", 409);
   } else {
-    const cfg = gatewayConfig();
-    if (!cfg || cfg.qrHash !== snapshot.staticQrHash ||
-        canonicalQr(reply.payload) !== canonicalQr(injectAmount(cfg.payload, reply.amount)))
+    if (!snapshot.staticQrPayload || sha256(snapshot.staticQrPayload) !== snapshot.staticQrHash ||
+        canonicalQr(reply.payload) !== canonicalQr(injectAmount(snapshot.staticQrPayload, reply.amount)))
       throw new HttpError("QRIS tidak cocok dengan merchant pesanan", 409);
   }
 }
@@ -80,9 +83,9 @@ export async function openInvoice(orderId: string, userId: string) {
   const row = await customerInvoice(orderId, userId);
   if (!row) throw new HttpError("Invoice tidak ditemukan", 404);
   if (row.payableAmount !== null || row.state !== "NEW") return invoiceView(orderId, userId);
-  const cfg = gatewayConfig();
+  const cfg = merchantConfig(await readMerchantSetting());
   const order = row.payment.order;
-  if (!cfg || !checkoutEnabled(userId) || !await sellerEnabled() || order.status !== "PENDING_PAYMENT" ||
+  if (!cfg?.enabled || !checkoutEnabled(userId) || !bindingApproved(cfg.binding) || order.status !== "PENDING_PAYMENT" ||
       !order.expiresAt || +order.expiresAt - Date.now() < 901_000 ||
       cfg.scope !== row.merchantScope || cfg.qrHash !== row.staticQrHash)
     throw new HttpError("QRIS belum siap atau waktu pembuatan invoice telah lewat", 409);

@@ -12,14 +12,25 @@ export const sha256 = (value: string) => createHash("sha256").update(value).dige
 export function gatewayConfig() {
   const apiKey = process.env.STREETSTORE_GOPAY_API_KEY;
   const webhookKey = process.env.STREETSTORE_GOPAY_WEBHOOK_KEY;
-  const payload = process.env.STREETSTORE_GOPAY_STATIC_QRIS;
-  const merchant = process.env.STREETSTORE_GOPAY_MERCHANT_ID;
   if (process.env.APP_ORIGIN !== origin || !apiKey || apiKey.length < 32 ||
-      !webhookKey || webhookKey.length < 32 || apiKey === webhookKey ||
-      !payload || !merchant || !/^[A-Za-z0-9_-]{1,128}$/.test(merchant)) return null;
+      !webhookKey || webhookKey.length < 32 || apiKey === webhookKey) return null;
+  return { apiKey, webhookKey };
+}
+
+export const settingId = "streetstore27";
+export function readMerchantSetting() {
+  return prisma.streetstoreQrisSetting.findUnique({ where: { id: settingId } });
+}
+
+export function merchantConfig(setting: Awaited<ReturnType<typeof readMerchantSetting>>) {
+  const payload = setting?.staticPayload;
+  const merchant = setting?.merchantId;
+  if (!payload || !merchant || !/^[A-Za-z0-9_-]{1,128}$/.test(merchant)) return null;
   try {
-    return { apiKey, webhookKey, payload, merchant, scope: "gopay:" + merchant,
-      qrHash: sha256(payload), merchantName: validateStaticQris(payload).merchantName };
+    const scope = "gopay:" + merchant, qrHash = sha256(payload);
+    const binding = sha256(scope + ":" + qrHash);
+    return { payload, merchant, scope, qrHash, binding, merchantName: validateStaticQris(payload).merchantName,
+      enabled: setting.enabled && setting.binding === binding };
   } catch { return null; }
 }
 
@@ -68,9 +79,9 @@ export async function gatewayRequest(path: string, body?: object): Promise<unkno
   }
 }
 
-export async function gatewayStatus() {
-  const cfg = gatewayConfig();
-  if (!cfg) return { state: "unconfigured", ready: false, lastSync: null, merchant: null, unitVerified: false };
+export async function gatewayStatus(cfg: ReturnType<typeof merchantConfig>) {
+  if (!gatewayConfig()) return { state: "unconfigured", ready: false, lastSync: null, merchant: null, unitVerified: false };
+  if (!cfg) return { state: "disconnected", ready: false, lastSync: null, merchant: null, unitVerified: false };
   try {
     const result = z.array(z.unknown()).max(10).parse(await gatewayRequest("/providers"));
     const p = result.map(row => provider.safeParse(row)).find(row => row.success)?.data;
@@ -84,14 +95,13 @@ export async function gatewayStatus() {
 }
 
 export async function checkoutAvailable(userId: string) {
-  return checkoutEnabled(userId) && await sellerEnabled() && (await gatewayStatus()).ready;
+  if (!checkoutEnabled(userId)) return false;
+  const cfg = merchantConfig(await readMerchantSetting());
+  return Boolean(cfg?.enabled && bindingApproved(cfg.binding) && (await gatewayStatus(cfg)).ready);
 }
 
-export async function sellerEnabled() {
-  const cfg = gatewayConfig();
-  if (!cfg) return false;
-  const setting = await prisma.streetstoreQrisSetting.findUnique({ where: { id: "streetstore27" } });
-  return Boolean(setting?.enabled && setting.binding === sha256(cfg.scope + ":" + cfg.qrHash));
+export function bindingApproved(binding: string) {
+  return process.env.STREETSTORE_GOPAY_APPROVED_BINDING === binding;
 }
 
 export function validSignature(secret: string, timestamp: string, signature: string, body: Uint8Array, now: number) {
