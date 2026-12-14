@@ -1,0 +1,41 @@
+name: Admin UI non-browser verification
+on:
+  push:
+    branches:
+      - fix/admin-control-contrast-20261214
+permissions:
+  contents: read
+concurrency:
+  group: admin-ui-verify
+  cancel-in-progress: true
+jobs:
+  check:
+    name: Typecheck, lint, Rupiah input unit tests, production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install pinned dependencies without lifecycle scripts
+        working-directory: app
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node node_modules/@prisma/engines/scripts/postinstall.js
+          npm run security:prepare
+          npx prisma generate
+      - name: TypeScript
+        working-directory: app
+        run: npm run typecheck
+      - name: Lint
+        working-directory: app
+        run: npm run lint
+      - name: UI money input tests
+        working-directory: app
+        run: npm test -- tests/unit/rupiah-input.test.ts
+      - name: Production build
+        working-directory: app
+        run: npm run build
