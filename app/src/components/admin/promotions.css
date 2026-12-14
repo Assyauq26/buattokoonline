@@ -736,7 +736,7 @@
   z-index: 80;
 }
 .promo-dialog {
-  --promo-primary: var(--store-primary, #111);
+  --promo-primary: var(--admin-ink, #18181b);
   position: fixed;
   left: 50%;
   top: 50%;
