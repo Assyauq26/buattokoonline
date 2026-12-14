@@ -99,6 +99,15 @@ export const RupiahInput = React.forwardRef<HTMLInputElement, RupiahInputProps>(
           onChange={(event) => {
             const input = event.currentTarget;
             const raw = input.value;
+            // Clearing a required price is a rejected edit, not a zero-Rupiah
+            // mutation of an existing draft. Optional discount fields may clear.
+            if (raw.trim() === "" && props.required) {
+              const message = "Nominal Rupiah wajib diisi. Harga sebelumnya belum diubah.";
+              pendingCaret.current = null;
+              setRejected({ raw, message });
+              input.setCustomValidity(message);
+              return;
+            }
             const result = parseRupiahAmount(raw, { min, max });
             if (!result.ok) {
               pendingCaret.current = null;
