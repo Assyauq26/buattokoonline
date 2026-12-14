@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { ChevronDown, Filter, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { RupiahInput, formatRupiahInput } from "@/components/ui/rupiah-input";
 import {
   canonicalOption,
   type OptionGroup,
@@ -199,16 +200,13 @@ export function VariationSkuGrid({
                 <label className="sr-only" htmlFor={`sku-${id}-${index}`}>
                   {title} — {text}
                 </label>
-                <input
+                <RupiahInput
                   id={`sku-${id}-${index}`}
-                  type="number"
-                  inputMode="numeric"
                   min={1}
-                  step={1}
                   max={2147483647}
                   value={row[key] ?? ""}
                   placeholder={
-                    key === "price" ? String(basePrice || 0) : "Opsional"
+                    key === "price" ? formatRupiahInput(basePrice || 0) : "Opsional"
                   }
                   disabled={disabled}
                   aria-invalid={Boolean(errors?.[`sku-${id}-${index}`])}
@@ -217,9 +215,9 @@ export function VariationSkuGrid({
                       ? `sku-${id}-${index}-error`
                       : undefined
                   }
-                  onChange={(e) =>
+                  onValueChange={(digits) =>
                     onChange(index, {
-                      [key]: e.target.value ? Number(e.target.value) : null,
+                      [key]: digits ? Number(digits) : null,
                     })
                   }
                 />
