@@ -3,6 +3,7 @@
 import { useRef, useState, type KeyboardEvent } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Check, Plus, X } from "lucide-react";
+import { SKU_BATCH_SIZE } from "@/modules/catalog/variation-domain";
 import { Button } from "@/components/ui/button";
 
 export type VariantChoice = { color: string; size: string };
@@ -15,21 +16,19 @@ export function getVariantCombinations(
   variants: ExistingChoice[],
   placeholderRow = false,
 ) {
-  const pairs = (colors.length ? colors : [""]).flatMap((color) =>
-    (sizes.length ? sizes : [""]).map((size) => ({ color, size })),
-  );
   const normalize = (value: string) => value.trim().toLocaleLowerCase("id");
   const existing = new Set(
-    variants.map((v) => `${normalize(v.color)}::${normalize(v.size)}`),
+    (placeholderRow ? variants.slice(1) : variants).map(v => `${normalize(v.color)}::${normalize(v.size)}`),
   );
-  const missing = pairs.filter(
-    (v) => !existing.has(`${normalize(v.color)}::${normalize(v.size)}`),
-  );
-  return {
-    missing,
-    exceedsLimit:
-      variants.length - (placeholderRow ? 1 : 0) + missing.length > 50,
-  };
+  const missing: VariantChoice[] = [];
+  for (const color of colors.length ? colors : [""]) {
+    for (const size of sizes.length ? sizes : [""]) {
+      if (existing.has(`${normalize(color)}::${normalize(size)}`)) continue;
+      if (missing.length === SKU_BATCH_SIZE) return { missing, hasMore: true };
+      missing.push({ color, size });
+    }
+  }
+  return { missing, hasMore: false };
 }
 
 function uniqueOptions(options: string[]) {
@@ -104,7 +103,7 @@ export function ProductVariantBuilder({
     }
   }
 
-  const { missing, exceedsLimit } = getVariantCombinations(
+  const { missing, hasMore } = getVariantCombinations(
     colors,
     sizes,
     variants,
@@ -242,14 +241,8 @@ export function ProductVariantBuilder({
               <strong className="text-zinc-950">{missing.length} varian</strong>
             </div>
             <p className="mt-1 text-xs leading-relaxed text-zinc-500">
-              Maksimal 50 varian per produk. Harga dan stok bisa diatur setelah
-              kombinasi dibuat.
+              {hasMore ? "Masih ada kombinasi tersisa. Tambahkan batch berikutnya setelah ini." : "Harga dan stok dapat diatur setelah kombinasi dibuat."}
             </p>
-            {exceedsLimit && (
-              <p role="alert" className="mt-2 text-xs font-medium text-red-600">
-                Kombinasi melebihi batas 50 varian.
-              </p>
-            )}
           </div>
           <Button
             type="button"
@@ -257,8 +250,7 @@ export function ProductVariantBuilder({
             disabled={
               pending ||
               (!colors.length && !sizes.length) ||
-              !missing.length ||
-              exceedsLimit
+              !missing.length
             }
             aria-busy={pending}
             onClick={async () => {

@@ -46,10 +46,6 @@ export async function writeOptionGroups(tx: Tx, productId: string, input: Produc
     }
   }
 }
-export async function writeVariantSelection(tx: Tx, productId: string, variantId: string, groups: OptionGroup[], ids: string[]) {
-  if (!groups.length) return;
-  await tx.productVariantOptionValue.createMany({ data: groups.map(g => ({ productId, variantId, groupId: g.id, valueId: g.values.find(v => ids.includes(v.id))!.id })) });
-}
 export async function finishOptions(tx: Tx, productId: string, groups: OptionGroup[], updatedAt: Date) {
   await tx.productOptionValue.deleteMany({ where: { productId, id: { notIn: groups.flatMap(g => g.values.map(v => v.id)) } } });
   await tx.productOptionGroup.deleteMany({ where: { productId, id: { notIn: groups.map(g => g.id) } } });

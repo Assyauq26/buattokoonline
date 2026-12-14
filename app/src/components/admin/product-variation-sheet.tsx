@@ -14,7 +14,6 @@ import { canonicalProductPricing } from "@/modules/catalog/product-canonical-pri
 import { productInputSchema } from "@/modules/catalog/product-management.validation";
 import {
   canonicalOption,
-  combinationCount,
 } from "@/modules/catalog/variation-domain";
 import {
   CustomVariationEditor,
@@ -138,8 +137,6 @@ export function ProductVariationSheet({
         return;
       }
       const next: Record<string, string> = {};
-      if (session.groups.length > 3)
-        next["variation-sheet-title"] = "Maksimal 3 jenis variasi.";
       for (const group of session.groups) {
         if (!group.name.trim() || group.name.trim().length > 80)
           next[`group-title-${group.id}`] =
@@ -165,9 +162,6 @@ export function ProductVariationSheet({
               "Nama opsi dalam jenis ini tidak boleh sama.";
         }
       }
-      if (combinationCount(session.groups) > 50)
-        next["variation-sheet-title"] =
-          "Maksimal 50 kombinasi SKU. Kurangi opsi sebelum menyimpan.";
       if (Object.keys(next).length) {
         showErrors(next);
         return;

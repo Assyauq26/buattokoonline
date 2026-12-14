@@ -8,7 +8,7 @@ import {
   getManagedProduct,
   updateManagedProduct,
 } from "@/modules/catalog/product-management.service";
-import { generateCombinations } from "@/modules/catalog/variation-domain";
+import { combinationKey, generateCombinations } from "@/modules/catalog/variation-domain";
 import {
   reserveStock,
   releaseStock,
@@ -86,6 +86,36 @@ async function variable(a = 2, b = 3) {
 }
 
 describe("remediasi editor dengan transaksi PostgreSQL nyata", () => {
+  it("creates, reads, filters and updates 1,152 SKUs without replacing their identities", async () => {
+    const optionGroups = [12, 8, 3, 4].map((count, index) => ({
+      id: randomUUID(), name: "Jenis " + index, allowsImage: false,
+      values: Array.from({ length: count }, (_, i) => ({ id: randomUUID(), value: "Opsi " + i })),
+    }));
+    const seen = new Set<string>();
+    const variants: { sku: string; optionValueIds: string[]; price: number; salePrice: number }[] = [];
+    for (;;) {
+      const batch = generateCombinations(optionGroups, { skip: seen });
+      if (!batch.length) break;
+      for (const ids of batch) {
+        seen.add(combinationKey(ids));
+        variants.push({ sku: randomUUID(), optionValueIds: ids, price: 300000, salePrice: 250000 });
+      }
+    }
+    const started = performance.now();
+    const result = await createManagedProduct(actor, {
+      ...input(), variantMode: "variable", optionsEnabled: true, optionGroups, variants,
+    });
+    const product = await getManagedProduct(actor, result.id);
+    expect(product.variants).toHaveLength(1152);
+    const target = product.variants.find(row => row.sku === variants.at(-1)!.sku)!;
+    const reopened = await save(product, {
+      variants: product.variants.map(row => row.id === target.id ? { ...row, price: 310000 } : row),
+    });
+    expect(reopened.variants.map(row => row.id)).toEqual(product.variants.map(row => row.id));
+    expect(reopened.variants.find(row => row.id === target.id)).toMatchObject({ price: 310000, salePrice: 250000 });
+    expect(await prisma.inventory.count({ where: { variant: { productId: result.id } } })).toBe(1152);
+    console.info("1,152 SKU create/read/update/read ms:", Math.round(performance.now() - started));
+  }, 45_000);
   it("melindungi foto internal yang dibagikan dengan produk lain", async () => {
     let p = await simple();
     const other = await simple();

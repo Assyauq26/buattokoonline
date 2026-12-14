@@ -9,12 +9,12 @@ import {
   savePayloadHash,
   type MediaContext,
 } from "./staged-product-media";
-import { combinationKey } from "./variation-domain";
+import { randomUUID } from "node:crypto";
+import { combinationKey, SKU_BATCH_SIZE } from "./variation-domain";
 import {
   legacyOptions,
   legacySelection,
   writeOptionGroups,
-  writeVariantSelection,
   finishOptions,
   assertStableSelection,
 } from "./variation-persistence";
@@ -229,27 +229,59 @@ async function assertUniqueSkus(
   tx: Prisma.TransactionClient,
   input: ReturnType<typeof parseProduct>,
 ) {
-  const matches = await tx.productVariant.findMany({
-    where: {
-      OR: input.variants.map((row) => ({
-        sku: { equals: row.sku, mode: "insensitive" as const },
-      })),
-    },
-    select: { id: true, sku: true },
-  });
-  if (
-    input.variants.some((row) =>
-      matches.some(
-        (match) =>
-          match.sku.toUpperCase() === row.sku.toUpperCase() &&
-          match.id !== row.id,
-      ),
-    )
-  )
-    throw new HttpError(
-      "SKU sudah digunakan. Ubah kode SKU atau buat kode otomatis yang baru.",
-      409,
-    );
+  for (let offset = 0; offset < input.variants.length; offset += SKU_BATCH_SIZE) {
+    const rows = input.variants.slice(offset, offset + SKU_BATCH_SIZE);
+    const ownIds = new Map(rows.map(row => [row.sku.toUpperCase(), row.id]));
+    const matches = await tx.productVariant.findMany({
+      where: { OR: rows.map(row => ({ sku: { equals: row.sku, mode: "insensitive" } })) },
+      select: { id: true, sku: true },
+    });
+    if (matches.some(match => ownIds.get(match.sku.toUpperCase()) !== match.id))
+      throw new HttpError("SKU sudah digunakan. Ubah kode SKU atau buat kode otomatis yang baru.", 409);
+  }
+}
+
+type VariantInput = ReturnType<typeof parseProduct>["variants"][number];
+function variantFields(v: VariantInput, custom: boolean) {
+  return {
+    combinationKey: custom ? combinationKey(v.optionValueIds!) : null,
+    sku: v.sku, color: v.color || null, size: v.size || null,
+    price: v.price ?? null, salePrice: v.salePrice ?? null,
+  };
+}
+
+async function createVariants(tx: Prisma.TransactionClient, productId: string, rows: VariantInput[], custom: boolean) {
+  const ids = new Map<VariantInput, string>();
+  for (let offset = 0; offset < rows.length; offset += SKU_BATCH_SIZE) {
+    const batch = rows.slice(offset, offset + SKU_BATCH_SIZE).map(row => {
+      const id = randomUUID();
+      ids.set(row, id);
+      return { id, productId, ...variantFields(row, custom) };
+    });
+    await tx.productVariant.createMany({ data: batch });
+    await tx.inventory.createMany({ data: batch.map(row => ({ variantId: row.id })) });
+  }
+  return ids;
+}
+
+async function writeSelections(
+  tx: Prisma.TransactionClient, productId: string, input: ReturnType<typeof parseProduct>,
+  ids: Map<VariantInput, string>,
+) {
+  const groups = input.optionGroups ?? [];
+  if (!groups.length) return;
+  const groupByValue = new Map(groups.flatMap(group => group.values.map(value => [value.id, group.id] as const)));
+  let batch: Prisma.ProductVariantOptionValueCreateManyInput[] = [];
+  for (const row of input.variants) {
+    for (const valueId of row.optionValueIds!) {
+      batch.push({ productId, variantId: row.id ?? ids.get(row)!, groupId: groupByValue.get(valueId)!, valueId });
+      if (batch.length === SKU_BATCH_SIZE) {
+        await tx.productVariantOptionValue.createMany({ data: batch });
+        batch = [];
+      }
+    }
+  }
+  if (batch.length) await tx.productVariantOptionValue.createMany({ data: batch });
 }
 
 type WriteResult = {
@@ -313,34 +345,12 @@ export async function createManagedProduct(
         input,
         stagedImages.map((i) => i.id),
       );
+    const newIds = await createVariants(tx, p.id, input.variants, Boolean(input.optionGroups?.length));
+    await writeSelections(tx, p.id, input, newIds);
     for (const v of input.variants) {
-      const row = await tx.productVariant.create({
-        data: {
-          productId: p.id,
-          combinationKey: input.optionGroups?.length
-            ? combinationKey(v.optionValueIds!)
-            : null,
-          sku: v.sku,
-          color: v.color || null,
-          size: v.size || null,
-          price: v.price ?? null,
-          salePrice: v.salePrice ?? null,
-          inventory: { create: { onHand: 0 } },
-        },
-      });
-      if (input.optionGroups?.length)
-        await writeVariantSelection(
-          tx,
-          p.id,
-          row.id,
-          input.optionGroups,
-          v.optionValueIds!,
-        );
       if (v.onHand)
-        await adjustStock(row.id, v.onHand, "Stok awal produk", {
-          tx,
-          expectedOnHand: 0,
-          reference: p.id,
+        await adjustStock(newIds.get(v)!, v.onHand, "Stok awal produk", {
+          tx, expectedOnHand: 0, reference: p.id,
         });
     }
     if (input.optionGroups)
@@ -467,9 +477,11 @@ export async function updateManagedProduct(
     for (const image of keptOptionImages)
       if (!p.images.some((i) => i.id === image.id && i.isVariation))
         throw new HttpError("Gambar opsi bukan milik produk ini", 422);
+    const oldById = new Map(p.variants.map(row => [row.id, row]));
+    const requestedIds = new Set(input.variants.map(row => row.id));
     if (input.optionGroups)
       for (const v of input.variants) {
-        const old = p.variants.find((row) => row.id === v.id);
+        const old = oldById.get(v.id ?? "");
         if (old && !modeTransition)
           assertStableSelection(
             id,
@@ -490,7 +502,7 @@ export async function updateManagedProduct(
       );
     await validateRelations(tx, input.categoryId, input.brandId);
     for (const v of input.variants)
-      if (v.id && !p.variants.some((row) => row.id === v.id))
+      if (v.id && !oldById.has(v.id))
         throw new HttpError("Varian bukan milik produk ini", 422);
     for (const image of allImages)
       if (!p.images.some((row) => row.id === image.id))
@@ -501,7 +513,7 @@ export async function updateManagedProduct(
         422,
       );
     for (const old of p.variants.filter(
-      (row) => !input.variants.some((v) => v.id === row.id),
+      (row) => !requestedIds.has(row.id),
     )) {
       if (
         old._count.orderItems ||
@@ -524,38 +536,16 @@ export async function updateManagedProduct(
         input,
         allImages.map((i) => i.id),
       );
+    const newIds = await createVariants(tx, id, input.variants.filter(row => !row.id), Boolean(input.optionGroups?.length));
     for (const v of input.variants) {
-      const old = p.variants.find((row) => row.id === v.id);
+      const old = oldById.get(v.id ?? "");
       if (!old) {
-        if (v.onHand) requireStockEdit(actor);
-        const row = await tx.productVariant.create({
-          data: {
-            productId: id,
-            combinationKey: input.optionGroups?.length
-              ? combinationKey(v.optionValueIds!)
-              : null,
-            sku: v.sku,
-            color: v.color || null,
-            size: v.size || null,
-            price: v.price ?? null,
-            salePrice: v.salePrice ?? null,
-            inventory: { create: { onHand: 0 } },
-          },
-        });
-        if (input.optionGroups?.length)
-          await writeVariantSelection(
-            tx,
-            id,
-            row.id,
-            input.optionGroups,
-            v.optionValueIds!,
-          );
-        if (v.onHand)
-          await adjustStock(row.id, v.onHand, "Stok awal varian", {
-            tx,
-            expectedOnHand: 0,
-            reference: id,
+        if (v.onHand) {
+          requireStockEdit(actor);
+          await adjustStock(newIds.get(v)!, v.onHand, "Stok awal varian", {
+            tx, expectedOnHand: 0, reference: id,
           });
+        }
       } else {
         if (
           protectedSku(old) &&
@@ -568,27 +558,11 @@ export async function updateManagedProduct(
             "Kode dan identitas SKU dengan stok atau riwayat tidak dapat diubah. Harga dan stok tetap dapat diperbarui sesuai izin.",
             409,
           );
-        await tx.productVariant.update({
-          where: { id: old.id },
-          data: {
-            combinationKey: input.optionGroups?.length
-              ? combinationKey(v.optionValueIds!)
-              : null,
-            sku: v.sku,
-            color: v.color || null,
-            size: v.size || null,
-            price: v.price ?? null,
-            salePrice: v.salePrice ?? null,
-          },
-        });
-        if (input.optionGroups?.length)
-          await writeVariantSelection(
-            tx,
-            id,
-            old.id,
-            input.optionGroups,
-            v.optionValueIds!,
-          );
+        const fields = variantFields(v, Boolean(input.optionGroups?.length));
+        if (fields.combinationKey !== old.combinationKey || fields.sku !== old.sku ||
+            fields.color !== old.color || fields.size !== old.size ||
+            fields.price !== old.price || fields.salePrice !== old.salePrice)
+          await tx.productVariant.update({ where: { id: old.id }, data: fields });
         if (
           v.onHand !== undefined &&
           v.onHand !== (old.inventory?.onHand ?? 0)
@@ -607,6 +581,7 @@ export async function updateManagedProduct(
         }
       }
     }
+    await writeSelections(tx, id, input, newIds);
     if (input.optionGroups)
       await finishOptions(tx, id, input.optionGroups, updatedAt);
     else

@@ -10,7 +10,7 @@ describe("seller product variant combination builder", () => {
       { color: "Merah", size: "L" }, { color: "Merah", size: "XL" },
       { color: "Hijau", size: "M" }, { color: "Hijau", size: "L" }, { color: "Hijau", size: "XL" },
     ]);
-    expect(result.exceedsLimit).toBe(false);
+    expect(result.hasMore).toBe(false);
     expect(existing).toEqual(before);
   });
 
@@ -36,15 +36,15 @@ describe("seller product variant combination builder", () => {
     const blank = [{ color: "", size: "" }];
     const fiftySizes = Array.from({ length: 50 }, (_, i) => `Size-${i + 1}`);
     expect(getVariantCombinations(["Navy"], fiftySizes, blank, true)).toMatchObject({
-      exceedsLimit: false,
+      hasMore: false,
     });
     expect(getVariantCombinations(["Navy"], [...fiftySizes, "Size-51"], blank, true)).toMatchObject({
-      exceedsLimit: true,
+      hasMore: false,
     });
   });
 
   it("counts manual unsaved rows toward the 50-SKU limit", () => {
     const existing = Array.from({ length: 49 }, (_, i) => ({ color: `C-${i}`, size: "L" }));
-    expect(getVariantCombinations(["Red", "Blue"], ["XL"], existing).exceedsLimit).toBe(true);
+    expect(getVariantCombinations(["Red", "Blue"], ["XL"], existing).hasMore).toBe(false);
   });
 });
