@@ -353,6 +353,15 @@ export function PromotionFlashWorkspace({
     return null;
   }
   function nextStep() {
+    const invalidRupiah = document.querySelector<HTMLInputElement>(
+      '.promo-form input[data-rupiah-invalid="true"]',
+    );
+    if (invalidRupiah) {
+      message("Perbaiki format nominal Rupiah sebelum melanjutkan.");
+      invalidRupiah.closest("details")?.setAttribute("open", "");
+      invalidRupiah.focus();
+      return;
+    }
     const error = step === 1 ? validateSchedule() : validateOffers(form.items);
     if (error) {
       setAttempted(true);
@@ -377,6 +386,15 @@ export function PromotionFlashWorkspace({
   }
   async function save(draft: boolean) {
     if (busy.current || uncertain) return;
+    const invalidRupiah = document.querySelector<HTMLInputElement>(
+      '.promo-form input[data-rupiah-invalid="true"]',
+    );
+    if (invalidRupiah) {
+      message("Perbaiki format nominal Rupiah sebelum menyimpan promosi.");
+      invalidRupiah.closest("details")?.setAttribute("open", "");
+      invalidRupiah.focus();
+      return;
+    }
     const error = draft
       ? null
       : validateSchedule() || validateOffers(form.items);
