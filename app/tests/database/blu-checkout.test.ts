@@ -215,9 +215,27 @@ async function checkout(s: Awaited<ReturnType<typeof source>>) {
     expectedQuote: { subtotal: preview.subtotal, shippingCost: preview.shippingCost, discount: preview.discount, total: preview.total } } };
 }
 
-it.each(["SETTLEMENT","REFUND","PARTIAL_REFUND","PENDING","FAILED","UNKNOWN"])("uses real QRIS checkout and backend worker for provider status %s",async status=>{
-  const s=await activeGoPaySource(),f=await checkout(s);
-  const o=await createOrder(f.user,{...f.input,bankAccountId:""});
+/**
+ * These are previously issued merchant QRIS transactions.
+ * New checkout is intentionally blocked in checkout.service.ts; only processing
+ * already-existing QRIS attempts is supported. Seed a historical checkout
+ * using the production allocation and stock reservation functions instead of
+ * weakening the live checkout guard.
+ */
+async function historicalGoPayOrder(s: Awaited<ReturnType<typeof activeGoPaySource>>) {
+  const old = await order(await activeSource());
+  const allocation = await prisma.$transaction(tx => prepareGoPayCheckout(tx,s.id,old.subtotal,true));
+  await prisma.$transaction(async tx => {
+    await tx.paymentEvidenceAttempt.delete({where:{id:old.attempt.id}});
+    await tx.payment.update({where:{id:old.payment!.id},data:{method:GOPAY_CHECKOUT_METHOD,amount:allocation.payable,bankAccountId:null}});
+    await tx.order.update({where:{id:old.id},data:{total:allocation.payable,expiresAt:allocation.expiresAt}});
+    await tx.paymentEvidenceAttempt.create({data:{...allocation,paymentId:old.payment!.id}});
+  });
+  return {id:old.id,orderNumber:old.orderNumber,variantId:old.variantId};
+}
+
+it.each(["SETTLEMENT","REFUND","PARTIAL_REFUND","PENDING","FAILED","UNKNOWN"])("processes historical QRIS attempts without allowing new checkout for provider status %s",async status=>{
+  const s=await activeGoPaySource(),o=await historicalGoPayOrder(s);
   const p=await prisma.payment.findUniqueOrThrow({where:{orderId:o.id},include:{evidenceAttempt:true}});
   expect(p.method).toBe(GOPAY_CHECKOUT_METHOD);expect(p.bankAccountId).toBeNull();
   expect(p.evidenceAttempt?.qrisPayload).toContain("5405"+String(p.amount));
@@ -238,7 +256,7 @@ it.each(["SETTLEMENT","REFUND","PARTIAL_REFUND","PENDING","FAILED","UNKNOWN"])("
 });
 
 it("refreshes one 401 and reads the actual second mutation page before claiming a payment",async()=>{
-  const s=await activeGoPaySource(),f=await checkout(s),o=await createOrder(f.user,{...f.input,bankAccountId:""});
+  const s=await activeGoPaySource(),o=await historicalGoPayOrder(s);
   const p=await prisma.payment.findUniqueOrThrow({where:{orderId:o.id},include:{evidenceAttempt:true}});let reads=0,refreshes=0;const offsets:number[]=[];const providerTime=new Date().toISOString();
   const provider=vi.fn().mockImplementation(async(raw:string|URL)=>{
     const input=String(raw);
@@ -253,34 +271,44 @@ it("refreshes one 401 and reads the actual second mutation page before claiming 
 });
 
 it("never reopens a cancelled QRIS order when a successful provider credit arrives",async()=>{
-  const s=await activeGoPaySource(),f=await checkout(s),o=await createOrder(f.user,{...f.input,bankAccountId:""});
+  const s=await activeGoPaySource(),o=await historicalGoPayOrder(s);
   const p=await prisma.payment.findUniqueOrThrow({where:{orderId:o.id},include:{evidenceAttempt:true}});
-  await prisma.$transaction(async tx=>{await releaseStock(tx,f.variant,1,o.orderNumber);await tx.order.update({where:{id:o.id},data:{status:"CANCELLED"}});});
+  await prisma.$transaction(async tx=>{await releaseStock(tx,o.variantId,1,o.orderNumber);await tx.order.update({where:{id:o.id},data:{status:"CANCELLED"}});});
   vi.stubGlobal("fetch",vi.fn().mockImplementation(async()=>new Response(JSON.stringify({transactions:[{id:randomUUID(),gross_amount:p.amount,transaction_status:"SETTLEMENT",transaction_time:new Date().toISOString(),currency:"IDR",payment_type:"QRIS"}]}))));
-  try{await runGoPayWorker(s.id);expect((await prisma.order.findUniqueOrThrow({where:{id:o.id}})).status).toBe("CANCELLED");expect(await prisma.paymentEvidenceClaim.count({where:{attemptId:p.evidenceAttempt!.id}})).toBe(0);expect(await prisma.inventoryMovement.count({where:{variantId:f.variant,type:"SALE"}})).toBe(0);}
+  try{await runGoPayWorker(s.id);expect((await prisma.order.findUniqueOrThrow({where:{id:o.id}})).status).toBe("CANCELLED");expect(await prisma.paymentEvidenceClaim.count({where:{attemptId:p.evidenceAttempt!.id}})).toBe(0);expect(await prisma.inventoryMovement.count({where:{variantId:o.variantId,type:"SALE"}})).toBe(0);}
   finally{vi.unstubAllGlobals();}
 });
 
-it("uses the actual checkout with server shipping quotes, reservation and idempotent retries", async () => {
+it("refuses old automated checkout even with valid quotes while manual bank checkout remains idempotent", async () => {
   const s = await activeSource(), f = await checkout(s);
-  const [a,b] = await Promise.all([createOrder(f.user, f.input), createOrder(f.user, f.input)]);
+  const blocked = () => createOrder(f.user, f.input);
+  await expect(blocked()).rejects.toThrow("Metode otomatis lama tidak menerima pesanan baru");
+  await expect(blocked()).rejects.toMatchObject({status:409});
+  expect(await prisma.order.count({where:{userId:f.user}})).toBe(0);
+  expect((await prisma.inventory.findUniqueOrThrow({where:{variantId:f.variant}})).reserved).toBe(0);
+
+  // The supported manual transfer path still uses the actual quote,
+  // serializes stock and replays a repeated requestId exactly once.
+  const manual = {...f.input,paymentEvidenceSourceId:undefined,codeConsent:undefined};
+  const [a,b] = await Promise.all([createOrder(f.user,manual), createOrder(f.user,manual)]);
   expect(a.id).toBe(b.id);
-  const saved = await prisma.order.findUniqueOrThrow({ where: { id: a.id }, include: { payment: { include: { evidenceAttempt: true } } } });
-  expect(saved.subtotal).toBe(20000); expect(saved.shippingCost).toBe(5000);
-  expect(saved.payment!.method).toBe(BLU_CHECKOUT_METHOD);
-  expect(saved.total).toBe(25000 + saved.payment!.evidenceAttempt!.uniqueCode);
-  expect(saved.payment!.amount).toBe(saved.total);
-  expect(+saved.expiresAt! - +saved.payment!.evidenceAttempt!.createdAt).toBe(600000);
-  expect((await prisma.inventory.findUniqueOrThrow({ where: { variantId: f.variant } })).reserved).toBe(1);
-  expect(await prisma.inventoryMovement.count({ where: { variantId: f.variant, type: "RESERVATION" } })).toBe(1);
-  expect((await createOrder(f.user, f.input)).id).toBe(a.id);
+  const saved = await prisma.order.findUniqueOrThrow({where:{id:a.id},include:{payment:{include:{evidenceAttempt:true}}}});
+  expect(saved.subtotal).toBe(20000);
+  expect(saved.shippingCost).toBe(5000);
+  expect(saved.total).toBe(25000);
+  expect(saved.payment!.evidenceAttempt).toBeNull();
+  expect((await prisma.inventory.findUniqueOrThrow({where:{variantId:f.variant}})).reserved).toBe(1);
+  expect(await prisma.inventoryMovement.count({where:{variantId:f.variant,type:"RESERVATION"}})).toBe(1);
+  expect((await createOrder(f.user,manual)).id).toBe(a.id);
 });
-it("rejects a source disabled after preview without creating orders or reserving stock", async () => {
+it("never allows new legacy automated checkout, including if source is disabled after preview", async () => {
   const s = await activeSource(), f = await checkout(s);
+  await expect(createOrder(f.user,f.input)).rejects.toThrow("Metode otomatis lama tidak menerima pesanan baru");
   await setBluEnabled(actor, s.id, false);
-  await expect(createOrder(f.user, f.input)).rejects.toThrow("belum siap");
+  await expect(createOrder(f.user, f.input)).rejects.toThrow("Metode otomatis lama tidak menerima pesanan baru");
   expect(await prisma.order.count({ where: { userId: f.user } })).toBe(0);
   expect((await prisma.inventory.findUniqueOrThrow({ where: { variantId: f.variant } })).reserved).toBe(0);
+  expect(await prisma.inventoryMovement.count({ where: { variantId:f.variant,type:"RESERVATION" } })).toBe(0);
 });
 
 it("preserves ordinary manual transfer proof and exactly-once financial settlement", async () => {
