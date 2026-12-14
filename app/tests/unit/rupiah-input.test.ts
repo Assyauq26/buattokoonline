@@ -130,5 +130,9 @@ describe("strict Indonesian Rupiah inputs", () => {
     fireEvent.change(input, { target: { value: "" } });
     expect(input.value).toBe("");
     expect(input.validity.valueMissing).toBe(true);
+    expect(screen.getByTestId("previous-value").textContent).toBe("299999");
+    expect(screen.getByRole("alert").textContent).toContain("wajib diisi");
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    expect(screen.getByTestId("saved-value").textContent).toBe("not-saved");
   });
 });
