@@ -1,5 +1,5 @@
 .promo-workspace {
-  --promo-primary: var(--store-primary, #111);
+  --promo-primary: var(--admin-ink, #18181b);
   max-width: 1200px;
   margin: auto;
   color: var(--color-ink, #171717);
@@ -73,6 +73,7 @@
   border: 1px solid #dedede;
   border-radius: 9px;
   background: white;
+  color: var(--admin-ink, #18181b);
   padding: 8px 12px;
   font-weight: 600;
   display: inline-flex;
@@ -90,14 +91,39 @@
 }
 .promo-workspace button:disabled,
 .promo-dialog button:disabled {
-  opacity: 0.45;
+  background: var(--admin-disabled-bg, #e4e4e7);
+  border-color: #d4d4d8;
+  color: var(--admin-muted, #52525b);
+  opacity: 1;
   cursor: not-allowed;
 }
 .promo-workspace .promo-primary,
 .promo-dialog .promo-primary {
-  background: var(--promo-primary, #111);
-  color: var(--store-primaryText, #fff);
-  border-color: var(--promo-primary, #111);
+  background: var(--promo-primary, #18181b);
+  color: #fff;
+  border-color: var(--promo-primary, #18181b);
+}
+.promo-workspace .promo-primary:hover:not(:disabled),
+.promo-dialog .promo-primary:hover:not(:disabled) {
+  background: #3f3f46;
+  color: #fff;
+  border-color: #3f3f46;
+}
+.promo-workspace .promo-primary:active:not(:disabled),
+.promo-dialog .promo-primary:active:not(:disabled) {
+  background: #09090b;
+}
+@media (hover: hover) and (pointer: fine) {
+  .promo-workspace button:not(.promo-primary):hover:not(:disabled),
+  .promo-dialog button:not(.promo-primary):hover:not(:disabled) {
+    background: #f4f4f5;
+    color: #18181b;
+  }
+}
+.promo-workspace button:focus-visible,
+.promo-dialog button:focus-visible {
+  outline: 2px solid var(--admin-focus, #81560e);
+  outline-offset: 3px;
 }
 .promo-workspace input:not([type="checkbox"]):not([type="radio"]),
 .promo-workspace select,
