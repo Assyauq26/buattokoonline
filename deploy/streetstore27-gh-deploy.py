@@ -228,6 +228,9 @@ def main():
                 core.healthy()
                 core.public_health(state)
                 gateway_health(core, stage)
+                # A failure after writing version metadata must restore the
+                # previous SHA as well as the previous container images.
+                core.atomic_json(CONFIG / "version.json", installed)
             except Exception:
                 restored = False
             journal["status"] = "rolled-back" if restored else "rollback-needs-operator"
