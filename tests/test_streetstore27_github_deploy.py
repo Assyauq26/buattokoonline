@@ -2,6 +2,7 @@
 import importlib.util
 from pathlib import Path
 import sys
+import sqlite3
 import tempfile
 import unittest
 from unittest import mock
@@ -33,6 +34,37 @@ class DeployGuardTests(unittest.TestCase):
         self.assertFalse(deploy.gateway_changed({"app/src/app/page.tsx"}))
         self.assertFalse(deploy.gateway_changed({"deploy/streetstore27-gopay/README.md"}))
         self.assertTrue(deploy.gateway_changed({"deploy/streetstore27-gopay/backend/otp_flow.py"}))
+
+    def test_sqlite_ledger_snapshot_preserves_rows_and_integrity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            volume = Path(tmp) / "ledger-volume"
+            backup = Path(tmp) / "backup"
+            volume.mkdir()
+            backup.mkdir()
+            with sqlite3.connect(volume / "gateway.sqlite3") as db:
+                db.execute("CREATE TABLE invoices(id TEXT PRIMARY KEY, amount INTEGER NOT NULL)")
+                db.execute("INSERT INTO invoices VALUES('synthetic', 42)")
+            saved = deploy.backup_gateway_ledger(
+                {"Destination": "/data", "Type": "volume", "Source": str(volume)},
+                backup,
+            )
+            self.assertEqual(Path(saved).stat().st_mode & 0o777, 0o600)
+            with sqlite3.connect(saved) as db:
+                self.assertEqual(db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+                self.assertEqual(db.execute("SELECT amount FROM invoices").fetchone()[0], 42)
+            with self.assertRaises(FileExistsError):
+                deploy.backup_gateway_ledger(
+                    {"Destination": "/data", "Type": "volume", "Source": str(volume)},
+                    backup,
+                )
+
+    def test_ledger_snapshot_rejects_missing_and_wrong_mount(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mount = {"Destination": "/data", "Type": "volume", "Source": tmp}
+            with self.assertRaisesRegex(RuntimeError, "not found"):
+                deploy.backup_gateway_ledger(mount, tmp)
+            with self.assertRaisesRegex(RuntimeError, "durable"):
+                deploy.backup_gateway_ledger({**mount, "Type": "bind"}, tmp)
 
     def test_wrong_tenant_or_sha_fails_before_any_docker_or_git(self):
         class Core:
