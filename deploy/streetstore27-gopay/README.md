@@ -13,21 +13,17 @@ Source adalah [KamarCoding 066eb96b32e3601b30257b6f6fbac3e8480f11b6](https://git
 
 Rollback aplikasi memakai image dan konfigurasi sebelumnya. Matikan checkout GoPay dan periksa invoice aktif serta settlement tertunda sebelum rollback. Pertahankan tabel baru, ledger, serta kunci Fernet untuk rekonsiliasi. Backup ledger yang aktif melalui SQLite online backup. Jangan menimpa ledger aktif atau menghapus volume.
 
-## Nama tampilan QRIS berbeda dari nama akun GoPay
+## Onboarding merchant dan pemeriksaan nominal
 
-Jika QRIS resmi menambahkan nama outlet, perbandingan nama persis dapat menolak
-akun yang sebenarnya sesuai. Jangan mengabaikan perbedaan berdasarkan prefix
-nama atau centang pemilik saja. Operator wajib memeriksa QRIS asli melalui
-akun merchant resmi yang sama, termasuk identitas merchant dan outlet, sebelum
-menyetujui pasangan. Jika sudah dipastikan, set
-`GOPAY_QRIS_NAME_OVERRIDE_BINDING` di environment gateway menjadi SHA-256
-dari string `gopay:<merchant_id>:<sha256_payload_qris>` (UTF-8, hex lowercase).
-Nilai ini hanya berlaku untuk satu pasangan ID dan payload persis. Hapus atau
-ganti persetujuan jika QRIS atau merchant berubah. Jangan menetapkan persetujuan
-berdasarkan kesamaan nama atau screenshot halaman setup saja.
+Login OTP dan pemilihan merchant membuktikan akses ke akun yang dipilih.
+Konfirmasi pemilik atas QRIS tersimpan wajib diberikan pada tahap koneksi.
+Nama tampilan QRIS tidak harus identik dengan nama akun; koneksi tidak lagi
+membutuhkan environment override nama. Persetujuan tersebut bukan bukti
+independen bahwa QRIS menerima dana pada akun yang sama.
 
-Persetujuan ini hanya mengizinkan tahap koneksi setelah OTP sah dan merchant
-dipilih dari daftar yang diberikan provider; verifikasi detail, feed transaksi,
-dan proteksi invoice lama tetap berjalan. Ini bukan persetujuan nominal,
-pilot, binding checkout, atau pembayaran nyata. Semua guard aktivasi yang
-terpisah tetap berlaku dan checkout publik harus tetap off.
+Persetujuan operator atas binding QRIS/merchant, satuan nominal dan pilot/live
+tetap diperlukan sebelum checkout. Dashboard menyediakan pemeriksaan sampel
+QRIS settlement dari maksimum 50 baris dalam 30 hari, hanya untuk pasangan
+merchant/QRIS yang terhubung. Tidak ada token, ID transaksi, atau data pembayar
+dikirim ke browser. Nilai mentah dan waktu membantu membandingkan dengan
+riwayat merchant resmi; hasil kosong bukan bukti satuan nominal.

@@ -2,7 +2,6 @@
 import hashlib
 import json
 import logging
-import os
 import re
 import secrets
 import time
@@ -11,7 +10,6 @@ from uuid import uuid4
 import httpx
 from fastapi import HTTPException
 from qrismerchantid.core.exceptions import ApiException
-from qrismerchantid.gopay import qris
 
 from providers import gopay_client, fetch_transactions, scope_for
 from engine import Conflict
@@ -172,24 +170,18 @@ class OtpFlow:
         total = page.get('total')
         return {'stores': stores, 'has_more': len(hits) == 20 and (not isinstance(total, int) or offset + len(hits) < total)}
 
-    def confirm(self, owner, challenge_id, merchant_id, current_payload):
+    def confirm(self, owner, challenge_id, merchant_id, current_payload, owns_qr=False):
         row, state = self._read(challenge_id, owner, 'merchant')
         if hashlib.sha256(current_payload.encode()).hexdigest() != row['payload_hash']:
             raise HTTPException(409, 'QRIS berubah selama verifikasi. Mulai ulang koneksi.')
         if merchant_id not in state.get('seen_stores', []):
             raise HTTPException(400, 'Pilih toko dari daftar akun merchant.')
-        qr_name = dict(qris.parse(current_payload)).get('59', '')
-        account_name = state['seen_stores'][merchant_id]
-        same_name = bool(qr_name) and ' '.join(qr_name.casefold().split()) == ' '.join(account_name.casefold().split())
-        # Display names can legitimately differ (e.g. QRIS adds an outlet suffix).
-        # Never infer ownership from a prefix, substring, or browser checkbox.
-        # Only an operator who independently checked the official merchant QR
-        # may approve this exact merchant ID + complete QRIS payload hash.
-        binding = hashlib.sha256(('gopay:' + merchant_id + ':' + row['payload_hash']).encode()).hexdigest()
-        approved = bool(qr_name) and os.environ.get('GOPAY_QRIS_NAME_OVERRIDE_BINDING', '') == binding
-        if not same_name and not approved:
-            logger.warning('GoPay merchant confirmation blocked: category=qris_name_mismatch')
-            raise HTTPException(409, 'QRIS dan akun merchant belum dapat dipastikan sesuai.')
+        # Account authentication proves access to the selected merchant, not
+        # ownership of an uploaded image. Allow onboarding after explicit
+        # owner attestation; the separate exact-binding checkout approval and
+        # verified amount/real-payment gates remain mandatory.
+        if owns_qr is not True:
+            raise HTTPException(400, 'Konfirmasi kepemilikan QRIS diperlukan.')
         credentials = {'merchant_id': merchant_id, 'merchant_name': state['seen_stores'][merchant_id], 'access_token': state['access_token'],
                        'refresh_token': state['refresh_token'], 'store_id': '', 'token': ''}
         try:

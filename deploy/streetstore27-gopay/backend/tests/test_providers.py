@@ -96,3 +96,23 @@ def test_auth_transport_rewrites_only_two_exact_routes(monkeypatch):
         'https://api.gobiz.co.id/goid/token',
         *urls[2:],
     ]
+
+def test_amount_samples_only_return_selected_merchant_safe_fields(monkeypatch):
+    calls=[]
+    class Client:
+        def close(self):calls.append('closed')
+    class Facade:
+        def __init__(self,**kwargs):
+            assert 'refresh_token' not in kwargs
+            self.client=Client();self.transactions=self
+        def analytics(self,mid,**kwargs):
+            assert mid=='GTEST' and kwargs['days']==30 and kwargs['size']==50
+            row={'merchant_id':'GTEST','currency':'IDR','transaction_status':'SETTLEMENT',
+                 'payment_type':'QRIS','gross_amount':100000,'transaction_time':'2025-01-01T10:00:00+07:00',
+                 'id':'private-id','payer':'private-payer'}
+            return {'transactions':[dict(row,merchant_id='OTHER'),dict(row,gross_amount=True),row]*6}
+    monkeypatch.setattr(providers,'GoPayMerchant',Facade)
+    result=providers.amount_samples({'merchant_id':'GTEST','access_token':'private-token','refresh_token':'private-refresh'})
+    assert result['checked']==18 and len(result['samples'])==5
+    assert all(set(row)=={'gross_amount','paid_at'} and row['gross_amount']==100000 for row in result['samples'])
+    assert calls==['closed']

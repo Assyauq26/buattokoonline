@@ -110,3 +110,32 @@ def fetch_transactions(provider, credentials, verify=False):
     else:
         raise ValueError('Unsupported provider')
     return credentials,result
+
+def amount_samples(credentials):
+    """Read a bounded sample for manual comparison; never refresh or reconcile."""
+    client=gopay_client(access_token=credentials['access_token'],timeout=15,max_retries=0)
+    try:
+        page=client.transactions.analytics(credentials['merchant_id'],days=30,size=50,from_=0,
+                                           statuses='SETTLEMENT',payment_types='QRIS')
+        rows=page.get('transactions')
+        if not isinstance(rows,list):
+            raise ValueError('Unexpected transaction feed')
+        samples=[]
+        for tx in rows[:50]:
+            if not isinstance(tx,dict):
+                continue
+            amount=tx.get('gross_amount')
+            paid_at=moment(tx.get('transaction_time'))
+            if (str(tx.get('merchant_id',''))!=credentials['merchant_id']
+                or tx.get('currency')!='IDR'
+                or str(tx.get('transaction_status','')).upper()!='SETTLEMENT'
+                or str(tx.get('payment_type','')).upper()!='QRIS'
+                or type(amount) is not int or not 0<amount<=10**12
+                or paid_at is None or not 0<paid_at<=int(datetime.now(timezone.utc).timestamp())):
+                continue
+            samples.append({'gross_amount':amount,'paid_at':paid_at})
+            if len(samples)==5:
+                break
+        return {'samples':samples,'checked':min(len(rows),50)}
+    finally:
+        client.client.close()

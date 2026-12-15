@@ -22,6 +22,7 @@ const actions = z.discriminatedUnion("action", [
   z.object({ action: z.literal("merchants"), challengeId: challenge, offset: z.number().int().min(0).max(1000) }).strict(),
   z.object({ action: z.literal("confirm"), challengeId: challenge, merchant: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/), ownsQr: z.literal(true) }).strict(),
   z.object({ action: z.literal("toggle"), enabled: z.boolean() }).strict(),
+  z.object({ action: z.literal("amountSamples") }).strict(),
 ]);
 
 function qrMetadata(payload: string) {
@@ -118,6 +119,15 @@ export async function POST(req: Request) {
 
     const setting = await readMerchantSetting();
     const cfg = merchantConfig(setting);
+    if (action.action === "amountSamples") {
+      if (!cfg) throw new HttpError("Hubungkan merchant terlebih dahulu", 409);
+      const result = z.object({
+        samples: z.array(z.object({ gross_amount: z.number().int().positive().max(1e12), paid_at: z.number().int().positive() })).max(5),
+        checked: z.number().int().min(0).max(50),
+      }).safeParse(await gatewayRequest("/gopay/amount-samples", { merchant_id: cfg.merchant, payload_hash: cfg.qrHash }));
+      if (!result.success) throw new HttpError("Sampel transaksi belum tersedia", 503);
+      return ok(result.data);
+    }
     if (action.action === "toggle") {
       if (action.enabled && (!cfg || !checkoutEnabled() || !bindingMayActivate(cfg.binding) || !(await gatewayStatus(cfg)).ready))
         throw new HttpError("Selesaikan pemeriksaan merchant, nominal, dan aktivasi terlebih dahulu", 409);
@@ -152,7 +162,7 @@ export async function POST(req: Request) {
     }
     await prisma.streetstoreQrisSetting.updateMany({ where: { id: settingId, staticPayload }, data: { enabled: false } });
     const confirmed = z.object({ ok: z.literal(true), merchant_id: z.literal(action.merchant) }).safeParse(
-      await gatewayRequest("/gopay/otp/confirm", { owner, challenge_id: action.challengeId, merchant_id: action.merchant, payload: staticPayload }));
+      await gatewayRequest("/gopay/otp/confirm", { owner, challenge_id: action.challengeId, merchant_id: action.merchant, payload: staticPayload, owns_qr: action.ownsQr }));
     if (!confirmed.success) throw new HttpError("QRIS dan akun merchant belum dapat dipastikan sesuai.", 409);
     const binding = sha256("gopay:" + action.merchant + ":" + sha256(staticPayload));
     await prisma.$transaction(async tx => {

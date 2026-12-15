@@ -19,7 +19,9 @@ function connection(status: Status) {
   if (!status.configuredMerchant) return "Merchant belum terhubung";
   if (status.state === "unavailable") return "Sinkronisasi terganggu";
   if (status.state === "reauth_required") return "Sesi kedaluwarsa";
-  return status.ready ? "Terhubung" : "Menunggu verifikasi";
+  if (status.state === "ready") return "Merchant terhubung";
+  if (status.state === "merchant_mismatch") return "QRIS perlu dihubungkan ulang";
+  return "Koneksi perlu diperiksa";
 }
 function StatusBadge({ status }: { status: Status | null }) {
   return <span className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${status?.ready ? "border-green-200 bg-green-50 text-green-800" : status?.state === "unavailable" ? "border-red-200 bg-red-50 text-red-800" : "border-zinc-200 bg-zinc-50 text-zinc-700"}`}>
@@ -89,6 +91,7 @@ export function StreetstoreGoPaySettings() {
   const [merchant, setMerchant] = useState("");
   const [ownsQr, setOwnsQr] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [sample, setSample] = useState<{ samples: { gross_amount: number; paid_at: number }[]; checked: number } | null>(null);
 
   async function request<T>(body?: object | File): Promise<T | null> {
     if (inFlight.current) return null;
@@ -109,6 +112,7 @@ export function StreetstoreGoPaySettings() {
   }
 
   async function refresh() {
+    setSample(null);
     const data = await request<Status>();
     if (data) setStatus(data);
   }
@@ -188,7 +192,7 @@ export function StreetstoreGoPaySettings() {
         <div className="flex flex-wrap gap-2">
           <Button type="button" disabled={busy} onClick={async () => {
             const data = await request<Status>({ action: "save", payload: draft.payload });
-            if (data) { setStatus(data); setDraft(null); setManual(""); clearPairing(); setNotice("QRIS tersimpan."); }
+            if (data) { setStatus(data); setSample(null); setDraft(null); setManual(""); clearPairing(); setNotice("QRIS tersimpan."); }
           }}>Simpan QRIS</Button>
           <Button type="button" variant="outline" disabled={busy} onClick={() => picker.current?.click()}>Ganti gambar</Button>
         </div>
@@ -244,17 +248,32 @@ export function StreetstoreGoPaySettings() {
             {merchant && <label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={ownsQr} onChange={e => setOwnsQr(e.target.checked)} /> QRIS tersimpan milik merchant yang saya pilih.</label>}
             {merchant && <Button type="button" disabled={!ownsQr || busy} onClick={async () => {
               const data = await request<Status>({ action: "confirm", challengeId: challenge, merchant, ownsQr });
-              if (data) { setStatus(data); clearPairing(); setPairing(false); setNotice("Merchant terhubung. Periksa kesiapan pembayaran."); }
+              if (data) { setStatus(data); setSample(null); clearPairing(); setPairing(false); setNotice("Merchant terhubung. Pemeriksaan koneksi selesai."); }
             }}>Hubungkan merchant</Button>}
             <Button type="button" variant="outline" disabled={busy} onClick={clearPairing}>Mulai ulang OTP</Button>
           </fieldset>}
         </>}
     </Step>
-    <Step number={3} title="Periksa koneksi" done={Boolean(status?.ready)}>
+    <Step number={3} title="Kesiapan pembayaran" done={Boolean(status?.ready)}>
       <StatusBadge status={status} />
       <p className="text-sm">{status?.unitVerified ? "Satuan nominal terverifikasi." : "Satuan nominal belum terverifikasi."}</p>
       {status?.binding && !status.approved && <p className="break-all text-sm">Referensi verifikasi operator <code>{status.binding}</code></p>}
-      <Button type="button" variant="outline" disabled={busy} onClick={() => void refresh()}><RefreshCw size={15} aria-hidden /> Periksa Koneksi</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" disabled={busy} onClick={() => void refresh()}><RefreshCw size={15} aria-hidden /> Perbarui status</Button>
+        {status?.configuredMerchant && !status.unitVerified && <Button type="button" variant="outline" disabled={busy} onClick={async () => {
+          setSample(null);
+          const result = await request<{ samples: { gross_amount: number; paid_at: number }[]; checked: number }>({ action: "amountSamples" });
+          if (result) setSample(result);
+        }}>Periksa sampel transaksi</Button>}
+      </div>
+      {sample && <div className="space-y-2 rounded-lg border p-3 text-sm">
+        <p className="font-medium">Sampel QRIS berhasil (30 hari terakhir, maksimal 50 baris diperiksa)</p>
+        {!sample.samples.length ? <p>Belum ada sampel yang memenuhi filter. Gunakan transaksi uji kecil dari QRIS resmi toko.</p> : <>
+          <p>Cocokkan waktu dan nominal dengan aplikasi resmi GoPay Merchant. Nilai rupiah di bawah masih asumsi pembagian 100.</p>
+          {sample.samples.map((row, i) => <p key={i} className="break-words">{new Date(row.paid_at * 1000).toLocaleString("id-ID", {timeZone:"Asia/Jakarta"})} WIB · API {row.gross_amount.toLocaleString("id-ID")} · asumsi Rp{(row.gross_amount / 100).toLocaleString("id-ID")}</p>)}
+        </>}
+        <p className="text-xs text-zinc-600">Pemeriksaan ini tidak mengaktifkan checkout atau menandai pembayaran lunas.</p>
+      </div>}
     </Step>
     <Step number={4} title="Aktifkan pembayaran" done={Boolean(status?.active)}>
       {blockers.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-zinc-700">{blockers.map(item => <li key={String(item)}>{item}</li>)}</ul>}
