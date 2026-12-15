@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 const url = "/api/v1/admin/streetstore-gopay";
 type Qr = { image: string; merchantName: string; merchantCity: string; reference: string };
 type Status = { state: string; ready: boolean; active: boolean; enabled: boolean; activationAllowed: boolean;
-  unitVerified: boolean; approved: boolean; liveVerified: boolean; pilot: boolean; binding: string | null; configuredMerchant: string | null;
+  unitVerified: boolean; approved: boolean; liveVerified: boolean; liveUntested?: boolean; pilot: boolean; binding: string | null; configuredMerchant: string | null;
   gatewayConfigured: boolean; merchant: string | null; lastSync: string | null; qr: Qr | null };
 type Draft = Qr & { payload: string };
 
@@ -168,7 +168,7 @@ export function StreetstoreGoPaySettings() {
     status.configuredMerchant && !status.approved && "Minta operator mencocokkan QRIS dan akun merchant menggunakan referensi verifikasi.",
     status.configuredMerchant && status.state !== "ready" && "Periksa koneksi atau hubungkan ulang merchant.",
     status.configuredMerchant && !status.unitVerified && "Satuan nominal transaksi belum diverifikasi.",
-    status.configuredMerchant && !status.liveVerified && "Pembayaran nyata untuk QRIS ini belum dikonfirmasi.",
+    status.configuredMerchant && !status.liveVerified && !status.liveUntested && "Pembayaran nyata untuk QRIS ini belum dikonfirmasi.",
     !status.activationAllowed && "Aktivasi untuk pilot atau checkout publik belum dibuka operator.",
   ].filter(Boolean) : [];
 
@@ -276,6 +276,7 @@ export function StreetstoreGoPaySettings() {
       </div>}
     </Step>
     <Step number={4} title="Aktifkan pembayaran" done={Boolean(status?.active)}>
+      {status?.liveUntested && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Operator mengizinkan checkout publik tanpa uji pembayaran end-to-end sebelumnya. Pantau pembayaran pertama dan cocokkan dana masuk, pesanan serta stok. Jika tidak sesuai, nonaktifkan metode pembayaran.</p>}
       {blockers.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-zinc-700">{blockers.map(item => <li key={String(item)}>{item}</li>)}</ul>}
       {!status?.enabled && <Dialog.Root open={confirm} onOpenChange={setConfirm}>
         <Dialog.Trigger asChild><Button type="button" disabled={!status || blockers.length > 0 || busy}>Aktifkan QRIS GoPay</Button></Dialog.Trigger>
@@ -283,7 +284,7 @@ export function StreetstoreGoPaySettings() {
           <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
           <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 space-y-4 rounded-xl bg-white p-5 shadow-lg">
             <Dialog.Title className="font-semibold">Aktifkan QRIS GoPay?</Dialog.Title>
-            <Dialog.Description className="text-sm">Pembeli yang memenuhi ketentuan aktivasi dapat membayar ke {status?.merchant}.</Dialog.Description>
+            <Dialog.Description className="text-sm">Pembeli yang memenuhi ketentuan aktivasi dapat membayar ke {status?.merchant}.{status?.liveUntested ? " Alur pembayaran nyata belum diuji; pantau transaksi pertama." : ""}</Dialog.Description>
             {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
             <div className="flex flex-wrap justify-end gap-2"><Dialog.Close asChild><Button type="button" variant="outline">Batal</Button></Dialog.Close>
               <Button type="button" disabled={busy} onClick={() => void toggle(true)}>{busy ? "Mengaktifkan…" : "Aktifkan"}</Button></div>

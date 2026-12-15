@@ -36,8 +36,11 @@ export function merchantConfig(setting: Awaited<ReturnType<typeof readMerchantSe
 
 export function checkoutEnabled(userId?: string) {
   if (!gatewayConfig()) return false;
-  if (process.env.STREETSTORE_GOPAY_CHECKOUT === "live")
-    return process.env.STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED === "true";
+  if (process.env.STREETSTORE_GOPAY_CHECKOUT === "live") {
+    const accepted = process.env.STREETSTORE_GOPAY_UNTESTED_LIVE_BINDING ?? "";
+    return process.env.STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED === "true" ||
+      untestedLiveAllowed(accepted);
+  }
   const pilot = process.env.STREETSTORE_GOPAY_PILOT_USER_ID;
   return process.env.STREETSTORE_GOPAY_CHECKOUT === "pilot" && Boolean(pilot && (userId === undefined || userId === pilot));
 }
@@ -155,11 +158,21 @@ export function bindingApproved(binding: string) {
 
 export function liveBindingVerified(binding: string) {
   return process.env.STREETSTORE_GOPAY_CHECKOUT !== "live" ||
-    process.env.STREETSTORE_GOPAY_REAL_PAYMENT_BINDING === binding;
+    (process.env.STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED === "true" &&
+      process.env.STREETSTORE_GOPAY_REAL_PAYMENT_BINDING === binding);
+}
+
+// An operator may explicitly launch before an end-to-end live test, but only
+// for the exact independently approved QR/merchant pair. Never claim a test
+// passed and never relax unit, freshness, invoice or settlement verification.
+export function untestedLiveAllowed(binding: string) {
+  return process.env.STREETSTORE_GOPAY_CHECKOUT === "live" &&
+    /^[a-f0-9]{64}$/.test(binding) && bindingApproved(binding) &&
+    process.env.STREETSTORE_GOPAY_UNTESTED_LIVE_BINDING === binding;
 }
 
 export function bindingMayActivate(binding: string) {
-  return bindingApproved(binding) && liveBindingVerified(binding);
+  return bindingApproved(binding) && (liveBindingVerified(binding) || untestedLiveAllowed(binding));
 }
 
 export function validSignature(secret: string, timestamp: string, signature: string, body: Uint8Array, now: number) {

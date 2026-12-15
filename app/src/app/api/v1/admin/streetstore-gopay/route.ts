@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { writeAudit } from "@/modules/audit/audit.service";
 import { jsonBody } from "@/modules/payments/midtrans/http";
 import { readQrImage } from "@/modules/payments/evidence/qris-image";
-import { bindingApproved, bindingMayActivate, checkoutEnabled, gatewayConfig, gatewayRequest, gatewayStatus, liveBindingVerified, merchantConfig, readMerchantSetting, settingId, sha256 } from "@/modules/payments/streetstore-gopay/gateway";
+import { bindingApproved, bindingMayActivate, checkoutEnabled, gatewayConfig, gatewayRequest, gatewayStatus, liveBindingVerified, merchantConfig, readMerchantSetting, settingId, sha256, untestedLiveAllowed } from "@/modules/payments/streetstore-gopay/gateway";
 import { validateStaticQris } from "@/modules/payments/streetstore-gopay/qris";
 
 export const dynamic = "force-dynamic";
@@ -68,6 +68,7 @@ async function adminView(includeQr = true) {
     active: Boolean(cfg?.enabled && bindingMayActivate(cfg.binding) && checkoutEnabled() && status.ready),
     approved: Boolean(cfg && bindingApproved(cfg.binding)), binding: cfg?.binding ?? null,
     liveVerified: Boolean(cfg && liveBindingVerified(cfg.binding)),
+    liveUntested: Boolean(cfg && !liveBindingVerified(cfg.binding) && untestedLiveAllowed(cfg.binding)),
     pilot: process.env.STREETSTORE_GOPAY_CHECKOUT === "pilot",
     configuredMerchant: cfg?.merchant ?? null, gatewayConfigured: Boolean(gatewayConfig()) };
 }
@@ -137,7 +138,9 @@ export async function POST(req: Request) {
         }, data: { enabled: action.enabled } });
         if (action.enabled && !changed.count) throw new HttpError("Konfigurasi berubah. Periksa kembali.", 409);
         await writeAudit({ userId: user.id, action: "streetstore_gopay.toggle", entity: "PaymentSetting",
-          meta: { enabled: action.enabled } }, tx);
+          meta: { enabled: action.enabled, ...(action.enabled && cfg ? {
+            binding: cfg.binding, liveUntested: !liveBindingVerified(cfg.binding) && untestedLiveAllowed(cfg.binding),
+          } : {}) } }, tx);
       });
       return ok(await adminView());
     }

@@ -27,3 +27,7 @@ QRIS settlement dari maksimum 50 baris dalam 30 hari, hanya untuk pasangan
 merchant/QRIS yang terhubung. Tidak ada token, ID transaksi, atau data pembayar
 dikirim ke browser. Nilai mentah dan waktu membantu membandingkan dengan
 riwayat merchant resmi; hasil kosong bukan bukti satuan nominal.
+
+## Peluncuran publik dengan persetujuan operator sebelum uji end-to-end
+
+Jika pemilik secara eksplisit memilih membuka checkout tanpa transaksi uji sebelumnya, operator dapat memakai `STREETSTORE_GOPAY_CHECKOUT=live` dengan `STREETSTORE_GOPAY_UNTESTED_LIVE_BINDING` yang sama persis dengan `STREETSTORE_GOPAY_APPROVED_BINDING` dan pasangan QR/merchant saat ini. Tetap verifikasi kepemilikan QRIS, satuan nominal, dan koneksi gateway. Biarkan `STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED=false` sampai pembayaran end-to-end benar-benar diamati. Peringatan di dashboard dan audit aktivasi membedakan peluncuran ini dari uji yang sudah lulus. Pantau pembayaran pertama secara langsung; hentikan checkout jika dana, pesanan, atau stok tidak cocok. Jangan mengubah aturan settlement, invoice, atau ledger. Setelah pembayaran pertama terverifikasi, gunakan flag dan binding verifikasi normal, lalu hapus pengakuan untested. Workflow deploy yang ada masih mengharuskan checkout off; nonaktifkan dahulu dengan prosedur operator yang sesuai sebelum deploy berikutnya.
