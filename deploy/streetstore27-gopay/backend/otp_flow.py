@@ -64,10 +64,21 @@ class OtpFlow:
         try:
             challenge = client.auth.login(method='otp', phone_number=phone)
         except ApiException as exc:
-            raise HTTPException(429 if exc.http_status == 429 else 503,
-                                'Batas permintaan OTP tercapai.' if exc.http_status == 429 else 'GoPay belum dapat mengirim OTP.') from None
-        except Exception:
-            raise HTTPException(503, 'GoPay belum dapat mengirim OTP.') from None
+            # This is an upstream GoPay decision, not a gateway connectivity check.
+            # Log the status only: provider messages/bodies may contain account data.
+            status = exc.http_status if type(exc.http_status) is int else 0
+            logger.warning('GoPay OTP start rejected: upstream_http_status=%s', status)
+            if status == 429:
+                raise HTTPException(429, 'Batas permintaan OTP GoPay tercapai. Coba lagi setelah jeda.') from None
+            if status in (400, 422):
+                raise HTTPException(400, 'GoPay menolak permintaan OTP. Periksa nomor merchant terdaftar.') from None
+            if status in (401, 403):
+                raise HTTPException(503, 'Autentikasi GoPay menolak permintaan OTP. Hubungi operator gateway.') from None
+            raise HTTPException(503, 'Layanan GoPay belum dapat memproses permintaan OTP.') from None
+        except Exception as exc:
+            # Only exception class is logged; never log phone, QRIS, OTP or tokens.
+            logger.warning('GoPay OTP start failed: error_class=%s', type(exc).__name__)
+            raise HTTPException(503, 'Permintaan OTP GoPay belum dapat diproses.') from None
         finally:
             client.client.close()
         if not isinstance(challenge, dict) or not challenge.get('otp_token'):
