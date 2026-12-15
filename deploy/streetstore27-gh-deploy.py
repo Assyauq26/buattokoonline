@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import shutil
 import socket
+import sqlite3
 import sys
 import time
 
@@ -102,6 +103,29 @@ def gateway_health(core, stage):
         raise RuntimeError("GoPay gateway is not healthy")
 
 
+def backup_gateway_ledger(mount, backup_dir):
+    """Online-consistent SQLite snapshot; never copy the live DB file while writing."""
+    if mount.get("Destination") != "/data" or mount.get("Type") != "volume":
+        raise RuntimeError("Gateway has no expected durable ledger mount")
+    source = Path(mount.get("Source", ""))
+    live = source / "gateway.sqlite3"
+    if source.is_symlink() or live.is_symlink() or not live.is_file():
+        raise RuntimeError("Expected persistent GoPay ledger database not found")
+    destination = Path(backup_dir) / "gateway-ledger.sqlite3"
+    descriptor = os.open(destination, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    os.close(descriptor)
+    try:
+        with sqlite3.connect(f"file:{live}?mode=ro", uri=True, timeout=15) as db:
+            with sqlite3.connect(str(destination), timeout=15) as backup:
+                db.backup(backup, pages=100, sleep=0.1)
+                if backup.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                    raise RuntimeError("Gateway ledger backup failed integrity check")
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+    return str(destination)
+
+
 def main():
     raw = sys.stdin.readline(160).rstrip("\n")
     sha, expected = parse_command(raw)
@@ -133,8 +157,9 @@ def main():
         old_gateway_image = core.run(["docker", "inspect", "-f", "{{.Image}}", old_gateway_cid], timeout=20)
         # This identity check protects the persistent SQLite ledger from accidental replacement.
         mounts = json.loads(core.run(["docker", "inspect", "-f", "{{json .Mounts}}", old_gateway_cid], timeout=20))
-        if not any(m.get("Destination") == "/data" and m.get("Type") == "volume" for m in mounts):
-            raise RuntimeError("GoPay SQLite ledger volume is not persistent")
+        ledger_mounts = [m for m in mounts if m.get("Destination") == "/data" and m.get("Type") == "volume"]
+        if len(ledger_mounts) != 1:
+            raise RuntimeError("GoPay SQLite ledger volume is missing or ambiguous")
 
         changed_gateway = gateway_changed(paths)
         rollback_gateway = "streetstore27-gopay:rollback-" + expected[:12]
@@ -163,9 +188,11 @@ def main():
         # Backup + scratch database restore before any service switch.
         backup = updater.backup()
         updater.verify_backup(backup)
+        ledger_snapshot = backup_gateway_ledger(ledger_mounts[0], backup)
         journal_path = CONFIG / "streetstore-gh-deployment.json"
         journal = {"target_sha": sha, "previous": installed, "old_compose": before,
-                   "backup": backup, "gateway_changed": changed_gateway,
+                   "backup": backup, "gateway_ledger_backup": ledger_snapshot,
+                   "gateway_changed": changed_gateway,
                    "status": "prepared", "time": int(time.time())}
         core.atomic_json(journal_path, journal)
         try:
