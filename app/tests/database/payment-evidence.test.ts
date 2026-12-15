@@ -386,6 +386,7 @@ it("binds official OAuth state to browser/actor/source, consumes once, encrypts 
   expect(await disconnectSource(actor, gmail.id)).toEqual({
     disconnected: true,
     remoteRevoked: false,
+    kind: "GMAIL_BANK",
   });
   expect(
     await prisma.paymentEvidenceSource.findUnique({ where: { id: gmail.id } }),
