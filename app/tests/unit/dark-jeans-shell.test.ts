@@ -21,6 +21,8 @@ it("wires exactly one active link in each desktop/mobile menu", () => {
   const desktop=view.container.querySelector(".dj-header-nav")!;
   expect(desktop.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   expect(desktop.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe("/category");
+  expect(desktop.querySelector('[aria-current="page"]')?.classList.contains("text-white")).toBe(false);
+  expect(desktop.querySelector('[aria-current="page"]')?.classList.contains("active")).toBe(true);
   fireEvent.click(view.getByRole("button", {name:"Buka navigasi menu"}));
   for (const nav of view.container.querySelectorAll("nav")) expect(nav.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
 });

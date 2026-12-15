@@ -282,7 +282,7 @@ export function DarkJeansShell({
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={`dj-nav-link text-sm font-medium transition-colors relative py-1 ${
-                    active ? "text-white active" : "text-zinc-300 hover:text-white"
+                    active ? "active" : ""
                   }`}
                 >
                   {item.label}

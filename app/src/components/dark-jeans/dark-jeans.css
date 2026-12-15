@@ -464,3 +464,17 @@
 @media(prefers-reduced-motion:reduce) {
  .dark-jeans :is(.product-card,.dj-btn-pill,.dj-icon-btn,.dj-nav-link,.dj-hero img) { transition:none;transform:none; }
 }
+
+/* Desktop navigation is a text link, not a filled CTA. Keep active/hover/focus
+ * paired with the header palette even when the shell is nested inside main. */
+.storefront-root.dark-jeans[data-theme-active="true"] .dj-shell .dj-header-nav a.dj-nav-link {
+  background: transparent;
+  color: var(--store-headerText, var(--dj-text));
+}
+.storefront-root.dark-jeans[data-theme-active="true"] .dj-shell .dj-header-nav a.dj-nav-link:is(:hover, :active, :focus-visible, [aria-current="page"]) {
+  background: transparent;
+  color: var(--dj-gold);
+}
+.storefront-root.dark-jeans[data-theme-active="true"] .dj-shell .dj-header-nav a.dj-nav-link:focus-visible {
+  outline-color: var(--store-focus, var(--dj-gold));
+}
