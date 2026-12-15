@@ -1,6 +1,7 @@
 """Short-lived GoPay login challenges for the admin payment screen."""
 import hashlib
 import json
+import logging
 import re
 import secrets
 import time
@@ -11,6 +12,9 @@ from qrismerchantid.gopay import qris
 
 from providers import gopay_client, fetch_transactions, scope_for
 from engine import Conflict
+
+
+logger = logging.getLogger(__name__)
 
 
 class OtpFlow:
@@ -93,8 +97,16 @@ class OtpFlow:
         try:
             session = client.auth.login(method='otp', otp=code, otp_token=state['otp_token'])
         except ApiException as exc:
-            raise HTTPException(400 if exc.http_status in (400, 401, 403, 422) else 503,
-                                'Kode OTP salah atau kedaluwarsa.' if exc.http_status in (400, 401, 403, 422) else 'Verifikasi GoPay belum tersedia.') from None
+            # Provider auth/version/host errors can also be 4xx: they do NOT
+            # prove that the user mistyped a fresh OTP. Never log OTP or tokens.
+            code = str(exc.code) if isinstance(exc.code, (int, str)) else ''
+            safe_code = code if re.fullmatch(r'[A-Za-z0-9_-]{1,32}', code) else 'unknown'
+            logger.warning('GoPay OTP exchange rejected: status=%s provider_code=%s', exc.http_status, safe_code)
+            if exc.http_status == 429:
+                raise HTTPException(429, 'Terlalu banyak percobaan OTP. Tunggu sebelum mencoba lagi.') from None
+            if exc.http_status in (400, 401, 403, 422):
+                raise HTTPException(400, 'GoPay menolak verifikasi OTP. Penyebab bisa kode, sesi, atau koneksi portal merchant.') from None
+            raise HTTPException(503, 'Verifikasi GoPay belum tersedia.') from None
         except Exception:
             raise HTTPException(503, 'Verifikasi GoPay belum tersedia.') from None
         finally:
