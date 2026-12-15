@@ -10,6 +10,7 @@ import { Trash2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { QuantityStepper } from "./quantity-stepper";
 import { formatIDR } from "@/lib/money";
+import { cartShippingSummary, type CartShipping } from "@/modules/shipping/cart-shipping-summary";
 import {
   changeCartVariantAction,
   updateCartItemAction,
@@ -45,7 +46,7 @@ function recalculate(lines: Line[]): View {
   };
 }
 
-export function CartClient({ initial }: { initial: View }) {
+export function CartClient({ initial, shipping = { mode: "checkout" } }: { initial: View; shipping?: CartShipping }) {
   const fashion=useAppearance().config.themeId==="immersive-fashion";
   const [omitted,setOmitted]=useState<string[]>([]);
   const [view, setView] = useState(initial);
@@ -132,9 +133,9 @@ export function CartClient({ initial }: { initial: View }) {
     );
   }
 
-  const shippingEstimate = 20000;
   const chosen = fashion ? view.lines.filter(l=>l.inStock && !omitted.includes(l.id)) : view.lines;
   const total = chosen.reduce((sum,l)=>sum+l.lineTotal,0);
+  const shippingSummary = cartShippingSummary(shipping, total, chosen.length > 0);
 
   return (
     <div className="native-cart grid min-w-0 grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
@@ -238,10 +239,10 @@ export function CartClient({ initial }: { initial: View }) {
             <span className="text-ink-soft">Subtotal</span>
             <span className="font-semibold">{formatIDR(total)}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-ink-soft">{fashion ? "Ongkir" : "Estimasi Ongkir"}</span>
-            <span className="text-ink-muted">
-              {fashion ? "Dihitung saat checkout" : formatIDR(shippingEstimate)+"*"}
+          <div className="flex justify-between gap-3">
+            <span className="text-ink-soft">Ongkir</span>
+            <span className="text-ink-soft text-right" data-testid="cart-shipping">
+              {shippingSummary.label}
             </span>
           </div>
           <div className="flex justify-between">
@@ -257,11 +258,11 @@ export function CartClient({ initial }: { initial: View }) {
                 className="font-display text-xl font-black text-ink"
                 data-testid="cart-total"
               >
-                {formatIDR(total)}
+                {formatIDR(shippingSummary.total)}
               </span>
             </div>
             <p className="mt-1 text-[11px] text-ink-muted">
-              {fashion ? "Ongkir dan voucher dihitung saat checkout." : "*Estimasi ongkir belum termasuk total sementara. Ongkir dan diskon final dihitung saat checkout."}
+              {shippingSummary.note}
             </p>
           </div>
           <Button

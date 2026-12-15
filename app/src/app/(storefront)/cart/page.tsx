@@ -3,6 +3,7 @@ import { ShoppingCart } from "lucide-react";
 import { getCurrentUserBasic } from "@/lib/auth/session";
 import { getCartView } from "@/modules/cart/cart.service";
 import { CartClient } from "@/components/storefront/cart-client";
+import { readCartShipping } from "@/modules/shipping/shipping-settings.service";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 
@@ -23,6 +24,7 @@ export default async function CartPage({searchParams}: {searchParams: Promise<{c
   }
 
   const view = await getCartView(user.id);
+  const shipping = view.lines.length ? await readCartShipping() : { mode: "checkout" as const };
 
   return (
     <div className="space-y-6">
@@ -36,7 +38,7 @@ export default async function CartPage({searchParams}: {searchParams: Promise<{c
           action={<Button asChild><Link href="/shop">Mulai Belanja</Link></Button>}
         />
       ) : (
-        <CartClient initial={view} />
+        <CartClient initial={view} shipping={shipping} />
       )}
     </div>
   );
