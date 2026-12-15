@@ -1,22 +1,11 @@
 """Provider calls use QrisMerchantID itself, pinned at v0.3.2 source revision."""
 from datetime import datetime, timezone
 from qrismerchantid import GoPayMerchant, ShopeePayPartner
-from qrismerchantid.core.transport import HttpxTransport
-
-
-class GoPayAuthTransport(HttpxTransport):
-    """Use the API host configured by the current GoFood Merchant portal."""
-    def request(self, method, url, body, headers):
-        if url in (
-            'https://portal.gofoodmerchant.co.id/goid/login/request',
-            'https://portal.gofoodmerchant.co.id/goid/token',
-        ):
-            url = url.replace('https://portal.gofoodmerchant.co.id/', 'https://api.gobiz.co.id/', 1)
-        return super().request(method, url, body, headers)
-
-
+# The pinned SDK routes GoID login and OTP token exchange to the portal host,
+# while merchant/data calls go to the GoBiz API host. Do not rewrite auth
+# requests back to api.gobiz.co.id: that breaks the SDK's documented flow.
 def gopay_client(**kwargs):
-    return GoPayMerchant(transport=GoPayAuthTransport(timeout=kwargs.get('timeout', 15)), **kwargs)
+    return GoPayMerchant(**kwargs)
 
 
 def scope_for(provider, credentials):
