@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createSession, destroySession } from "@/lib/auth/session";
 import {
   requestRegistrationOtp,
+  registerCustomerWithoutOtp,
   RegistrationError,
   getRegistrationChallenge,
   verifyRegistrationOtp,
@@ -15,6 +16,7 @@ import {
 } from "./auth.service";
 import { runAction, type ActionResult } from "@/lib/action";
 import { HttpError } from "@/lib/response";
+import { customerOtpPaused } from "./customer-otp-policy";
 import { whatsappRegistrationProof } from "@/modules/whatsapp/registration-proof";
 import type { RegistrationFailure } from "./registration-contract";
 
@@ -49,6 +51,16 @@ export async function registerAction(_prev: unknown, formData: FormData) {
   });
   if (!parsed.success)
     return { ok: false, error: parsed.error.issues[0].message };
+  if (customerOtpPaused()) {
+    if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 16)
+      return { ok: false, error: "Layanan autentikasi belum dikonfigurasi." };
+    const created = await registrationResult(async () => {
+      const user = await registerCustomerWithoutOtp(parsed.data);
+      await createSession(user.id, user.email, user.sessionVersion);
+    });
+    if (!created.ok) return { ok: false, error: created.error, errorCode: created.errorCode };
+    redirect("/account");
+  }
   const result = await registrationResult(() =>
     requestRegistrationOtp(parsed.data),
   );

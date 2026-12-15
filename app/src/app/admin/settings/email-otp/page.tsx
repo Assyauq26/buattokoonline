@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@/lib/auth/permissions";
 import { storeMailStatus } from "@/modules/auth/registration-otp-email";
 import { EmailOtpTest } from "@/components/admin/email-otp-test";
 import { mailBrandSyncPending } from "@/modules/auth/mail-brand-sync";
+import { customerOtpPaused } from "@/modules/auth/customer-otp-policy";
 
 export default async function EmailOtpPage() {
   await requireBackofficeUser(PERMISSIONS.STORE_CUSTOMIZE_PUBLISH);
@@ -19,6 +20,7 @@ export default async function EmailOtpPage() {
         <p className="mt-2 text-sm text-zinc-600">{smtp ? "Pengiriman email autentikasi StreetStore27 melalui SMTP mandiri (Brevo), tanpa Mail Relay pusat." : "Pengiriman email autentikasi dikelola Buattokosendiri."}</p>
         <p className="mt-2 text-sm text-zinc-600">{smtp ? "Kuota mengikuti akun Brevo toko. Pengiriman yang ditolak tidak dianggap berhasil." : "Kapasitas bersama maksimal 100 email per hari pada paket Free, dengan batas per toko. Jika batas tercapai, email tidak dikirim atau diantre. Login dan pemulihan akun diprioritaskan."}</p>
       </header>
+      {customerOtpPaused() && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">OTP registrasi customer sementara nonaktif. Login password tetap tersedia. Pemulihan password customer melalui email dijeda; email akun baru belum terverifikasi. Keamanan seller tidak diubah.</p>}
       <dl className="divide-y divide-zinc-200 rounded-2xl border border-zinc-200 bg-white px-4 sm:px-6">
         {[
           ...(smtp ? [["Metode pengiriman", "SMTP mandiri — Brevo"]] : []),
