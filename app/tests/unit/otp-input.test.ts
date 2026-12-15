@@ -161,6 +161,10 @@ it("network failure never produces green and manual retry remains available", as
   expect(mock.replace).not.toHaveBeenCalled();
 });
 it("expiry is formatted from server time and a lost resend response recovers the actual deadline", async () => {
+  // Freeze only Date, not timers: the serverNow and expiresAt fixture must
+  // share the same millisecond, avoiding sporadic 00:26 from ceil rounding.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-15T00:00:00.000Z"));
   const live = {
     ...challenge(),
     resendAvailableAt: Date.now() - 1,
