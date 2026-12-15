@@ -137,3 +137,62 @@ def test_browser_keeps_device_and_challenge_across_sdk_clients(setup, monkeypatc
     assert [call[2]['otp_token'] for call in calls[1:]] == ['private-challenge'] * 2
     assert all(secret not in caplog.text + rejected.text for secret in
                ('private-token', 'private-details', 'private-challenge', 'private-access', '123456'))
+
+
+@pytest.mark.parametrize('upstream,expected', [
+    (400, 400), (401, 503), (403, 503), (422, 400),
+    (429, 429), (500, 503),
+])
+def test_otp_start_reports_safe_upstream_classification(setup, monkeypatch, caplog, upstream, expected):
+    """Do not collapse all provider rejections into a generic gateway failure."""
+    import otp_flow
+    from qrismerchantid.core.exceptions import ApiException
+
+    main, client = setup
+
+    class ErrorClient:
+        def __init__(self):
+            self.auth = self
+            self.client = self
+
+        def login(self, **kwargs):
+            raise ApiException('private-account-detail', code='private-token',
+                               payload={'otp_token': 'private-challenge'}, http_status=upstream)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(otp_flow, 'gopay_client', lambda **kwargs: ErrorClient())
+    response = client.post('/gopay/otp/start',
+                           headers={'Authorization': 'Bearer ' + main.API_KEY},
+                           json={'owner': 'admin', 'phone': '081234567890', 'payload': STATIC})
+    assert response.status_code == expected
+    assert 'upstream_http_status=%s' % upstream in caplog.text
+    assert all(secret not in caplog.text + response.text for secret in
+               ('private-account-detail', 'private-token', 'private-challenge', '081234567890'))
+
+
+def test_otp_start_network_error_does_not_expose_provider_body(setup, monkeypatch, caplog):
+    import otp_flow
+
+    main, client = setup
+
+    class ErrorClient:
+        def __init__(self):
+            self.auth = self
+            self.client = self
+
+        def login(self, **kwargs):
+            raise RuntimeError('private-provider-secret')
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(otp_flow, 'gopay_client', lambda **kwargs: ErrorClient())
+    response = client.post('/gopay/otp/start',
+                           headers={'Authorization': 'Bearer ' + main.API_KEY},
+                           json={'owner': 'admin', 'phone': '081234567890', 'payload': STATIC})
+    assert response.status_code == 503
+    assert 'error_class=RuntimeError' in caplog.text
+    assert 'private-provider-secret' not in caplog.text + response.text
+
