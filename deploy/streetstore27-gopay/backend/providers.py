@@ -1,10 +1,26 @@
 """Provider calls use QrisMerchantID itself, pinned at v0.3.2 source revision."""
 from datetime import datetime, timezone
 from qrismerchantid import GoPayMerchant, ShopeePayPartner
+from qrismerchantid.core.transport import HttpxTransport
+
+
+class OtpDeviceTransport(HttpxTransport):
+    """Keep the pinned SDK's device identity stable across browser requests."""
+    def __init__(self, device_id, timeout):
+        super().__init__(timeout=timeout)
+        self.device_id = device_id
+
+    def request(self, method, url, body, headers):
+        if 'x-uniqueid' in headers:
+            headers = {**headers, 'x-uniqueid': self.device_id}
+        return super().request(method, url, body, headers)
+
 # The pinned SDK routes GoID login and OTP token exchange to the portal host,
 # while merchant/data calls go to the GoBiz API host. Do not rewrite auth
 # requests back to api.gobiz.co.id: that breaks the SDK's documented flow.
-def gopay_client(**kwargs):
+def gopay_client(*, otp_device_id=None, **kwargs):
+    if otp_device_id is not None:
+        kwargs['transport'] = OtpDeviceTransport(otp_device_id, kwargs.get('timeout', 15))
     return GoPayMerchant(**kwargs)
 
 
