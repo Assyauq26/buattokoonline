@@ -7,6 +7,7 @@ import secrets
 import time
 from uuid import uuid4
 
+import httpx
 from fastapi import HTTPException
 from qrismerchantid.core.exceptions import ApiException
 from qrismerchantid.gopay import qris
@@ -16,6 +17,14 @@ from engine import Conflict
 
 
 logger = logging.getLogger(__name__)
+
+
+def otp_failure(code, status=503, upstream=None):
+    """Internal metadata only; never forward provider messages or bodies."""
+    detail = {'code': code}
+    if type(upstream) is int and 100 <= upstream <= 599:
+        detail['upstream_status'] = upstream
+    return HTTPException(status, detail)
 
 
 class OtpFlow:
@@ -51,17 +60,18 @@ class OtpFlow:
         elif phone.startswith('8'):
             phone = '0' + phone
         if not re.fullmatch(r'08[0-9]{8,12}', phone):
-            raise HTTPException(400, 'Nomor HP GoPay Merchant tidak valid.')
+            raise otp_failure('INVALID_PHONE', 400)
         now = int(time.time())
         phone_hash = hashlib.sha256(phone.encode()).hexdigest()
         with self.engine.db() as db:
             row = db.execute('SELECT next_request_at FROM gopay_challenges WHERE owner=? AND phone_hash=? ORDER BY next_request_at DESC LIMIT 1',
                              (owner, phone_hash)).fetchone()
         if row and row['next_request_at'] > now:
-            raise HTTPException(429, f'Tunggu {row["next_request_at"]-now} detik sebelum meminta OTP lagi.')
+            raise otp_failure('LOCAL_COOLDOWN', 429)
         device_id = str(uuid4())
-        client = gopay_client(timeout=15, max_retries=0, otp_device_id=device_id)
+        client = None
         try:
+            client = gopay_client(timeout=15, max_retries=0, otp_device_id=device_id)
             challenge = client.auth.login(method='otp', phone_number=phone)
         except ApiException as exc:
             # This is an upstream GoPay decision, not a gateway connectivity check.
@@ -69,20 +79,29 @@ class OtpFlow:
             status = exc.http_status if type(exc.http_status) is int else 0
             logger.warning('GoPay OTP start rejected: upstream_http_status=%s', status)
             if status == 429:
-                raise HTTPException(429, 'Batas permintaan OTP GoPay tercapai. Coba lagi setelah jeda.') from None
+                raise otp_failure('UPSTREAM_RATE_LIMIT', 429, status) from None
             if status in (400, 422):
-                raise HTTPException(400, 'GoPay menolak permintaan OTP. Periksa nomor merchant terdaftar.') from None
+                raise otp_failure('UPSTREAM_REJECTED', 400, status) from None
             if status in (401, 403):
-                raise HTTPException(503, 'Autentikasi GoPay menolak permintaan OTP. Hubungi operator gateway.') from None
-            raise HTTPException(503, 'Layanan GoPay belum dapat memproses permintaan OTP.') from None
+                raise otp_failure('UPSTREAM_AUTH_DENIED', 503, status) from None
+            if 200 <= status < 300:
+                raise otp_failure('UPSTREAM_INVALID_RESPONSE', 503, status) from None
+            raise otp_failure('UPSTREAM_HTTP_ERROR', 503, status) from None
+        except httpx.TimeoutException:
+            logger.warning('GoPay OTP start failed: category=timeout')
+            raise otp_failure('UPSTREAM_TIMEOUT', 503) from None
+        except httpx.RequestError:
+            logger.warning('GoPay OTP start failed: category=network')
+            raise otp_failure('UPSTREAM_NETWORK', 503) from None
         except Exception as exc:
-            # Only exception class is logged; never log phone, QRIS, OTP or tokens.
             logger.warning('GoPay OTP start failed: error_class=%s', type(exc).__name__)
-            raise HTTPException(503, 'Permintaan OTP GoPay belum dapat diproses.') from None
+            raise otp_failure('INTERNAL_ERROR', 503) from None
         finally:
-            client.client.close()
-        if not isinstance(challenge, dict) or not challenge.get('otp_token'):
-            raise HTTPException(503, 'Respons GoPay belum dapat digunakan untuk verifikasi.')
+            if client is not None:
+                client.client.close()
+        if not isinstance(challenge, dict) or not isinstance(challenge.get('otp_token'), str) or not challenge['otp_token']:
+            logger.warning('GoPay OTP start failed: category=invalid_challenge')
+            raise otp_failure('UPSTREAM_INVALID_RESPONSE', 503)
         challenge_id = secrets.token_urlsafe(32)
         duration = challenge.get('otp_expires_in')
         duration = min(300, max(30, duration)) if isinstance(duration, int) else 300

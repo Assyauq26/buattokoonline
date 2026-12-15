@@ -15,7 +15,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from qrismerchantid.core.exceptions import ApiException
 from engine import Engine, Conflict, validate_qr
-from otp_flow import OtpFlow
+from otp_flow import OtpFlow, otp_failure
 from providers import fetch_transactions, scope_for
 
 
@@ -181,7 +181,10 @@ class OtpChoice(BaseModel):
 
 @app.post('/gopay/otp/start',dependencies=[Depends(authorize)])
 def gopay_otp_start(body:OtpStart):
-    validate_qr(body.payload)
+    try:
+        validate_qr(body.payload)
+    except ValueError:
+        raise otp_failure('INVALID_QRIS', 422) from None
     with provider_lock:
         return otp_flow.start(body.owner,body.phone,body.payload)
 
