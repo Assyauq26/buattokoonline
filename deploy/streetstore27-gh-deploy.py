@@ -6,7 +6,9 @@ The restricted SSH wrapper passes *one* command via stdin, never a shell.
 App + optional GoPay gateway code cutover only. Schema changes require a
 separately reviewed migration process; no automatic DB migrations or data reset.
 """
+import base64
 import copy
+import hashlib
 import fcntl
 import json
 import os
@@ -15,8 +17,10 @@ import re
 import shutil
 import socket
 import sqlite3
+import subprocess
 import sys
 import time
+from urllib.request import urlopen
 
 REPOSITORY = "https://github.com/Assyauq26/buattokoonline.git"
 DOMAIN = "streetstore27.id"
@@ -27,6 +31,90 @@ LOCK = Path("/run/single-store-operation.lock")
 COMMAND = re.compile(r"deploy ([0-9a-f]{40}) ([0-9a-f]{40})\Z")
 GATEWAY_COMPOSE = "deploy/streetstore27-gopay/compose.yaml"
 GATEWAY_SERVICE = "streetstore-gopay"
+ISSUER = "https://token.actions.githubusercontent.com"
+ENVIRONMENT = "streetstore27-production"
+WORKFLOW = "Assyauq26/buattokoonline/.github/workflows/deploy-streetstore27.yml@refs/heads/main"
+CHECK = re.compile(r"check ([0-9a-f]{40})\Z")
+
+
+class RollbackComplete(RuntimeError):
+    pass
+
+
+class RollbackFailed(RuntimeError):
+    pass
+
+
+def decode_segment(segment):
+    return base64.urlsafe_b64decode(segment + "=" * (-len(segment) % 4))
+
+
+def github_keys():
+    with urlopen(ISSUER + "/.well-known/jwks", timeout=10) as response:
+        return json.loads(response.read(65536))["keys"]
+
+
+def verify_workflow_token(token, audience, now=None):
+    """Check the GitHub-hosted, approved production job before accepting an SSH request."""
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+", token) or len(token) > 12000:
+        raise RuntimeError("Missing or malformed workflow identity")
+    header, payload, signature = token.split(".")
+    metadata = json.loads(decode_segment(header))
+    if metadata.get("alg") != "RS256" or not isinstance(metadata.get("kid"), str):
+        raise RuntimeError("Unsupported workflow signature")
+    keys = [key for key in github_keys() if key.get("kid") == metadata["kid"] and key.get("kty") == "RSA"]
+    if len(keys) != 1:
+        raise RuntimeError("Unknown workflow signing key")
+    key = keys[0]
+    n, e = (int.from_bytes(decode_segment(key[field]), "big") for field in ("n", "e"))
+    rsa.RSAPublicNumbers(e, n).public_key().verify(
+        decode_segment(signature), f"{header}.{payload}".encode(), padding.PKCS1v15(), hashes.SHA256()
+    )
+    claims = json.loads(decode_segment(payload))
+    expected = {
+        "iss": ISSUER,
+        "aud": f"{ENVIRONMENT}:{audience}",
+        "repository_id": "1446326256",
+        "repository": "Assyauq26/buattokoonline",
+        "ref": "refs/heads/main",
+        "workflow_ref": WORKFLOW,
+        "environment": ENVIRONMENT,
+        "event_name": "workflow_dispatch",
+        "runner_environment": "github-hosted",
+    }
+    if any(claims.get(name) != value for name, value in expected.items()):
+        raise RuntimeError("Workflow claims did not match deployment")
+    now = int(time.time()) if now is None else now
+    issued, earliest, expiry = (claims.get(name) for name in ("iat", "nbf", "exp"))
+    if (any(type(value) is not int for value in (issued, earliest, expiry)) or
+            not now - 600 < issued <= now + 30 or not earliest <= now + 30 or
+            not now < expiry <= issued + 600):
+        raise RuntimeError("Workflow identity expired or not yet valid")
+
+
+def app_changed(paths):
+    return any(path.startswith("app/") and not path.startswith("app/tests/") for path in paths)
+
+
+def image_id(core, image):
+    return core.run(["docker", "image", "inspect", "--format", "{{.Id}}", image], timeout=30)
+
+
+def check_gateway_from_app(core):
+    core.dc(["exec", "-T", "app", "node", "-e", """
+const assert = require('node:assert/strict');
+(async () => {
+  assert.equal(process.env.STREETSTORE_GOPAY_CHECKOUT, 'off');
+  const response = await fetch('http://streetstore-gopay:8080/providers', {
+    signal: AbortSignal.timeout(5000),
+    headers: {Authorization: 'Bearer ' + process.env.STREETSTORE_GOPAY_API_KEY}
+  });
+  assert.ok(response.ok && Array.isArray(await response.json()));
+})().catch(() => process.exit(1));
+"""], timeout=15)
 
 
 def parse_command(raw):
@@ -71,7 +159,7 @@ def source_for(core, sha, expected):
     if core.run(["git", "-C", stage, "remote", "get-url", "origin"]) != REPOSITORY:
         raise RuntimeError("Unrecognized source origin")
     core.run(["git", "-C", stage, "fetch", "--no-tags", "origin", sha, expected], timeout=600)
-    core.run(["git", "-C", stage, "checkout", "--detach", "--force", sha], timeout=120)
+    core.run(["git", "-C", stage, "checkout", "--detach", sha], timeout=120)
     if core.run(["git", "-C", stage, "rev-parse", "HEAD"]) != sha:
         raise RuntimeError("Candidate SHA verification failed")
     core.run(["git", "-C", stage, "merge-base", "--is-ancestor", expected, sha], timeout=30)
@@ -79,7 +167,7 @@ def source_for(core, sha, expected):
     if not paths:
         raise RuntimeError("Candidate contains no changes")
     if any(p.startswith("installer/") or p == "deploy/compose.yaml" or
-           p == GATEWAY_COMPOSE or p.startswith("app/prisma/") for p in paths):
+           p == GATEWAY_COMPOSE or p.startswith(("app/prisma/", ".github/")) for p in paths):
         raise RuntimeError("System infrastructure/DB changes require an operator-reviewed deployment")
     return stage, paths
 
@@ -128,16 +216,30 @@ def backup_gateway_ledger(mount, backup_dir):
 
 def main():
     raw = sys.stdin.readline(160).rstrip("\n")
-    sha, expected = parse_command(raw)
+    check = CHECK.fullmatch(raw)
+    sha, expected = (None, check[1]) if check else parse_command(raw)
+    token = sys.stdin.readline(12002).removesuffix("\n")
+    verify_workflow_token(token, raw.replace(" ", ":"))
     if (ROOT / "manager").is_symlink():
         raise RuntimeError("Invalid manager directory")
     sys.path.insert(0, str(ROOT / "manager"))
     import core  # The installed/authorized store operations module.
     import updater
 
-    installed, state = required_target(core, expected)
     with LOCK.open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        installed, state = required_target(core, expected)
+        core.healthy()
+        core.public_health(state)
+        check_gateway_from_app(core)
+        if check:
+            cid = core.run(["docker", "ps", "-q", "--filter",
+                            "label=com.docker.compose.project=streetstore27-gopay",
+                            "--filter", "label=com.docker.compose.service=streetstore-gopay"])
+            if not cid or core.run(["docker", "inspect", "-f", "{{.State.Health.Status}}", cid]) != "healthy":
+                raise RuntimeError("Existing GoPay gateway is unavailable")
+            print("STREETSTORE27_PREFLIGHT_SUCCESS " + expected, flush=True)
+            return
         if shutil.disk_usage(ROOT).free < 6 * 1024**3:
             raise RuntimeError("Less than 6 GiB free on store filesystem")
         stage, paths = source_for(core, sha, expected)
@@ -162,6 +264,11 @@ def main():
             raise RuntimeError("GoPay SQLite ledger volume is missing or ambiguous")
 
         changed_gateway = gateway_changed(paths)
+        changed_app = app_changed(paths)
+        if not changed_app and not changed_gateway:
+            raise RuntimeError("No deployable changes")
+        old_app_id = image_id(core, old_image)
+        core.run(["docker", "image", "tag", old_app_id, "single-store-app:rollback-gh-" + expected[:12]], timeout=30)
         rollback_gateway = "streetstore27-gopay:rollback-" + expected[:12]
         next_gateway = "streetstore27-gopay:gh-" + sha[:12]
         rollback_override = stage / "compose.gateway.rollback.json"
@@ -174,25 +281,45 @@ def main():
                       "build", GATEWAY_SERVICE], timeout=2400)
 
         next_app = copy.deepcopy(before)
-        next_app["services"]["app"]["build"] = {"context": str(stage / "app"), "target": "runtime"}
-        next_app["services"]["app"]["image"] = "single-store-app:streetstore-gh-" + sha[:12]
+        next_app_id = old_app_id
+        if changed_app:
+            app_tag = "single-store-app:streetstore-gh-" + sha[:12]
+            core.run(["env", "DOCKER_BUILDKIT=0", "docker", "build", "--force-rm",
+                      "--memory", "1792m", "--memory-swap", "3072m",
+                      "--cpu-period", "100000", "--cpu-quota", "100000",
+                      "--target", "runtime", "-t", app_tag, stage / "app"], timeout=2700)
+            next_app_id = image_id(core, app_tag)
+            next_app["services"]["app"]["build"] = {"context": str(stage / "app"), "target": "runtime"}
+            next_app["services"]["app"]["image"] = next_app_id
         runtime = next_app["services"]["app"].setdefault("environment", {})
         if not isinstance(runtime, dict):
             raise RuntimeError("Unexpected application environment layout")
         runtime.update(STORE_BUILD_SHA=sha, STORE_UPDATE_CHANNEL="streetstore-gh-approved",
                        STORE_INSTALLED_VERSION=installed["version"])
-        candidate_file = stage / "compose.app.next.json"
-        core.atomic_json(candidate_file, next_app)
-        core.dc(["build", "app"], file=candidate_file, timeout=2400)
+        if runtime.get("STREETSTORE_GOPAY_CHECKOUT") != "off":
+            raise RuntimeError("GoPay public checkout must remain off")
+        baseline_path = Path(core.read_json(CONFIG / "updater/config.json")["baseline"])
+        old_baseline = core.read_json(baseline_path)
+        tracked = core.run(["git", "-C", stage, "ls-files", "app"]).splitlines()
+        next_baseline = {"root": str(stage), "files": {
+            p: hashlib.sha256((stage / p).read_bytes()).hexdigest() for p in tracked
+        }}
+        with subprocess.Popen(["git", "-C", stage, "archive", sha], stdout=subprocess.PIPE) as archive:
+            artifact = hashlib.file_digest(archive.stdout, "sha256").hexdigest()
+            if archive.wait() != 0:
+                raise RuntimeError("Failed to hash the exact source archive")
 
         # Backup + scratch database restore before any service switch.
         backup = updater.backup()
         updater.verify_backup(backup)
+        core.atomic_json(Path(backup) / "compose.app.rollback.json", before)
         ledger_snapshot = backup_gateway_ledger(ledger_mounts[0], backup)
         journal_path = CONFIG / "streetstore-gh-deployment.json"
         journal = {"target_sha": sha, "previous": installed, "old_compose": before,
                    "backup": backup, "gateway_ledger_backup": ledger_snapshot,
-                   "gateway_changed": changed_gateway,
+                   "gateway_changed": changed_gateway, "old_baseline": old_baseline,
+                   "old_app_image": old_app_id, "old_gateway_image": old_gateway_image,
+                   "gateway_rollback_compose": str(rollback_override) if changed_gateway else None,
                    "status": "prepared", "time": int(time.time())}
         core.atomic_json(journal_path, journal)
         try:
@@ -209,8 +336,14 @@ def main():
             core.healthy()
             core.public_health(state)
             gateway_health(core, stage)
-            core.atomic_json(CONFIG / "version.json",
-                             {**installed, "source_sha": sha, "channel": "streetstore-gh-approved"})
+            check_gateway_from_app(core)
+            core.atomic_json(baseline_path, next_baseline)
+            core.atomic_json(CONFIG / "version.json", {
+                **installed, "source_sha": sha, "channel": "streetstore-gh-approved",
+                "image_digest": next_app_id, "artifact_sha256": artifact,
+                "app_image_source_sha": sha if changed_app else installed.get("app_image_source_sha", expected),
+                "gateway_image_source_sha": sha if changed_gateway else installed.get("gateway_image_source_sha", expected),
+            })
             journal["status"] = "complete"
             core.atomic_json(journal_path, journal)
             print("STREETSTORE27_DEPLOY_SUCCESS " + sha, flush=True)
@@ -230,19 +363,27 @@ def main():
                 gateway_health(core, stage)
                 # A failure after writing version metadata must restore the
                 # previous SHA as well as the previous container images.
+                check_gateway_from_app(core)
+                core.atomic_json(baseline_path, old_baseline)
                 core.atomic_json(CONFIG / "version.json", installed)
             except Exception:
                 restored = False
             journal["status"] = "rolled-back" if restored else "rollback-needs-operator"
             core.atomic_json(journal_path, journal)
             if restored:
-                raise RuntimeError("Cutover failed; previous app/gateway image restored, ledger preserved")
-            raise RuntimeError("Cutover failed; rollback needs operator, do not run further deployments")
+                raise RollbackComplete()
+            raise RollbackFailed()
 
 
 if __name__ == "__main__":
     try:
         main()
+    except RollbackComplete:
+        print("STREETSTORE27_DEPLOY_ROLLED_BACK", file=sys.stderr, flush=True)
+        sys.exit(2)
+    except RollbackFailed:
+        print("STREETSTORE27_DEPLOY_FAILED: rollback requires operator", file=sys.stderr, flush=True)
+        sys.exit(3)
     except Exception as exc:
         # Don't print provider responses, secrets, SSH command, or root-only logs.
         print("STREETSTORE27_DEPLOY_BLOCKED: " + type(exc).__name__, file=sys.stderr)

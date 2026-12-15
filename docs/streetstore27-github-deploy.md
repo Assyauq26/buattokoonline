@@ -7,7 +7,7 @@ This is a **manually approved, SHA-pinned deployment**, not an automatic push-to
 - Require an exact target SHA and current installed SHA, with target descending from current.
 - Require a passing Management CI run on the exact SHA; require GoPay gateway CI if its backend changed.
 - The workflow is OFF by default: environment variable STREETSTORE27_DEPLOYMENT_ENABLED must be set to true only after configuring required reviewers and VPS access.
-- Dedicated ed25519 SSH key, pinned host key, forced-command account, root-owned executable; no merchant secret or OTP in GitHub.
+- Dedicated ed25519 SSH key, pinned host key, forced-command account, root-owned executable. The VPS also checks a signed GitHub OIDC token bound to the exact operation, SHAs, repository, protected environment and workflow on main.
 - Check VPS hostname, domain, APP_ORIGIN, source SHA, and single-store operation lock.
 - Build images before cutover; back up PostgreSQL, media, and configuration; verify scratch restore; health-check and restore old images on failure.
 - Gateway restarts only for backend changes. Persistent SQLite ledger and encryption keys remain intact.
@@ -44,34 +44,34 @@ Create a restricted account and SSH forced-command wrapper:
     sudo tee /usr/local/libexec/streetstore27-gh-ssh >/dev/null <<'EOF'
     #!/bin/sh
     set -eu
-    printf '%s\n' "${SSH_ORIGINAL_COMMAND:-}" | sudo -n /usr/local/sbin/streetstore27-gh-deploy
+    { printf '%s\n' "${SSH_ORIGINAL_COMMAND:-}"; cat; } | exec sudo -n /usr/local/sbin/streetstore27-gh-deploy
     EOF
     sudo chown root:root /usr/local/libexec/streetstore27-gh-ssh
     sudo chmod 0755 /usr/local/libexec/streetstore27-gh-ssh
     sudo tee /etc/sudoers.d/streetstore27-gh >/dev/null <<'EOF'
-    streetstoredeploy ALL=(root) NOPASSWD: /usr/local/sbin/streetstore27-gh-deploy
+    streetstoredeploy ALL=(root) NOPASSWD: /usr/local/sbin/streetstore27-gh-deploy ""
     EOF
     sudo chmod 0440 /etc/sudoers.d/streetstore27-gh
     sudo visudo -cf /etc/sudoers.d/streetstore27-gh
 
-Put only the new PUBLIC key into /home/streetstoredeploy/.ssh/authorized_keys:
+Set AuthorizedKeysFile to /etc/ssh/streetstore27-keys/%u in a per-user sshd Match block. Put only the new PUBLIC key in /etc/ssh/streetstore27-keys/streetstoredeploy:
 
     restrict,command="/usr/local/libexec/streetstore27-gh-ssh" ssh-ed25519 <PUBLIC_KEY_DATA> streetstore27-actions
 
-Set .ssh owner streetstoredeploy and mode 0700; authorized_keys owner streetstoredeploy mode 0600. Disable SSH password authentication for this user and do not grant generic sudo.
+Make the authorized key file root-owned and readable by sshd. Set ForceCommand to the wrapper. Require publickey and disable password, keyboard-interactive authentication, forwarding, and TTY for this user. Validate sshd configuration before reloading. The Ubuntu host needs the Python cryptography library for JWT signature verification.
 
-The sudoers rule permits only the no-argument root helper; the wrapper feeds SSH_ORIGINAL_COMMAND via stdin. Helper accepts exactly: deploy <new-40-hex-sha> <current-40-hex-sha>.
+The sudoers rule permits only the no-argument root helper; the wrapper feeds SSH_ORIGINAL_COMMAND via stdin. The helper accepts check <current-sha> or deploy <new-sha> <current-sha>, followed by an OIDC token from the approved production job on stdin.
 
 Negative test: send an invalid command and verify nothing changes. Never trigger a real deployment merely to test connectivity.
 
 ## Day-to-day deployment
 
-1. Actions > **StreetStore27 approved production deployment** > Run workflow (main).
-2. Enter exact CI-green target SHA and actual current installed production SHA.
+1. Actions > **StreetStore27 Production Deploy** > Run workflow (main).
+2. Select preflight to check the installed SHA and connectivity only, or deploy and enter both the exact CI-green target SHA and actual installed SHA. Deploy also runs preflight before changing services.
 3. Type **DEPLOY STREETSTORE27**, approve environment request after reviewing PR, tests, and rollback plan.
 4. Look for STREETSTORE27_DEPLOY_SUCCESS <sha> only after app and gateway health checks.
 
-**OTP warning:** the previous PR #64 gateway CI failed. Fix and verify the code first; do not deploy an untested SHA. Request a fresh OTP after successful deployment. Keep QRIS public checkout disabled.
+Request a fresh OTP after the GoPay patch succeeds. Existing pending challenges from before the patch need a new code. Public GoPay checkout stays off.
 
 ## Known safe failures
 

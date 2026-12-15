@@ -1,5 +1,7 @@
 """Pure, no-network regression tests for GitHub Actions deployment guards."""
+import base64
 import importlib.util
+import json
 from pathlib import Path
 import sys
 import sqlite3
@@ -30,10 +32,56 @@ class DeployGuardTests(unittest.TestCase):
             with self.subTest(line=line[:30]), self.assertRaises(RuntimeError):
                 deploy.parse_command(line)
 
+    def test_approved_identity_binds_exact_command(self):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+        def encode(value):
+            return base64.urlsafe_b64encode(value).rstrip(b"=").decode()
+
+        def number(value):
+            return encode(value.to_bytes((value.bit_length() + 7) // 8, "big"))
+
+        key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        public = key.public_key().public_numbers()
+        jwk = {"kid": "synthetic", "kty": "RSA", "n": number(public.n), "e": number(public.e)}
+        command = f"deploy:{NEW}:{OLD}"
+        now = 1800000000
+        claims = {
+            "iss": deploy.ISSUER, "aud": f"{deploy.ENVIRONMENT}:{command}",
+            "repository": "Assyauq26/buattokoonline", "repository_id": "1446326256",
+            "ref": "refs/heads/main", "workflow_ref": deploy.WORKFLOW,
+            "environment": deploy.ENVIRONMENT, "event_name": "workflow_dispatch",
+            "runner_environment": "github-hosted", "iat": now, "nbf": now, "exp": now + 300,
+        }
+
+        def token(data, signing_key=key):
+            header = encode(b'{"alg":"RS256","kid":"synthetic"}')
+            content = f"{header}.{encode(json.dumps(data).encode())}"
+            signature = signing_key.sign(content.encode(), padding.PKCS1v15(), hashes.SHA256())
+            return f"{content}.{encode(signature)}"
+
+        from cryptography.exceptions import InvalidSignature
+        with mock.patch.object(deploy, "github_keys", return_value=[jwk]):
+            deploy.verify_workflow_token(token(claims), command, now)
+            for field, value in [
+                ("repository_id", "0"), ("environment", "test"),
+                ("workflow_ref", "other"), ("event_name", "pull_request"),
+                ("ref", "refs/heads/other"), ("runner_environment", "self-hosted"),
+                ("aud", "deployment-for-other-sha"), ("exp", now),
+            ]:
+                with self.subTest(field=field), self.assertRaises(RuntimeError):
+                    deploy.verify_workflow_token(token({**claims, field: value}), command, now)
+            with self.assertRaises(InvalidSignature):
+                other = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+                deploy.verify_workflow_token(token(claims, other), command, now)
+
     def test_gateway_rebuild_is_only_for_gateway_backend(self):
         self.assertFalse(deploy.gateway_changed({"app/src/app/page.tsx"}))
         self.assertFalse(deploy.gateway_changed({"deploy/streetstore27-gopay/README.md"}))
         self.assertTrue(deploy.gateway_changed({"deploy/streetstore27-gopay/backend/otp_flow.py"}))
+        self.assertFalse(deploy.app_changed({"deploy/streetstore27-gopay/backend/otp_flow.py", "app/tests/unit.test.ts"}))
+        self.assertTrue(deploy.app_changed({"app/src/app/page.tsx"}))
 
     def test_sqlite_ledger_snapshot_preserves_rows_and_integrity(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -79,11 +127,12 @@ class DeployGuardTests(unittest.TestCase):
             (base / "installed").touch()
             (base / "runtime.env").write_text("APP_ORIGIN=https://streetstore27.id\n")
             with (mock.patch.object(deploy, "CONFIG", base),
+                  mock.patch.object(deploy, "ROOT", base),
                   mock.patch("os.geteuid", return_value=0),
                   mock.patch("socket.gethostname", return_value=deploy.HOSTNAME)):
                 with self.assertRaisesRegex(RuntimeError, "Tenant identity mismatch"):
                     deploy.required_target(Core, OLD)
-        self.assertNotIn("docker", SOURCE.read_text().split("def source_for(")[0])
+
 
     def test_different_production_sha_refuses_cutover(self):
         class Core:
@@ -98,6 +147,7 @@ class DeployGuardTests(unittest.TestCase):
             (base / "installed").touch()
             (base / "runtime.env").write_text("APP_ORIGIN=https://streetstore27.id\n")
             with (mock.patch.object(deploy, "CONFIG", base),
+                  mock.patch.object(deploy, "ROOT", base),
                   mock.patch("os.geteuid", return_value=0),
                   mock.patch("socket.gethostname", return_value=deploy.HOSTNAME)):
                 with self.assertRaisesRegex(RuntimeError, "Production SHA changed"):

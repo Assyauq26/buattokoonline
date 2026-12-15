@@ -1,4 +1,5 @@
-name: StreetStore27 approved production deployment
+name: StreetStore27 Production Deploy
+run-name: StreetStore27 ${{ inputs.mode || 'validation' }} ${{ inputs.target_sha || github.sha }} (from ${{ inputs.current_sha || 'PR' }})
 
 on:
   pull_request:
@@ -9,25 +10,27 @@ on:
       - 'docs/streetstore27-github-deploy.md'
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'Preflight reads health and installed SHA without deploying'
+        type: choice
+        options: [preflight, deploy]
+        default: preflight
       target_sha:
-        description: 'Exact 40-character SHA to deploy (must pass CI)'
-        required: true
+        description: 'Exact CI-green target SHA (required for deploy)'
         type: string
       current_sha:
-        description: 'Exact currently installed production SHA; protects against drift'
+        description: 'Exact SHA currently installed on StreetStore27'
         required: true
         type: string
       confirmation:
-        description: 'Type DEPLOY STREETSTORE27'
-        required: true
+        description: 'For deploy, type DEPLOY STREETSTORE27'
         type: string
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
-  group: streetstore27-production-deploy
+  group: streetstore27-${{ github.event_name == 'workflow_dispatch' && 'production-deploy' || github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -37,88 +40,121 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: python -m pip install cryptography==46.0.3
       - name: Compile helper and exercise strict guards
         run: |
-          set -euo pipefail
           python3 -m py_compile deploy/streetstore27-gh-deploy.py
           python3 -m unittest -v tests/test_streetstore27_github_deploy.py
 
-  deploy:
-    name: Approved StreetStore27 release only
+  verify:
+    name: Verify exact source and CI
     if: github.event_name == 'workflow_dispatch' && github.repository == 'Assyauq26/buattokoonline' && github.ref == 'refs/heads/main'
     needs: validate
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
-    environment: streetstore27-production
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MODE: ${{ inputs.mode }}
+      TARGET: ${{ inputs.target_sha }}
+      CURRENT: ${{ inputs.current_sha }}
+      CONFIRM: ${{ inputs.confirmation }}
     steps:
-      - name: Require explicit switch, exact SHAs, and two-step owner authorization
-        env:
-          TARGET: ${{ inputs.target_sha }}
-          CURRENT: ${{ inputs.current_sha }}
-          CONFIRM: ${{ inputs.confirmation }}
-          ENABLED: ${{ vars.STREETSTORE27_DEPLOYMENT_ENABLED }}
+      - name: Check exact SHAs, ancestry and CI
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$ENABLED" != 'true' ]]; then
-            echo 'Blocked: set STREETSTORE27_DEPLOYMENT_ENABLED=true after configuring environment reviewers and SSH.'
-            exit 1
-          fi
-          [[ "$CONFIRM" == 'DEPLOY STREETSTORE27' ]]
-          [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]]
           [[ "$CURRENT" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$TARGET" != "$CURRENT" ]]
-
-      - name: Verify commit ancestry and required CI on exact target
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TARGET: ${{ inputs.target_sha }}
-          CURRENT: ${{ inputs.current_sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
+          if [[ "$MODE" == 'preflight' ]]; then exit 0; fi
+          [[ "$MODE" == 'deploy' && "$CONFIRM" == 'DEPLOY STREETSTORE27' ]]
+          [[ "$TARGET" =~ ^[0-9a-f]{40}$ && "$TARGET" != "$CURRENT" ]]
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TARGET" --jq '.sha')" = "$TARGET"
-          COMPARE="$(gh api "repos/$GITHUB_REPOSITORY/compare/$CURRENT...$TARGET")"
-          STATUS="$(jq -r '.status' <<< "$COMPARE")"
-          [[ "$STATUS" == 'ahead' ]]
-          if jq -e '[.files[].filename | select(. == "deploy/compose.yaml" or . == "deploy/streetstore27-gopay/compose.yaml" or startswith("installer/") or startswith("app/prisma/"))] | length > 0' <<< "$COMPARE" >/dev/null; then
-            echo 'Blocked: infrastructure or Prisma change requires an operator-reviewed release.'
+          compare="$(gh api "repos/$GITHUB_REPOSITORY/compare/$CURRENT...$TARGET")"
+          jq -e '.status == "ahead" and (.files | length < 300)' <<< "$compare" >/dev/null
+          if jq -e 'any(.files[]; ([.filename, .previous_filename // ""] | any(. == "deploy/compose.yaml" or . == "deploy/streetstore27-gopay/compose.yaml" or startswith("installer/") or startswith("app/prisma/") or startswith(".github/"))))' <<< "$compare" >/dev/null; then
+            echo 'BLOCKED: infrastructure, CI or Prisma change requires operator review.'
             exit 1
           fi
-          RUNS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$TARGET&per_page=100")"
-          jq -e --arg sha "$TARGET" \
-            '[.workflow_runs[] | select(.head_sha == $sha and .name == "Management release verification" and .status == "completed" and .conclusion == "success")] | length > 0' \
-            <<< "$RUNS" >/dev/null || { echo 'Blocked: Management release verification did not pass on target SHA'; exit 1; }
-          if jq -e '[.files[].filename | select(startswith("deploy/streetstore27-gopay/backend/"))] | length > 0' <<< "$COMPARE" >/dev/null; then
-            jq -e --arg sha "$TARGET" \
-              '[.workflow_runs[] | select(.head_sha == $sha and .name == "StreetStore27 GoPay gateway verification" and .status == "completed" and .conclusion == "success")] | length > 0' \
-              <<< "$RUNS" >/dev/null || { echo 'Blocked: GoPay gateway verification did not pass on target SHA'; exit 1; }
+          check_ci() {
+            local workflow="$1" result
+            result="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$TARGET&per_page=30")"
+            jq -e --arg sha "$TARGET" --arg repo "$GITHUB_REPOSITORY" \
+              '[.workflow_runs[] | select(.head_sha == $sha and .head_repository.full_name == $repo and (.event == "pull_request" or .event == "push"))] | first | .status == "completed" and .conclusion == "success"' \
+              <<< "$result" >/dev/null
+          }
+          check_ci management.yml || { echo 'BLOCKED: exact-SHA application CI did not pass.'; exit 1; }
+          if jq -e 'any(.files[]; (.filename | startswith("deploy/streetstore27-gopay/backend/")) or ((.previous_filename // "") | startswith("deploy/streetstore27-gopay/backend/")))' <<< "$compare" >/dev/null; then
+            check_ci streetstore-gopay-gateway.yml || { echo 'BLOCKED: exact-SHA gateway CI did not pass.'; exit 1; }
           fi
-          echo "Exact SHA authorized by CI: $TARGET"
 
-      - name: Deploy via pinned SSH key and root-owned restricted helper
+  deploy:
+    name: Approved StreetStore27 VPS operation
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'Assyauq26/buattokoonline' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    environment: streetstore27-production
+    permissions:
+      id-token: write
+    steps:
+      - name: Run restricted operation via pinned SSH and GitHub OIDC
         env:
+          MODE: ${{ inputs.mode }}
           TARGET: ${{ inputs.target_sha }}
           CURRENT: ${{ inputs.current_sha }}
+          ENABLED: ${{ vars.STREETSTORE27_DEPLOYMENT_ENABLED }}
           KEY: ${{ secrets.STREETSTORE27_SSH_PRIVATE_KEY }}
           HOST_KEYS: ${{ secrets.STREETSTORE27_SSH_KNOWN_HOSTS }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$MODE" == 'deploy' ]]; then
+            [[ "$ENABLED" == 'true' ]] || { echo 'BLOCKED: deployment switch is off.'; exit 1; }
+            command="deploy $TARGET $CURRENT"
+          else
+            [[ "$MODE" == 'preflight' ]]
+            command="check $CURRENT"
+          fi
           test -n "$KEY"
           test -n "$HOST_KEYS"
           umask 077
-          mkdir -p "$HOME/.ssh"
-          printf '%s\n' "$KEY" | tr -d '\r' > "$HOME/.ssh/streetstore27_deploy"
-          printf '%s\n' "$HOST_KEYS" | tr -d '\r' > "$HOME/.ssh/known_hosts"
-          chmod 600 "$HOME/.ssh/streetstore27_deploy" "$HOME/.ssh/known_hosts"
-          grep -Eq '^43[.]173[.]20[.]10 ssh-ed25519 ' "$HOME/.ssh/known_hosts"
-          ssh -T -i "$HOME/.ssh/streetstore27_deploy" -o IdentitiesOnly=yes \
-            -o StrictHostKeyChecking=yes -o BatchMode=yes \
-            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
-            -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519 \
-            -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=8 \
-            streetstoredeploy@43.173.20.10 "deploy $TARGET $CURRENT"
+          session="$(mktemp -d)"
+          trap 'rm -rf -- "$session"' EXIT
+          printf '%s\n' "$KEY" | tr -d '\r' > "$session/key"
+          printf '%s\n' "$HOST_KEYS" | tr -d '\r' > "$session/known_hosts"
+          grep -Eq '^43[.]173[.]20[.]10 ssh-ed25519 [A-Za-z0-9+/=]+$' "$session/known_hosts"
+          unset KEY HOST_KEYS
+          run_remote() {
+            local remote="$1" access
+            access="$(curl -fsSG --max-time 15 --retry 1 --data-urlencode "audience=streetstore27-production:${remote// /:}" \
+              -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er '.value')" || return 1
+            echo "::add-mask::$access"
+            printf '%s\n' "$access" | ssh -T -i "$session/key" -o IdentitiesOnly=yes \
+              -o StrictHostKeyChecking=yes -o BatchMode=yes \
+              -o UserKnownHostsFile="$session/known_hosts" \
+              -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519 \
+              -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=8 \
+              streetstoredeploy@43.173.20.10 "$remote"
+          }
+          set +e
+          run_remote "check $CURRENT"
+          rc=$?
+          if [[ "$rc" == '0' && "$MODE" == 'deploy' ]]; then
+            run_remote "$command"
+            rc=$?
+          fi
+          set -e
+          case "$rc" in
+            0) status=SUCCESS ;;
+            1) status=BLOCKED ;;
+            2) status='ROLLED BACK' ;;
+            *) status='FAILED — check VPS health and journal' ;;
+          esac
+          printf '### StreetStore27 %s\n\n**%s**\n' "$MODE" "$status" >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
