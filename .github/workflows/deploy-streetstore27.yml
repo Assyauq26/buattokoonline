@@ -1,0 +1,124 @@
+name: StreetStore27 approved production deployment
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/deploy-streetstore27.yml'
+      - 'deploy/streetstore27-gh-deploy.py'
+      - 'tests/test_streetstore27_github_deploy.py'
+      - 'docs/streetstore27-github-deploy.md'
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: 'Exact 40-character SHA to deploy (must pass CI)'
+        required: true
+        type: string
+      current_sha:
+        description: 'Exact currently installed production SHA; protects against drift'
+        required: true
+        type: string
+      confirmation:
+        description: 'Type DEPLOY STREETSTORE27'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: streetstore27-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate deployment executor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile helper and exercise strict guards
+        run: |
+          set -euo pipefail
+          python3 -m py_compile deploy/streetstore27-gh-deploy.py
+          python3 -m unittest -v tests/test_streetstore27_github_deploy.py
+
+  deploy:
+    name: Approved StreetStore27 release only
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'Assyauq26/buattokoonline' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    environment: streetstore27-production
+    steps:
+      - name: Require explicit switch, exact SHAs, and two-step owner authorization
+        env:
+          TARGET: ${{ inputs.target_sha }}
+          CURRENT: ${{ inputs.current_sha }}
+          CONFIRM: ${{ inputs.confirmation }}
+          ENABLED: ${{ vars.STREETSTORE27_DEPLOYMENT_ENABLED }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$ENABLED" != 'true' ]]; then
+            echo 'Blocked: set STREETSTORE27_DEPLOYMENT_ENABLED=true after configuring environment reviewers and SSH.'
+            exit 1
+          fi
+          [[ "$CONFIRM" == 'DEPLOY STREETSTORE27' ]]
+          [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$CURRENT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$TARGET" != "$CURRENT" ]]
+
+      - name: Verify commit ancestry and required CI on exact target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target_sha }}
+          CURRENT: ${{ inputs.current_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TARGET" --jq '.sha')" = "$TARGET"
+          COMPARE="$(gh api "repos/$GITHUB_REPOSITORY/compare/$CURRENT...$TARGET")"
+          STATUS="$(jq -r '.status' <<< "$COMPARE")"
+          [[ "$STATUS" == 'ahead' ]]
+          if jq -e '[.files[].filename | select(. == "deploy/compose.yaml" or . == "deploy/streetstore27-gopay/compose.yaml" or startswith("installer/") or startswith("app/prisma/"))] | length > 0' <<< "$COMPARE" >/dev/null; then
+            echo 'Blocked: infrastructure or Prisma change requires an operator-reviewed release.'
+            exit 1
+          fi
+          RUNS="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$TARGET&per_page=100")"
+          jq -e --arg sha "$TARGET" \
+            '[.workflow_runs[] | select(.head_sha == $sha and .name == "Management release verification" and .status == "completed" and .conclusion == "success")] | length > 0' \
+            <<< "$RUNS" >/dev/null || { echo 'Blocked: Management release verification did not pass on target SHA'; exit 1; }
+          if jq -e '[.files[].filename | select(startswith("deploy/streetstore27-gopay/backend/"))] | length > 0' <<< "$COMPARE" >/dev/null; then
+            jq -e --arg sha "$TARGET" \
+              '[.workflow_runs[] | select(.head_sha == $sha and .name == "StreetStore27 GoPay gateway verification" and .status == "completed" and .conclusion == "success")] | length > 0' \
+              <<< "$RUNS" >/dev/null || { echo 'Blocked: GoPay gateway verification did not pass on target SHA'; exit 1; }
+          fi
+          echo "Exact SHA authorized by CI: $TARGET"
+
+      - name: Deploy via pinned SSH key and root-owned restricted helper
+        env:
+          TARGET: ${{ inputs.target_sha }}
+          CURRENT: ${{ inputs.current_sha }}
+          KEY: ${{ secrets.STREETSTORE27_SSH_PRIVATE_KEY }}
+          HOST_KEYS: ${{ secrets.STREETSTORE27_SSH_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$KEY"
+          test -n "$HOST_KEYS"
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$KEY" | tr -d '\r' > "$HOME/.ssh/streetstore27_deploy"
+          printf '%s\n' "$HOST_KEYS" | tr -d '\r' > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/streetstore27_deploy" "$HOME/.ssh/known_hosts"
+          grep -Eq '^43[.]173[.]20[.]10 ssh-ed25519 ' "$HOME/.ssh/known_hosts"
+          ssh -T -i "$HOME/.ssh/streetstore27_deploy" -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o BatchMode=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519 \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=8 \
+            streetstoredeploy@43.173.20.10 "deploy $TARGET $CURRENT"
