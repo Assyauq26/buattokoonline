@@ -10,7 +10,9 @@ This is a **manually approved, SHA-pinned deployment**, not an automatic push-to
 - Dedicated ed25519 SSH key, pinned host key, forced-command account, root-owned executable. The VPS also checks a signed GitHub OIDC token bound to the exact operation, SHAs, repository, protected environment and workflow on main.
 - Check VPS hostname, domain, APP_ORIGIN, source SHA, and single-store operation lock.
 - Build images before cutover; back up PostgreSQL, media, and configuration; verify scratch restore; health-check and restore old images on failure.
-- Gateway restarts only for backend changes. Persistent SQLite ledger and encryption keys remain intact.
+- App-only deployments preserve explicit existing checkout mode (live or off) during build, backup, cutover and rollback. A brief interruption during app container replacement and resource-related latency remain possible; no zero-downtime guarantee.
+- Live mode requires existing approved binding, live authorization (verified or explicitly approved untested binding), a fresh matching ready provider and verified amount unit. Runtime payment configuration is fingerprinted before/after cutover; configuration drift blocks activation.
+- Gateway backend changes still require checkout off and maintenance. App-only deployments require the same gateway container. Persistent ledger and encryption keys remain intact. Code rollback never restores backups over live transactional data.
 - Prisma migrations, installer changes and Compose infrastructure changes are BLOCKED; they require manual review and a different release procedure. Never reset live data or modify Hubify.
 
 ## One-time GitHub setup
@@ -71,7 +73,7 @@ Negative test: send an invalid command and verify nothing changes. Never trigger
 3. Type **DEPLOY STREETSTORE27**, approve environment request after reviewing PR, tests, and rollback plan.
 4. Look for STREETSTORE27_DEPLOY_SUCCESS <sha> only after app and gateway health checks.
 
-Request a fresh OTP after the GoPay patch succeeds. Existing pending challenges from before the patch need a new code. Public GoPay checkout stays off.
+For an app-only release, do not toggle checkout. The helper preserves existing live/off mode. Gateway backend changes require an explicit maintenance window with checkout off. After merging this controller update on main, install the exact reviewed helper separately on the VPS under the operation lock, after backing up the previous helper. GitHub alone does not replace it. Run preflight while checkout remains live and look for STREETSTORE27_CHECKOUT_PRESERVED live followed by STREETSTORE27_PREFLIGHT_SUCCESS. Existing real-payment verification flags are never changed by this helper.
 
 ## Known safe failures
 

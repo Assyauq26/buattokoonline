@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Preflight reads health and installed SHA without deploying'
+        description: 'Preflight reads health and installed SHA; app-only deploy preserves checkout mode'
         type: choice
         options: [preflight, deploy]
         default: preflight

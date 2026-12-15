@@ -103,18 +103,80 @@ def image_id(core, image):
     return core.run(["docker", "image", "inspect", "--format", "{{.Id}}", image], timeout=30)
 
 
-def check_gateway_from_app(core):
-    core.dc(["exec", "-T", "app", "node", "-e", """
+def checkout_mode(compose):
+    runtime = compose.get("services", {}).get("app", {}).get("environment", {})
+    if not isinstance(runtime, dict) or runtime.get("STREETSTORE_GOPAY_CHECKOUT") not in ("off", "live"):
+        raise RuntimeError("Explicit off or live checkout mode required")
+    return runtime["STREETSTORE_GOPAY_CHECKOUT"]
+
+
+def require_gateway_maintenance(mode, changed_gateway):
+    if mode not in ("off", "live") or (changed_gateway and mode != "off"):
+        raise RuntimeError("Gateway backend changes require checkout off")
+
+
+def check_gateway_from_app(core, mode, expected_fingerprint=None):
+    """Read-only check of current runtime and provider; never output credentials."""
+    if mode not in ("off", "live"):
+        raise RuntimeError("Invalid checkout mode")
+    fingerprint = core.dc(["exec", "-T", "app", "node", "-e", """
 const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
+const hash = value => createHash('sha256').update(value).digest('hex');
+const expected = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+const env = process.env;
 (async () => {
-  assert.equal(process.env.STREETSTORE_GOPAY_CHECKOUT, 'off');
+  assert.equal(env.APP_ORIGIN, 'https://streetstore27.id');
+  assert.equal(env.STREETSTORE_GOPAY_CHECKOUT, expected.mode);
+  assert.ok(env.STREETSTORE_GOPAY_API_KEY);
+  const keys = Object.keys(env).filter(k => k.startsWith('STREETSTORE_GOPAY_') ||
+    ['APP_ORIGIN','STREETSTORE_CUSTOMER_OTP_PAUSED','STORE_MAIL_MODE'].includes(k)).sort();
+  const fingerprint = hash(JSON.stringify(keys.map(k => [k, env[k]])));
+  if (expected.fingerprint !== null) assert.equal(fingerprint, expected.fingerprint);
   const response = await fetch('http://streetstore-gopay:8080/providers', {
     signal: AbortSignal.timeout(5000),
-    headers: {Authorization: 'Bearer ' + process.env.STREETSTORE_GOPAY_API_KEY}
+    headers: {Authorization: 'Bearer ' + env.STREETSTORE_GOPAY_API_KEY}
   });
-  assert.ok(response.ok && Array.isArray(await response.json()));
+  assert.ok(response.ok);
+  const providers = await response.json();
+  assert.ok(Array.isArray(providers));
+  if (expected.mode === 'live') {
+    assert.ok(env.STREETSTORE_GOPAY_API_KEY.length >= 32);
+    assert.ok(env.STREETSTORE_GOPAY_WEBHOOK_KEY?.length >= 32);
+    assert.notEqual(env.STREETSTORE_GOPAY_API_KEY, env.STREETSTORE_GOPAY_WEBHOOK_KEY);
+    const approved = env.STREETSTORE_GOPAY_APPROVED_BINDING;
+    assert.match(approved, /^[a-f0-9]{64}$/);
+    assert.ok((env.STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED === 'true' &&
+      env.STREETSTORE_GOPAY_REAL_PAYMENT_BINDING === approved) ||
+      env.STREETSTORE_GOPAY_UNTESTED_LIVE_BINDING === approved);
+    const p = providers.find(p => p && p.provider === 'gopay' &&
+      typeof p.scope === 'string' && /^gopay:[A-Za-z0-9_-]{1,128}$/.test(p.scope) &&
+      typeof p.payload_hash === 'string' && /^[a-f0-9]{64}$/.test(p.payload_hash) &&
+      hash(p.scope + ':' + p.payload_hash) === approved);
+    assert.ok(p && p.state === 'ready' && p.unit_verified === true);
+    const age = Math.floor(Date.now() / 1000) - p.last_poll;
+    assert.ok(Number.isInteger(p.last_poll) && age >= 0 && age <= 90);
+  }
+  process.stdout.write(fingerprint);
 })().catch(() => process.exit(1));
-"""], timeout=15)
+"""], json.dumps({"mode": mode, "fingerprint": expected_fingerprint}).encode(), timeout=15)
+    if not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
+        raise RuntimeError("Runtime configuration verification failed")
+    if expected_fingerprint is not None and fingerprint != expected_fingerprint:
+        raise RuntimeError("Runtime configuration changed")
+    return fingerprint
+
+
+def assert_config_unchanged(core, before, runtime_digest):
+    if core.read_json(core.COMPOSE) != before:
+        raise RuntimeError("Compose changed during deployment")
+    if hashlib.sha256((CONFIG / "runtime.env").read_bytes()).hexdigest() != runtime_digest:
+        raise RuntimeError("Runtime environment changed during deployment")
+
+
+def assert_same_gateway(core, stage, old_gateway_cid):
+    if gateway_container(core, stage) != old_gateway_cid:
+        raise RuntimeError("Unexpected gateway replacement during app-only deployment")
 
 
 def parse_command(raw):
@@ -229,9 +291,13 @@ def main():
     with LOCK.open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         installed, state = required_target(core, expected)
+        before = core.read_json(core.COMPOSE)
+        mode = checkout_mode(before)
+        runtime_digest = hashlib.sha256((CONFIG / "runtime.env").read_bytes()).hexdigest()
         core.healthy()
         core.public_health(state)
-        check_gateway_from_app(core)
+        runtime_fingerprint = check_gateway_from_app(core, mode)
+        print("STREETSTORE27_CHECKOUT_PRESERVED " + mode, flush=True)
         if check:
             cid = core.run(["docker", "ps", "-q", "--filter",
                             "label=com.docker.compose.project=streetstore27-gopay",
@@ -247,7 +313,7 @@ def main():
             raise RuntimeError("Migration inventory differs; no automatic schema changes allowed")
         if (stage / "VERSION").read_text().strip() != installed["version"]:
             raise RuntimeError("Installed product version differs; review required")
-        before = core.read_json(core.COMPOSE)
+        assert_config_unchanged(core, before, runtime_digest)
         if "app" not in before.get("services", {}):
             raise RuntimeError("Unexpected existing app Compose service")
         old_image = before["services"]["app"].get("image")
@@ -265,6 +331,7 @@ def main():
 
         changed_gateway = gateway_changed(paths)
         changed_app = app_changed(paths)
+        require_gateway_maintenance(mode, changed_gateway)
         if not changed_app and not changed_gateway:
             raise RuntimeError("No deployable changes")
         old_app_id = image_id(core, old_image)
@@ -296,8 +363,8 @@ def main():
             raise RuntimeError("Unexpected application environment layout")
         runtime.update(STORE_BUILD_SHA=sha, STORE_UPDATE_CHANNEL="streetstore-gh-approved",
                        STORE_INSTALLED_VERSION=installed["version"])
-        if runtime.get("STREETSTORE_GOPAY_CHECKOUT") != "off":
-            raise RuntimeError("GoPay public checkout must remain off")
+        if checkout_mode(next_app) != mode:
+            raise RuntimeError("Checkout mode cannot change during deployment")
         baseline_path = Path(core.read_json(CONFIG / "updater/config.json")["baseline"])
         old_baseline = core.read_json(baseline_path)
         tracked = core.run(["git", "-C", stage, "ls-files", "app"]).splitlines()
@@ -314,10 +381,16 @@ def main():
         updater.verify_backup(backup)
         core.atomic_json(Path(backup) / "compose.app.rollback.json", before)
         ledger_snapshot = backup_gateway_ledger(ledger_mounts[0], backup)
+        # Revalidate after the build and online backup, before service replacement.
+        assert_config_unchanged(core, before, runtime_digest)
+        core.healthy()
+        gateway_health(core, stage)
+        check_gateway_from_app(core, mode, runtime_fingerprint)
+        assert_same_gateway(core, stage, old_gateway_cid)
         journal_path = CONFIG / "streetstore-gh-deployment.json"
         journal = {"target_sha": sha, "previous": installed, "old_compose": before,
                    "backup": backup, "gateway_ledger_backup": ledger_snapshot,
-                   "gateway_changed": changed_gateway, "old_baseline": old_baseline,
+                   "gateway_changed": changed_gateway, "checkout_mode": mode, "old_baseline": old_baseline,
                    "old_app_image": old_app_id, "old_gateway_image": old_gateway_image,
                    "gateway_rollback_compose": str(rollback_override) if changed_gateway else None,
                    "status": "prepared", "time": int(time.time())}
@@ -336,7 +409,10 @@ def main():
             core.healthy()
             core.public_health(state)
             gateway_health(core, stage)
-            check_gateway_from_app(core)
+            if not changed_gateway:
+                assert_same_gateway(core, stage, old_gateway_cid)
+            assert_config_unchanged(core, next_app, runtime_digest)
+            check_gateway_from_app(core, mode, runtime_fingerprint)
             core.atomic_json(baseline_path, next_baseline)
             core.atomic_json(CONFIG / "version.json", {
                 **installed, "source_sha": sha, "channel": "streetstore-gh-approved",
@@ -363,7 +439,10 @@ def main():
                 gateway_health(core, stage)
                 # A failure after writing version metadata must restore the
                 # previous SHA as well as the previous container images.
-                check_gateway_from_app(core)
+                if not changed_gateway:
+                    assert_same_gateway(core, stage, old_gateway_cid)
+                assert_config_unchanged(core, before, runtime_digest)
+                check_gateway_from_app(core, mode, runtime_fingerprint)
                 core.atomic_json(baseline_path, old_baseline)
                 core.atomic_json(CONFIG / "version.json", installed)
             except Exception:

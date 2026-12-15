@@ -83,6 +83,60 @@ class DeployGuardTests(unittest.TestCase):
         self.assertFalse(deploy.app_changed({"deploy/streetstore27-gopay/backend/otp_flow.py", "app/tests/unit.test.ts"}))
         self.assertTrue(deploy.app_changed({"app/src/app/page.tsx"}))
 
+    def test_live_checkout_allowed_only_without_gateway_backend_changes(self):
+        for mode in ("off", "live"):
+            self.assertEqual(deploy.checkout_mode({"services": {"app": {"environment": {"STREETSTORE_GOPAY_CHECKOUT": mode}}}}), mode)
+            deploy.require_gateway_maintenance(mode, False)
+        deploy.require_gateway_maintenance("off", True)
+        with self.assertRaisesRegex(RuntimeError, "checkout off"):
+            deploy.require_gateway_maintenance("live", True)
+        for mode in ("pilot", "", None, "LIVE"):
+            with self.assertRaises(RuntimeError):
+                deploy.checkout_mode({"services": {"app": {"environment": {"STREETSTORE_GOPAY_CHECKOUT": mode}}}})
+            with self.assertRaises(RuntimeError):
+                deploy.require_gateway_maintenance(mode, False)
+
+    def test_runtime_fingerprint_preserves_mode_and_rejects_changes(self):
+        core = mock.Mock()
+        core.dc.return_value = "a" * 64
+        fingerprint = deploy.check_gateway_from_app(core, "live")
+        self.assertEqual(fingerprint, "a" * 64)
+        self.assertEqual(json.loads(core.dc.call_args.args[1]), {"mode": "live", "fingerprint": None})
+        deploy.check_gateway_from_app(core, "live", fingerprint)
+        self.assertEqual(json.loads(core.dc.call_args.args[1]), {"mode": "live", "fingerprint": fingerprint})
+        core.dc.return_value = "b" * 64
+        with self.assertRaisesRegex(RuntimeError, "configuration changed"):
+            deploy.check_gateway_from_app(core, "live", fingerprint)
+        core.dc.return_value = "not a fingerprint"
+        with self.assertRaises(RuntimeError):
+            deploy.check_gateway_from_app(core, "off")
+
+    def test_runtime_file_and_compose_drift_block_cutover(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            env = base / "runtime.env"
+            env.write_text("synthetic")
+            digest = hashlib.sha256(env.read_bytes()).hexdigest()
+            core = mock.Mock()
+            before = {"services": {"app": {"environment": {"STREETSTORE_GOPAY_CHECKOUT": "live"}}}}
+            core.read_json.return_value = before
+            with mock.patch.object(deploy, "CONFIG", base):
+                deploy.assert_config_unchanged(core, before, digest)
+                env.write_text("changed")
+                with self.assertRaisesRegex(RuntimeError, "Runtime environment changed"):
+                    deploy.assert_config_unchanged(core, before, digest)
+                core.read_json.return_value = {}
+                with self.assertRaisesRegex(RuntimeError, "Compose changed"):
+                    deploy.assert_config_unchanged(core, before, digest)
+
+    def test_app_only_deployment_requires_same_gateway_container(self):
+        core = mock.Mock()
+        with mock.patch.object(deploy, "gateway_container", return_value="existing"):
+            deploy.assert_same_gateway(core, Path("/synthetic"), "existing")
+            with self.assertRaisesRegex(RuntimeError, "Unexpected gateway"):
+                deploy.assert_same_gateway(core, Path("/synthetic"), "replacement")
+
     def test_sqlite_ledger_snapshot_preserves_rows_and_integrity(self):
         with tempfile.TemporaryDirectory() as tmp:
             volume = Path(tmp) / "ledger-volume"
