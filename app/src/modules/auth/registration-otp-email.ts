@@ -1,6 +1,7 @@
 import { HttpError } from "@/lib/response";
 import { randomUUID } from "node:crypto";
 import { storeOrigin } from "@/lib/store-config";
+import { sendSmtp, verifySmtp } from "./streetstore-smtp.mjs";
 import {
   deliverResend,
   mailSender,
@@ -19,6 +20,8 @@ const relayUrl = "https://buattokosendiri.web.id/api/platform/store-mail";
 const resendUrl = "https://api.resend.com/emails";
 const unavailable = () =>
   new HttpError("Layanan email belum tersedia. Coba lagi nanti.", 503);
+
+export const streetstoreSmtpSelected = () => process.env.STORE_MAIL_MODE === "streetstore-smtp";
 
 export function registrationMailConfig() {
   const sink = process.env.REGISTRATION_OTP_TEST_SINK;
@@ -51,6 +54,20 @@ export function registrationMailConfig() {
     }
     throw unavailable();
   }
+  // Explicit per-store mode takes precedence over any stale centrally provisioned token.
+  // Never send credentials/OTP to the central relay as a fallback.
+  if (streetstoreSmtpSelected()) {
+    const user = process.env.STREETSTORE_SMTP_USER?.trim() ?? "";
+    const pass = process.env.STREETSTORE_SMTP_PASSWORD?.trim() ?? "";
+    const from = process.env.STREETSTORE_SMTP_FROM?.trim() ?? "otp@streetstore27.id";
+    const port = Number(process.env.STREETSTORE_SMTP_PORT ?? "587");
+    if (storeOrigin() !== "https://streetstore27.id" ||
+        !/^[^\s<>@,;]+@[^\s<>@,;]+\.[^\s<>@,;]+$/.test(user) || user.length > 254 ||
+        !pass || pass.length > 512 || /[\r\n\x00]/.test(pass) ||
+        !/^[a-zA-Z0-9][a-zA-Z0-9._+-]{0,63}@streetstore27\.id$/.test(from) ||
+        ![587, 465, 2525].includes(port)) throw unavailable();
+    return { mode: "smtp", user, pass, from, port } as const;
+  }
   const relayToken = process.env.STORE_MAIL_RELAY_TOKEN?.trim();
   if (relayToken) {
     if (!/^[a-f0-9]{64}$/.test(relayToken)) throw unavailable();
@@ -78,9 +95,14 @@ export async function sendStoreMail(
 ) {
   const store = {
     origin: storeOrigin(),
-    brand: purpose.startsWith("customer-") ? await mailBrand() : "",
+    brand: config.mode === "smtp" || purpose.startsWith("customer-") ? await mailBrand() : "",
   };
   try {
+    if (config.mode === "smtp") {
+      const rendered = renderOtpMail({ purpose, to, value }, { ...store, standalone: true });
+      await sendSmtp(config, { ...rendered, from: { name: store.brand, address: config.from } });
+      return;
+    }
     if (config.mode === "direct") {
       await deliverResend(
         config.endpoint,
@@ -131,6 +153,19 @@ export async function storeMailStatus() {
   let configured = false;
   const desiredBrand = await mailBrand();
   let brand = desiredBrand;
+  if (streetstoreSmtpSelected()) {
+    let sender = "Belum dikonfigurasi";
+    try {
+      const config = registrationMailConfig();
+      if (config.mode !== "smtp") throw unavailable();
+      sender = desiredBrand + " <" + config.from + ">";
+      await verifySmtp(config);
+      // Authentication is not proof of sender/domain authorization or inbox delivery.
+      return { configured: true, state: "preparing" as const, brand, desiredBrand, sender, transport: "smtp" as const, smtpConnected: true };
+    } catch {
+      return { configured: false, state: "action" as const, brand, desiredBrand, sender, transport: "smtp" as const, smtpConnected: false };
+    }
+  }
   let state: "active" | "preparing" | "action" | "unavailable" = "preparing";
   try {
     const config = registrationMailConfig();
