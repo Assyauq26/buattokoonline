@@ -244,3 +244,33 @@ def test_invalid_qris_rejected_before_provider_call(setup, monkeypatch):
                          json={'owner': 'admin', 'phone': '081234567890', 'payload': 'x' * 40})
     assert result.status_code == 422
     assert result.json()['detail'] == {'code': 'INVALID_QRIS'}
+
+def test_qris_name_difference_requires_exact_operator_binding(setup, monkeypatch):
+    import hashlib
+    main, client = setup
+    monkeypatch.delenv('GOPAY_QRIS_NAME_OVERRIDE_BINDING', raising=False)
+    headers = {'Authorization': 'Bearer ' + main.API_KEY}
+    start = client.post('/gopay/otp/start', headers=headers,
+                        json={'owner': 'admin', 'phone': '081234567890', 'payload': STATIC})
+    assert start.status_code == 200
+    challenge = start.json()['challenge_id']
+    assert client.post('/gopay/otp/verify', headers=headers,
+                       json={'owner': 'admin', 'challenge_id': challenge, 'code': '123456'}).status_code == 200
+    assert client.post('/gopay/otp/merchants', headers=headers,
+                       json={'owner': 'admin', 'challenge_id': challenge}).status_code == 200
+    body = {'owner': 'admin', 'challenge_id': challenge, 'merchant_id': 'GOTHER', 'payload': STATIC}
+    def binding(merchant, payload):
+        return hashlib.sha256(('gopay:' + merchant + ':' + hashlib.sha256(payload.encode()).hexdigest()).encode()).hexdigest()
+    for wrong in ('', binding('GTEST', STATIC), binding('GOTHER', STATIC + 'changed')):
+        monkeypatch.setenv('GOPAY_QRIS_NAME_OVERRIDE_BINDING', wrong)
+        assert client.post('/gopay/otp/confirm', headers=headers, json=body).status_code == 409
+        assert main.engine.providers() == []
+    monkeypatch.setenv('GOPAY_QRIS_NAME_OVERRIDE_BINDING', binding('GOTHER', STATIC))
+    assert client.post('/gopay/otp/confirm', headers=headers, json={**body, 'merchant_id': 'UNLISTED'}).status_code == 400
+    assert client.post('/gopay/otp/confirm', headers=headers, json={**body, 'payload': STATIC + 'changed'}).status_code == 409
+    assert main.engine.providers() == []
+    result = client.post('/gopay/otp/confirm', headers=headers, json=body)
+    assert result.status_code == 200
+    assert result.json() == {'ok': True, 'merchant_id': 'GOTHER'}
+    assert main.engine.providers()[0]['scope'] == 'gopay:GOTHER'
+    assert client.post('/gopay/otp/confirm', headers=headers, json=body).status_code == 409

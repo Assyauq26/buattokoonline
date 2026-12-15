@@ -12,3 +12,22 @@ Source adalah [KamarCoding 066eb96b32e3601b30257b6f6fbac3e8480f11b6](https://git
 6. Untuk checkout publik, operator perlu `STREETSTORE_GOPAY_CHECKOUT=live`, `STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED=true`, `STREETSTORE_GOPAY_REAL_PAYMENT_BINDING` yang sesuai dengan referensi konfigurasi yang diuji, dan persetujuan aktif seller di panel. Snapshot pesanan menyimpan total produk, voucher, dan ongkir. QRIS memuat tambahan Rp1–999 yang ditampilkan sebelum pembeli membayar.
 
 Rollback aplikasi memakai image dan konfigurasi sebelumnya. Matikan checkout GoPay dan periksa invoice aktif serta settlement tertunda sebelum rollback. Pertahankan tabel baru, ledger, serta kunci Fernet untuk rekonsiliasi. Backup ledger yang aktif melalui SQLite online backup. Jangan menimpa ledger aktif atau menghapus volume.
+
+## Nama tampilan QRIS berbeda dari nama akun GoPay
+
+Jika QRIS resmi menambahkan nama outlet, perbandingan nama persis dapat menolak
+akun yang sebenarnya sesuai. Jangan mengabaikan perbedaan berdasarkan prefix
+nama atau centang pemilik saja. Operator wajib memeriksa QRIS asli melalui
+akun merchant resmi yang sama, termasuk identitas merchant dan outlet, sebelum
+menyetujui pasangan. Jika sudah dipastikan, set
+`GOPAY_QRIS_NAME_OVERRIDE_BINDING` di environment gateway menjadi SHA-256
+dari string `gopay:<merchant_id>:<sha256_payload_qris>` (UTF-8, hex lowercase).
+Nilai ini hanya berlaku untuk satu pasangan ID dan payload persis. Hapus atau
+ganti persetujuan jika QRIS atau merchant berubah. Jangan menetapkan persetujuan
+berdasarkan kesamaan nama atau screenshot halaman setup saja.
+
+Persetujuan ini hanya mengizinkan tahap koneksi setelah OTP sah dan merchant
+dipilih dari daftar yang diberikan provider; verifikasi detail, feed transaksi,
+dan proteksi invoice lama tetap berjalan. Ini bukan persetujuan nominal,
+pilot, binding checkout, atau pembayaran nyata. Semua guard aktivasi yang
+terpisah tetap berlaku dan checkout publik harus tetap off.

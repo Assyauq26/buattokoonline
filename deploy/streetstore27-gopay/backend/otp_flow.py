@@ -2,6 +2,7 @@
 import hashlib
 import json
 import logging
+import os
 import re
 import secrets
 import time
@@ -179,7 +180,15 @@ class OtpFlow:
             raise HTTPException(400, 'Pilih toko dari daftar akun merchant.')
         qr_name = dict(qris.parse(current_payload)).get('59', '')
         account_name = state['seen_stores'][merchant_id]
-        if not qr_name or ' '.join(qr_name.casefold().split()) != ' '.join(account_name.casefold().split()):
+        same_name = bool(qr_name) and ' '.join(qr_name.casefold().split()) == ' '.join(account_name.casefold().split())
+        # Display names can legitimately differ (e.g. QRIS adds an outlet suffix).
+        # Never infer ownership from a prefix, substring, or browser checkbox.
+        # Only an operator who independently checked the official merchant QR
+        # may approve this exact merchant ID + complete QRIS payload hash.
+        binding = hashlib.sha256(('gopay:' + merchant_id + ':' + row['payload_hash']).encode()).hexdigest()
+        approved = bool(qr_name) and os.environ.get('GOPAY_QRIS_NAME_OVERRIDE_BINDING', '') == binding
+        if not same_name and not approved:
+            logger.warning('GoPay merchant confirmation blocked: category=qris_name_mismatch')
             raise HTTPException(409, 'QRIS dan akun merchant belum dapat dipastikan sesuai.')
         credentials = {'merchant_id': merchant_id, 'merchant_name': state['seen_stores'][merchant_id], 'access_token': state['access_token'],
                        'refresh_token': state['refresh_token'], 'store_id': '', 'token': ''}
