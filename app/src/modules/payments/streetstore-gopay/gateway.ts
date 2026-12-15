@@ -71,6 +71,8 @@ export async function gatewayRequest(path: string, body?: object): Promise<unkno
     });
     if (!res.ok) {
       const message = res.status === 429 ? "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi."
+        : path === "/gopay/otp/start" && res.status === 400 ? "GoPay menolak permintaan OTP. Periksa nomor yang terdaftar pada akun merchant."
+        : path === "/gopay/otp/start" && res.status === 503 ? "Permintaan OTP belum diterima layanan GoPay. Operator perlu memeriksa penolakan API merchant di log gateway."
         : path === "/gopay/otp/verify" && res.status === 400 ? "GoPay menolak verifikasi OTP. Periksa kode terbaru dan sesi login. Jika berulang, hubungi operator."
         : path === "/gopay/otp/confirm" && res.status === 409 ? "QRIS dan akun merchant belum dapat dipastikan sesuai, atau merchant sebelumnya masih memiliki invoice yang perlu dipantau."
         : res.status === 409 && path.startsWith("/gopay/otp/") ? "Sesi verifikasi berakhir. Mulai ulang OTP."
