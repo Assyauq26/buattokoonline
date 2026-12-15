@@ -1,5 +1,34 @@
+import json
 import pytest
 import providers
+
+
+def test_otp_start_and_exchange_use_sdk_portal_host(monkeypatch):
+    """Neither OTP request nor token exchange may be rewritten to the data API."""
+    from qrismerchantid.core.transport import HttpxTransport
+    from qrismerchantid.gopay.constants import AUTH_BASE_URL
+    seen = []
+
+    def fake_request(self, method, url, body, headers):
+        seen.append((method, url, json.loads(body), headers['x-uniqueid']))
+        if url.endswith('/goid/login/request'):
+            return 201, json.dumps({'data': {'otp_token': 'synthetic-token', 'otp_length': 6}})
+        if url.endswith('/goid/token'):
+            return 201, json.dumps({'access_token': 'synthetic-access', 'refresh_token': 'synthetic-refresh'})
+        raise AssertionError(f'Unexpected provider endpoint: {url}')
+
+    monkeypatch.setattr(HttpxTransport, 'request', fake_request)
+    client = providers.gopay_client(timeout=1, max_retries=0)
+    try:
+        first = client.auth.login(method='otp', phone_number='082211700060')
+        second = client.auth.login(method='otp', otp='123456', otp_token=first['otp_token'])
+    finally:
+        client.client.close()
+    assert second['access_token'] == 'synthetic-access'
+    assert [item[1] for item in seen] == [AUTH_BASE_URL + '/goid/login/request', AUTH_BASE_URL + '/goid/token']
+    assert all(item[1].startswith('https://portal.gofoodmerchant.co.id/') for item in seen)
+    assert all(item[3] == seen[0][3] for item in seen)
+
 
 
 def test_gopay_adapter_uses_sdk_scope_units_and_rotated_session(monkeypatch):

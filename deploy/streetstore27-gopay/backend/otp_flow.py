@@ -1,9 +1,11 @@
 """Short-lived GoPay login challenges for the admin payment screen."""
 import hashlib
 import json
+import logging
 import re
 import secrets
 import time
+from uuid import uuid4
 
 from fastapi import HTTPException
 from qrismerchantid.core.exceptions import ApiException
@@ -11,6 +13,9 @@ from qrismerchantid.gopay import qris
 
 from providers import gopay_client, fetch_transactions, scope_for
 from engine import Conflict
+
+
+logger = logging.getLogger(__name__)
 
 
 class OtpFlow:
@@ -54,7 +59,8 @@ class OtpFlow:
                              (owner, phone_hash)).fetchone()
         if row and row['next_request_at'] > now:
             raise HTTPException(429, f'Tunggu {row["next_request_at"]-now} detik sebelum meminta OTP lagi.')
-        client = gopay_client(timeout=15, max_retries=0)
+        device_id = str(uuid4())
+        client = gopay_client(timeout=15, max_retries=0, otp_device_id=device_id)
         try:
             challenge = client.auth.login(method='otp', phone_number=phone)
         except ApiException as exc:
@@ -70,7 +76,7 @@ class OtpFlow:
         duration = challenge.get('otp_expires_in')
         duration = min(300, max(30, duration)) if isinstance(duration, int) else 300
         expires = now + duration
-        encrypted = self.engine.cipher.encrypt(json.dumps({'otp_token': challenge['otp_token'], 'payload': payload}).encode()).decode()
+        encrypted = self.engine.cipher.encrypt(json.dumps({'otp_token': challenge['otp_token'], 'otp_device_id': device_id, 'payload': payload}).encode()).decode()
         with self.engine.db() as db:
             db.execute('DELETE FROM gopay_challenges WHERE owner=? AND next_request_at<=?', (owner, now))
             db.execute('INSERT INTO gopay_challenges(id,owner,phone_hash,payload_hash,encrypted,stage,expires_at,next_request_at) VALUES(?,?,?,?,?,?,?,?)',
@@ -83,18 +89,28 @@ class OtpFlow:
 
     def verify(self, owner, challenge_id, code):
         row, state = self._read(challenge_id, owner, 'otp')
+        device_id = state.get('otp_device_id')
+        if not device_id:
+            raise HTTPException(409, 'Sesi verifikasi perlu diperbarui. Minta OTP baru.')
         if row['attempts'] >= 5:
             raise HTTPException(429, 'Terlalu banyak percobaan. Minta OTP baru.')
         if not re.fullmatch(r'[0-9]{4,8}', code):
             raise HTTPException(400, 'Masukkan kode OTP yang diterima.')
         with self.engine.db() as db:
             db.execute('UPDATE gopay_challenges SET attempts=attempts+1 WHERE id=?', (challenge_id,))
-        client = gopay_client(timeout=15, max_retries=0)
+        client = gopay_client(timeout=15, max_retries=0, otp_device_id=device_id)
         try:
             session = client.auth.login(method='otp', otp=code, otp_token=state['otp_token'])
         except ApiException as exc:
-            raise HTTPException(400 if exc.http_status in (400, 401, 403, 422) else 503,
-                                'Kode OTP salah atau kedaluwarsa.' if exc.http_status in (400, 401, 403, 422) else 'Verifikasi GoPay belum tersedia.') from None
+            # Provider auth/version/host errors can also be 4xx: they do NOT
+            # prove that the user mistyped a fresh OTP. Never log OTP or tokens.
+            status = exc.http_status
+            logger.warning('GoPay OTP exchange rejected: status=%s', status if type(status) is int else 'unknown')
+            if exc.http_status == 429:
+                raise HTTPException(429, 'Terlalu banyak percobaan OTP. Tunggu sebelum mencoba lagi.') from None
+            if exc.http_status in (400, 401, 403, 422):
+                raise HTTPException(400, 'GoPay menolak verifikasi OTP. Penyebab bisa kode, sesi, atau koneksi portal merchant.') from None
+            raise HTTPException(503, 'Verifikasi GoPay belum tersedia.') from None
         except Exception:
             raise HTTPException(503, 'Verifikasi GoPay belum tersedia.') from None
         finally:

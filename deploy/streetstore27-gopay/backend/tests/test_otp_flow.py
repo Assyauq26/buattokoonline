@@ -96,3 +96,44 @@ def test_expired_and_changed_qris_cannot_complete_login(setup):
     assert client.post('/gopay/otp/confirm', headers=headers,
                        json={'owner': 'admin', 'challenge_id': challenge, 'merchant_id': 'GTEST', 'payload': changed}).status_code == 409
     assert main.engine.providers() == []
+
+
+def test_browser_keeps_device_and_challenge_across_sdk_clients(setup, monkeypatch, caplog):
+    import json
+    import httpx
+    import otp_flow
+    from providers import gopay_client
+
+    main, client = setup
+    monkeypatch.setattr(otp_flow, 'gopay_client', gopay_client)
+    calls = []
+
+    original_send = httpx.Client.send
+
+    def send(http_client, request, **kwargs):
+        if request.url.host == 'testserver':
+            return original_send(http_client, request, **kwargs)
+        body = json.loads(request.content)
+        calls.append((str(request.url), request.headers['x-uniqueid'], body.get('data')))
+        if len(calls) == 1:
+            return httpx.Response(201, request=request, json={'data': {'otp_token': 'private-challenge'}})
+        if len(calls) == 2:
+            return httpx.Response(403, request=request, json={'errors': [{'code': 'private-token', 'message': 'private-details'}]})
+        return httpx.Response(201, request=request, json={'access_token': 'private-access', 'refresh_token': 'private-refresh'})
+
+    monkeypatch.setattr(httpx.Client, 'send', send)
+    headers = {'Authorization': 'Bearer ' + main.API_KEY}
+    start = client.post('/gopay/otp/start', headers=headers,
+                        json={'owner': 'admin', 'phone': '081234567890', 'payload': STATIC})
+    assert start.status_code == 200
+    verify = {'owner': 'admin', 'challenge_id': start.json()['challenge_id'], 'code': '123456'}
+    rejected = client.post('/gopay/otp/verify', headers=headers, json=verify)
+    assert rejected.status_code == 400
+    assert 'kedaluwarsa' not in rejected.text
+    assert client.post('/gopay/otp/verify', headers=headers, json=verify).status_code == 200
+    portal = 'https://portal.gofoodmerchant.co.id/goid/'
+    assert [call[0] for call in calls] == [portal + 'login/request', portal + 'token', portal + 'token']
+    assert len({call[1] for call in calls}) == 1
+    assert [call[2]['otp_token'] for call in calls[1:]] == ['private-challenge'] * 2
+    assert all(secret not in caplog.text + rejected.text for secret in
+               ('private-token', 'private-details', 'private-challenge', 'private-access', '123456'))
