@@ -131,8 +131,8 @@ def test_browser_keeps_device_and_challenge_across_sdk_clients(setup, monkeypatc
     assert rejected.status_code == 400
     assert 'kedaluwarsa' not in rejected.text
     assert client.post('/gopay/otp/verify', headers=headers, json=verify).status_code == 200
-    portal = 'https://portal.gofoodmerchant.co.id/goid/'
-    assert [call[0] for call in calls] == [portal + 'login/request', portal + 'token', portal + 'token']
+    api = 'https://api.gobiz.co.id/goid/'
+    assert [call[0] for call in calls] == [api + 'login/request', api + 'token', api + 'token']
     assert len({call[1] for call in calls}) == 1
     assert [call[2]['otp_token'] for call in calls[1:]] == ['private-challenge'] * 2
     assert all(secret not in caplog.text + rejected.text for secret in

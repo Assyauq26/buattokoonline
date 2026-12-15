@@ -5,22 +5,31 @@ from qrismerchantid.core.transport import HttpxTransport
 
 
 class OtpDeviceTransport(HttpxTransport):
-    """Keep the pinned SDK's device identity stable across browser requests."""
+    """Use the prior KamarCoding GoID API route and preserve challenge identity.
+
+    Production OTP start on the SDK portal route returned HTTP 404 on
+    2026-12-15. Restore the exact two auth routes from the prior StreetStore27
+    release (f276528), including token exchange/refresh on the same API host.
+    This is a fixed route, never a retry or fallback after provider rejection.
+    Actual token exchange still requires a successful owner OTP.
+    """
     def __init__(self, device_id, timeout):
         super().__init__(timeout=timeout)
         self.device_id = device_id
 
     def request(self, method, url, body, headers):
-        if 'x-uniqueid' in headers:
+        if url in (
+            'https://portal.gofoodmerchant.co.id/goid/login/request',
+            'https://portal.gofoodmerchant.co.id/goid/token',
+        ):
+            url = url.replace('https://portal.gofoodmerchant.co.id/', 'https://api.gobiz.co.id/', 1)
+        if self.device_id is not None and 'x-uniqueid' in headers:
             headers = {**headers, 'x-uniqueid': self.device_id}
         return super().request(method, url, body, headers)
 
-# The pinned SDK routes GoID login and OTP token exchange to the portal host,
-# while merchant/data calls go to the GoBiz API host. Do not rewrite auth
-# requests back to api.gobiz.co.id: that breaks the SDK's documented flow.
+
 def gopay_client(*, otp_device_id=None, **kwargs):
-    if otp_device_id is not None:
-        kwargs['transport'] = OtpDeviceTransport(otp_device_id, kwargs.get('timeout', 15))
+    kwargs['transport'] = OtpDeviceTransport(otp_device_id, kwargs.get('timeout', 15))
     return GoPayMerchant(**kwargs)
 
 

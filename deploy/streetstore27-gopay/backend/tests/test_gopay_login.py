@@ -6,10 +6,10 @@ import gopay_login as login
 from test_engine import STATIC
 
 
-@pytest.mark.parametrize("status,expected", [(201, "challenge"), (403, "HTTP 403"), (429, "HTTP 429"), (503, "HTTP 503")])
+@pytest.mark.parametrize("status,expected", [(201, "challenge"), (403, "HTTP 403"), (404, "HTTP 404"), (429, "HTTP 429"), (503, "HTTP 503")])
 def test_request_otp_uses_installed_sdk_without_disclosing_provider_data(monkeypatch, status, expected):
     def synthetic_response(_client, request, **kwargs):
-        assert str(request.url) == "https://portal.gofoodmerchant.co.id/goid/login/request"
+        assert str(request.url) == "https://api.gobiz.co.id/goid/login/request"
         body = {"data": {"otp_token": "challenge"}} if status == 201 else {"message": "private-provider-detail"}
         return httpx.Response(status, request=request, json=body)
 
@@ -28,7 +28,7 @@ def test_request_otp_uses_installed_sdk_without_disclosing_provider_data(monkeyp
         client.client.close()
 
 
-def test_sdk_verifies_and_refreshes_on_portal_host(monkeypatch):
+def test_sdk_verifies_and_refreshes_on_prior_api_host(monkeypatch):
     requests = []
     def response(_client, request, **kwargs):
         import json
@@ -40,7 +40,7 @@ def test_sdk_verifies_and_refreshes_on_portal_host(monkeypatch):
         result = login.otp_exchange(client, "Memverifikasi OTP", otp="123456", otp_token="challenge")
         assert result["access_token"] == "new-access"
         client.auth.refresh_session()
-        assert [url for url, body in requests] == ["https://portal.gofoodmerchant.co.id/goid/token"] * 2
+        assert [url for url, body in requests] == ["https://api.gobiz.co.id/goid/token"] * 2
         assert requests[0][1]["data"] == {"otp": "123456", "otp_token": "challenge"}
         assert requests[1][1]["data"] == {"refresh_token": "new-refresh"}
     finally:
