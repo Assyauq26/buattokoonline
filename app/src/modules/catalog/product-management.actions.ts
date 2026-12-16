@@ -32,6 +32,8 @@ function refreshCatalog() {
     "/admin",
     "/admin/products",
     "/admin/categories",
+    "/admin/products/categories",
+    "/category",
     "/",
     "/shop",
     "/search",
@@ -89,12 +91,15 @@ export async function setProductStatusAction(
     return getManagedProduct(actor, id);
   });
 }
-export async function saveCategoryAction(id: string | null, value: unknown) {
+export async function saveCategoryAction(id: string | null, value: unknown, image?: FormData) {
   return runAction(async () => {
     const actor = await requirePermission(
       id ? PERMISSIONS.PRODUCT_UPDATE : PERMISSIONS.PRODUCT_CREATE,
     );
-    const result = await saveCategory(actor, id, value);
+    const file = image?.get("image");
+    if (file != null && !(file instanceof File)) throw new HttpError("File gambar tidak valid", 422);
+    if (file instanceof File && (!file.size || file.size > 2 * 1024 * 1024)) throw new HttpError("Gambar maksimal 2 MB", 422);
+    const result = await saveCategory(actor, id, value, file instanceof File ? { bytes: new Uint8Array(await file.arrayBuffer()), mime: file.type } : undefined);
     refreshCatalog();
     return result;
   });

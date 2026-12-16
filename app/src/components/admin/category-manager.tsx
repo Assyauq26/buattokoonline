@@ -11,7 +11,7 @@ import {
   getCategoryIconDefinition,
   renderCategoryIcon,
 } from "@/modules/catalog/category-icon-registry";
-import { Search, X, Check } from "lucide-react";
+import { Search, X, Check, ImagePlus } from "lucide-react";
 
 type Category = {
   id: string;
@@ -19,6 +19,7 @@ type Category = {
   slug: string;
   parentId: string | null;
   iconKey?: string | null;
+  imageUrl?: string | null;
   sortOrder: number;
 };
 
@@ -37,6 +38,7 @@ export function CategoryManager({
     slug: "",
     parentId: null as string | null,
     iconKey: null as string | null,
+    removeImage: false,
     sortOrder: 0,
   };
 
@@ -46,6 +48,18 @@ export function CategoryManager({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [focusEdit, setFocusEdit] = useState<string | null>(null);
+  const [storedImage, setStoredImage] = useState<string | null>(null);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!imageFile) { setImagePreview(null); return; }
+    const url = URL.createObjectURL(imageFile);
+    setImagePreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [imageFile]);
+  const shownImage = imagePreview || (!value.removeImage ? storedImage : null);
+  function resetImage() { setImageFile(null); setStoredImage(null); }
+  function useIcon() { setImageFile(null); setValue(v => ({ ...v, removeImage: true })); }
 
   // Icon Picker State
   const [showIconPicker, setShowIconPicker] = useState(false);
@@ -85,7 +99,9 @@ export function CategoryManager({
     setError("");
     setNotice("");
     try {
-      const result = await saveCategoryAction(id, value);
+      const image = new FormData();
+      if (imageFile) image.set("image", imageFile);
+      const result = await saveCategoryAction(id, value, image);
       if (!result.ok) {
         setError(result.error || "Kategori gagal disimpan");
         return;
@@ -93,6 +109,7 @@ export function CategoryManager({
       if (id) setFocusEdit(id);
       setId(null);
       setValue(empty);
+      resetImage();
       setShowIconPicker(false);
       setNotice("Kategori berhasil disimpan.");
       router.refresh();
@@ -137,7 +154,7 @@ export function CategoryManager({
               >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-zinc-50 text-zinc-700">
-                    {renderCategoryIcon(c.iconKey, {
+                    {c.imageUrl ? <img src={c.imageUrl} alt="" className="h-full w-full rounded-lg object-contain" /> : renderCategoryIcon(c.iconKey, {
                       className: "w-5 h-5",
                       color: "currentColor",
                     })}
@@ -173,8 +190,11 @@ export function CategoryManager({
                         slug: c.slug,
                         parentId: c.parentId,
                         iconKey: c.iconKey ?? null,
+                        removeImage: false,
                         sortOrder: c.sortOrder,
                       });
+                      setStoredImage(c.imageUrl ?? null);
+                      setImageFile(null);
                       setError("");
                       setNotice("");
                       setShowIconPicker(false);
@@ -231,14 +251,12 @@ export function CategoryManager({
             <div className="space-y-2 rounded-xl border border-zinc-200 bg-zinc-50 p-3.5">
               <div className="flex items-center justify-between">
                 <Label className="text-xs font-semibold text-zinc-800">
-                  Ikon Kategori
+                  Gambar / Ikon Kategori
                 </Label>
-                {value.iconKey && (
+                {(value.iconKey || shownImage) && (
                   <button
                     type="button"
-                    onClick={() =>
-                      setValue((v) => ({ ...v, iconKey: null }))
-                    }
+                    onClick={() => { useIcon(); setValue(v => ({ ...v, iconKey: null })); }}
                     className="text-xs text-red-600 hover:underline"
                   >
                     Reset ke default
@@ -249,17 +267,17 @@ export function CategoryManager({
               {/* Current Icon Preview Box */}
               <div className="flex items-center gap-3 rounded-lg border border-zinc-200 bg-white p-2.5">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-zinc-900 text-[#D9AC61]">
-                  {renderCategoryIcon(value.iconKey, {
+                  {shownImage ? <img src={shownImage} alt="Preview gambar kategori" className="h-full w-full object-contain" /> : renderCategoryIcon(value.iconKey, {
                     className: "w-6 h-6",
                     color: "currentColor",
                   })}
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold text-zinc-900">
-                    {value.iconKey ? currentIconDef.label : "Ikon Bawaan (Koleksi)"}
+                    {shownImage ? "Gambar kategori" : value.iconKey ? currentIconDef.label : "Ikon Bawaan (Koleksi)"}
                   </p>
                   <p className="text-[11px] text-zinc-500">
-                    {value.iconKey ? `Kunci: ${value.iconKey}` : "Belum dipilih"}
+                    {shownImage ? (imageFile ? imageFile.name : "Gambar tersimpan") : value.iconKey ? `Kunci: ${value.iconKey}` : "Belum dipilih"}
                   </p>
                 </div>
                 <Button
@@ -270,6 +288,22 @@ export function CategoryManager({
                 >
                   {showIconPicker ? "Tutup" : "Pilih Ikon"}
                 </Button>
+              </div>
+
+              <div className="space-y-2">
+                <label className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-zinc-400 bg-white px-3 text-sm font-semibold text-zinc-800 focus-within:ring-2 focus-within:ring-zinc-600">
+                  <ImagePlus size={18} aria-hidden="true" /> Upload gambar kategori
+                  <input aria-label="Upload gambar kategori" type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={e => {
+                    const file = e.currentTarget.files?.[0]; e.currentTarget.value = "";
+                    if (!file) return;
+                    if (!["image/png","image/jpeg","image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024 || !file.size) {
+                      setError("Gunakan PNG, JPG atau WebP maksimal 2 MB."); return;
+                    }
+                    setError(""); setImageFile(file); setValue(v => ({ ...v, removeImage: false })); setShowIconPicker(false);
+                  }} />
+                </label>
+                <p className="text-[11px] text-zinc-500">PNG transparan disarankan, rasio 1:1, maksimal 2 MB. Gambar tampil sebagai ikon koleksi setelah kategori disimpan.</p>
+                {shownImage && <button type="button" onClick={useIcon} className="text-xs font-medium text-red-600 underline">Hapus gambar, gunakan ikon bawaan</button>}
               </div>
 
               {/* Expandable Icon Selection Grid */}
@@ -314,7 +348,8 @@ export function CategoryManager({
                           key={ic.key}
                           type="button"
                           onClick={() => {
-                            setValue((v) => ({ ...v, iconKey: ic.key }));
+                            setImageFile(null);
+                            setValue((v) => ({ ...v, iconKey: ic.key, removeImage: true }));
                             setShowIconPicker(false);
                           }}
                           className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border p-2 text-center transition-all ${
@@ -393,6 +428,7 @@ export function CategoryManager({
                   onClick={() => {
                     setId(null);
                     setValue(empty);
+                    resetImage();
                     setError("");
                     setShowIconPicker(false);
                   }}

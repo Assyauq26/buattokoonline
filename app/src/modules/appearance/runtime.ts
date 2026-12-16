@@ -18,6 +18,9 @@ export function themeStyle(input: StoreAppearanceV1): CSSProperties {
     out[`--store-${key}`] = v.colors[key];
     out[`--store-${key}-rgb`] = rgb(v.colors[key]).join(" ");
   }
+  // Dark Jeans uses one seller-configured price color for normal and sale prices.
+  // Keep the discount/error tokens available for other visual semantics and themes.
+  out["--store-sale-price"] = v.themeId === "dark-jeans" ? v.colors.price : v.colors.discount;
   for (const key of ["error", "success"] as const) {
     const fg = foreground(v.colors[key]),
       toward = fg === "#FFFFFF" ? "#000000" : "#FFFFFF";

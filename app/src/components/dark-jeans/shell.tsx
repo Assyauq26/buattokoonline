@@ -460,7 +460,6 @@ export function DarkJeansShell({
         )}
       </main>
 
-      {isHomepage && announcementItems.length > 0 && <section className="dj-home-footer-benefits" aria-label="Informasi layanan toko"><div className="dj-container">{announcementItems.map(item => <div key={item.id}>{renderAnnouncementIcon(item.icon)}<span>{item.label}</span></div>)}</div></section>}
 
       {/* 4. FOOTER (Matching Mockup 4 Compact Columns + Copyright) */}
       {footerEnabled && (
