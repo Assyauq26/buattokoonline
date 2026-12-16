@@ -73,3 +73,26 @@ export function formatRupiahAmount(value: string | number | null | undefined): s
   if (!parsed.ok) return String(value);
   return parsed.digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
+
+
+/**
+ * Existing dots in a formatted field are presentation, not part of its price.
+ * Re-group only a direct digit edit or ordinary deletion of a previously valid
+ * displayed amount. Paste, drop, replacement and unknown input types remain
+ * subject to strict parsing (including fractional and ambiguous-format checks).
+ */
+export function rupiahEditCandidate(
+  previous: string,
+  raw: string,
+  inputType: string | undefined,
+  data: string | null | undefined,
+): string {
+  if (!/^[0-9.]*$/.test(raw)) return raw;
+  if (previous !== "" && (!/^[0-9.]+$/.test(previous) || !parseRupiahAmount(previous).ok)) return raw;
+  const typedDigit = inputType === "insertText" && typeof data === "string" && /^[0-9]+$/.test(data);
+  const deleted = inputType === "deleteContentBackward" || inputType === "deleteContentForward" ||
+    inputType === "deleteByCut" || inputType === "deleteContent";
+  if (!typedDigit && !deleted) return raw;
+  // A paste with malformed grouping must never be reinterpreted as digits.
+  return raw.replace(/\./g, "");
+}

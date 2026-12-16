@@ -3,7 +3,7 @@ import { createElement, useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RupiahInput, formatRupiahInput } from "@/components/ui/rupiah-input";
-import { parseRupiahAmount } from "@/lib/rupiah-amount";
+import { parseRupiahAmount, rupiahEditCandidate } from "@/lib/rupiah-amount";
 
 beforeEach(() => {
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
@@ -109,6 +109,53 @@ describe("strict Indonesian Rupiah inputs", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     expect(screen.getByTestId("saved-value").textContent).toBe("299999");
+  });
+
+  it("re-groups every keystroke from 1.000 to 10.000 and beyond", () => {
+    render(createElement(Controlled, { initial: "1" }));
+    const input = screen.getByLabelText("Harga normal (Rp)") as HTMLInputElement;
+    input.focus();
+    for (const [raw, expected, digits] of [
+      ["10", "10", "10"],
+      ["100", "100", "100"],
+      ["1000", "1.000", "1000"],
+      ["1.0000", "10.000", "10000"],
+      ["10.0000", "100.000", "100000"],
+      ["100.0000", "1.000.000", "1000000"],
+    ]) {
+      fireEvent.input(input, { target: { value: raw, selectionStart: raw.length, selectionEnd: raw.length }, inputType: "insertText", data: "0" });
+      expect(input.value).toBe(expected);
+      expect(input.checkValidity()).toBe(true);
+      expect(screen.getByTestId("previous-value").textContent).toBe(digits);
+      expect(input.selectionStart).toBe(expected.length);
+    }
+  });
+
+  it("re-groups inserted and removed middle digits", () => {
+    render(createElement(Controlled, { initial: "4900" }));
+    const input = screen.getByLabelText("Harga normal (Rp)") as HTMLInputElement;
+    input.focus();
+    fireEvent.input(input, { target: { value: "4.9500", selectionStart: 4, selectionEnd: 4 }, inputType: "insertText", data: "5" });
+    expect(input.value).toBe("49.500");
+    expect(input.selectionStart).toBe(4);
+    expect(screen.getByTestId("previous-value").textContent).toBe("49500");
+    fireEvent.input(input, { target: { value: "49.00", selectionStart: 3, selectionEnd: 3 }, inputType: "deleteContentBackward", data: null });
+    expect(input.value).toBe("4.900");
+    expect(screen.getByTestId("previous-value").textContent).toBe("4900");
+    expect(input.checkValidity()).toBe(true);
+  });
+
+  it("keeps malformed paste, unknown input and rejected previous grouping strict", () => {
+    expect(rupiahEditCandidate("1.000", "1.0000", "insertFromPaste", "0")).toBe("1.0000");
+    expect(rupiahEditCandidate("1.000", "1.0000", undefined, undefined)).toBe("1.0000");
+    expect(rupiahEditCandidate("1.00", "1.0000", "insertText", "0")).toBe("1.0000");
+    expect(rupiahEditCandidate("1.000", "1.000,50", "insertText", "0")).toBe("1.000,50");
+    expect(rupiahEditCandidate("1.000", "1.0000", "insertText", "0")).toBe("10000");
+    render(createElement(Controlled, { initial: "1000" }));
+    const input = screen.getByLabelText("Harga normal (Rp)") as HTMLInputElement;
+    fireEvent.input(input, { target: { value: "1.0000" }, inputType: "insertFromPaste", data: "0" });
+    expect(input.checkValidity()).toBe(false);
+    expect(screen.getByTestId("previous-value").textContent).toBe("1000");
   });
 
   it("does not overwrite the previous amount when input exceeds max", () => {
