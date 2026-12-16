@@ -19,6 +19,7 @@ import { createOrderAction } from "@/modules/checkout/checkout.actions";
 import type { CheckoutLines } from "@/modules/checkout/checkout.validation";
 import { useAppearance } from "@/components/appearance/context";
 import { cn } from "@/lib/utils";
+import { takeSharedVoucher } from "@/modules/promotions/shared-voucher";
 
 interface Rate {
   courier: string;
@@ -144,6 +145,15 @@ export function CheckoutClient({
   const [bankId, setBankId] = useState(banks[0]?.id ?? "");
   const [couponCode, setCouponCode] = useState("");
   const [couponDraft, setCouponDraft] = useState("");
+  const sharedVoucherLoaded = useRef(false);
+  useEffect(() => {
+    if (sharedVoucherLoaded.current) return;
+    sharedVoucherLoaded.current = true;
+    try {
+      const code = takeSharedVoucher(window.sessionStorage);
+      if (code) { setCouponDraft(code); setCouponCode(code); }
+    } catch { /* Manual code entry remains available. */ }
+  }, []);
   const [retry, setRetry] = useState(0);
   const [quote, setQuote] = useState<QuoteState | null>(null);
   const shippingKey = JSON.stringify([intentId, selectedIds, expectedLines, location]);
