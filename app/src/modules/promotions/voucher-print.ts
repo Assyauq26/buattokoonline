@@ -9,7 +9,9 @@ export const VOUCHER_TEMPLATES = {
 export type VoucherDesign = { template: keyof typeof VOUCHER_TEMPLATES; accent: string; title: string; background: string };
 export type VoucherPrintData = { code: string; discountType: "FIXED" | "PERCENT"; discountValue: number; minSpend: number; maxDiscount: number | null; usageLimit: number | null; perUserLimit: number | null; startsAt: string | null; expiresAt: string | null };
 export function drawVoucher(canvas: HTMLCanvasElement, v: VoucherPrintData, d: VoucherDesign, storeName: string, qr: HTMLImageElement, logo: HTMLImageElement | null) {
-  const ctx = canvas.getContext("2d"); if (!ctx) throw new Error("Canvas tidak tersedia");
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Canvas tidak tersedia");
+  const ctx: CanvasRenderingContext2D = context;
   canvas.width = 2126; canvas.height = 709;
   const W = 1800, H = 600;
   ctx.scale(canvas.width / W, canvas.height / H);
