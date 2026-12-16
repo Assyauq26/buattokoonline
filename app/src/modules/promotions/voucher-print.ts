@@ -6,7 +6,7 @@ export const VOUCHER_TEMPLATES = {
   street: { name: "Streetwear", background: "#15171b", accent: "#d92c35", ink: "#ffffff" },
   elegant: { name: "Elegant", background: "#f7eee0", accent: "#9d7449", ink: "#4b3425" },
 } as const;
-export type VoucherDesign = { template: keyof typeof VOUCHER_TEMPLATES; accent: string; title: string };
+export type VoucherDesign = { template: keyof typeof VOUCHER_TEMPLATES; accent: string; title: string; background: string };
 export type VoucherPrintData = { code: string; discountType: "FIXED" | "PERCENT"; discountValue: number; minSpend: number; maxDiscount: number | null; usageLimit: number | null; perUserLimit: number | null; startsAt: string | null; expiresAt: string | null };
 export function drawVoucher(canvas: HTMLCanvasElement, v: VoucherPrintData, d: VoucherDesign, storeName: string, qr: HTMLImageElement, logo: HTMLImageElement | null) {
   const ctx = canvas.getContext("2d"); if (!ctx) throw new Error("Canvas tidak tersedia");
@@ -24,7 +24,7 @@ export function drawVoucher(canvas: HTMLCanvasElement, v: VoucherPrintData, d: V
     const font = (n: number) => (italic ? "italic " : "") + weight + " " + n + "px Arial, sans-serif";
     ctx.font=font(size); const width=ctx.measureText(s).width; if(width>max) ctx.font=font(size*max/width); ctx.fillText(s,x,y);
   }
-  const grad=ctx.createLinearGradient(0,0,W,H); grad.addColorStop(0,t.background); grad.addColorStop(1,dark?"#080b10":d.template==="elegant"?"#e9d7bd":"#e1e6ee");
+  const grad=ctx.createLinearGradient(0,0,W,H); grad.addColorStop(0,d.background); grad.addColorStop(1,dark?"#080b10":d.template==="elegant"?"#e9d7bd":"#e1e6ee");
   ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
   // Denim-inspired panel with deterministic weave and double pocket stitching.
   ctx.save();ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(555,0);ctx.lineTo(360,H);ctx.lineTo(0,H);ctx.closePath();ctx.clip();

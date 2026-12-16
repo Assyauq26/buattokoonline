@@ -4,7 +4,7 @@ import { formatIDR } from "@/lib/money";
 import { formatWibDate } from "@/modules/promotions/marketing-display";
 import { drawVoucher, VOUCHER_TEMPLATES, type VoucherDesign, type VoucherPrintData } from "@/modules/promotions/voucher-print";
 
-const defaultDesign: VoucherDesign = { template: "luxury", accent: "#e8b94f", title: "VOUCHER DISKON" };
+const defaultDesign: VoucherDesign = { template: "luxury", accent: "#e8b94f", title: "VOUCHER DISKON", background: "#101824" };
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => reject(new Error("Gambar gagal dimuat")); image.src = src; });
 }
@@ -30,7 +30,7 @@ export function VoucherDesignStudio({ voucher, storeName, logoUrl, publicUrl, ow
   useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(key) || "null");
-      if (saved && Object.hasOwn(VOUCHER_TEMPLATES, saved.template) && /^#[a-f0-9]{6}$/i.test(saved.accent) && typeof saved.title === "string") setDesign({ template: saved.template, accent: saved.accent, title: saved.title.slice(0, 36) });
+      if (saved && Object.hasOwn(VOUCHER_TEMPLATES, saved.template) && /^#[a-f0-9]{6}$/i.test(saved.accent) && typeof saved.title === "string") setDesign({ template: saved.template, accent: saved.accent, title: saved.title.slice(0, 36), background: typeof saved.background === "string" && /^#[a-f0-9]{6}$/i.test(saved.background) ? saved.background : VOUCHER_TEMPLATES[saved.template as VoucherDesign["template"]].background });
     } catch {}
   }, [key]);
   useEffect(() => {
@@ -46,7 +46,7 @@ export function VoucherDesignStudio({ voucher, storeName, logoUrl, publicUrl, ow
     drawVoucher(canvas.current, voucher, design, storeName, assets.qr, assets.logo);
     setReady(true);
   }, [voucher, design, storeName, assets]);
-  function choose(template: VoucherDesign["template"]) { setDesign(d => ({ ...d, template, accent: VOUCHER_TEMPLATES[template].accent })); }
+  function choose(template: VoucherDesign["template"]) { setDesign(d => ({ ...d, template, accent: VOUCHER_TEMPLATES[template].accent, background: VOUCHER_TEMPLATES[template].background })); }
   async function exportDesign(format: "png" | "pdf" | "a4" | "qr") {
     if (!ready || !canvas.current || busy) return;
     setBusy(true); setNotice("");
@@ -98,6 +98,7 @@ export function VoucherDesignStudio({ voucher, storeName, logoUrl, publicUrl, ow
       <div className="grid grid-cols-2 gap-2">{(Object.keys(VOUCHER_TEMPLATES) as VoucherDesign["template"][]).map(t => <button type="button" key={t} aria-pressed={design.template === t} onClick={() => choose(t)} className="rounded-lg border p-2 text-left text-xs font-semibold" style={{ borderColor: design.template === t ? "#b98b35" : "#ddd" }}><span className="mb-2 block h-9 rounded" style={{ background: VOUCHER_TEMPLATES[t].background, borderBottom: "5px solid " + VOUCHER_TEMPLATES[t].accent }}/>{VOUCHER_TEMPLATES[t].name}</button>)}</div>
       <label className="block text-sm font-semibold">Judul promosi<input className="mt-1 w-full rounded-lg border border-line p-2" maxLength={36} value={design.title} onChange={e => setDesign(d => ({ ...d, title: e.target.value }))}/></label>
       <label className="flex items-center justify-between text-sm font-semibold">Warna aksen<input type="color" value={design.accent} onChange={e => setDesign(d => ({ ...d, accent: e.target.value }))}/></label>
+      <label className="flex items-center justify-between text-sm font-semibold">Warna background<input type="color" value={design.background} onChange={e => setDesign(d => ({ ...d, background: e.target.value }))}/></label>
       <button type="button" onClick={() => { try { localStorage.setItem(key, JSON.stringify(design)); setNotice("Desain tersimpan di browser ini."); } catch { setNotice("Desain tidak dapat disimpan di browser."); } }} className="w-full rounded-lg bg-black px-4 py-3 text-sm font-semibold text-white">Simpan desain</button>
       <div className="space-y-1 border-t border-line pt-4 text-xs text-ink-muted"><p>Diskon: {voucher.discountType === "PERCENT" ? voucher.discountValue + "%" : formatIDR(voucher.discountValue)}</p><p>Minimum belanja: {formatIDR(voucher.minSpend)}</p><p>Kuota: {voucher.usageLimit ?? "Tidak terbatas"}</p><p>{voucher.expiresAt ? "Berlaku hingga " + formatWibDate(voucher.expiresAt) : "Tanpa tanggal kedaluwarsa"}</p><p>Desain mengikuti data voucher tersimpan. Cetak ulang jika ketentuan voucher diubah.</p></div>
     </aside>

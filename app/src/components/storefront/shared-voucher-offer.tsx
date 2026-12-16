@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { StoreLogo } from "@/components/appearance/context";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,11 @@ export function SharedVoucherOffer({ voucher: v, remaining, status }: {
   const router = useRouter();
   const [notice, setNotice] = useState("");
   const active = status === "Aktif";
+  useEffect(() => {
+    const refresh = () => router.refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [router]);
   function useVoucher() {
     try { rememberSharedVoucher(window.sessionStorage, v.code); router.push("/shop"); }
     catch { setNotice("Penyimpanan browser tidak tersedia. Salin kode untuk digunakan di checkout."); }
@@ -34,6 +39,7 @@ export function SharedVoucherOffer({ voucher: v, remaining, status }: {
         <p className="font-bold text-ink">{remaining === null ? "Kuota tidak terbatas" : "Sisa kuota: " + remaining + " / " + v.usageLimit}</p>
         {remaining !== null && v.usageLimit && <progress className="mt-2 h-2 w-full" value={remaining} max={v.usageLimit} aria-label="Sisa kuota voucher" />}
         <p className="mt-2 text-sm text-ink-soft">{status}</p>
+        <button type="button" onClick={() => router.refresh()} className="mt-2 text-xs underline text-ink-soft">Perbarui kuota</button>
       </div>
       <div className="mb-5 space-y-1 text-sm text-ink-soft">
         {v.startsAt && <p>Mulai {formatWibDate(v.startsAt)}</p>}

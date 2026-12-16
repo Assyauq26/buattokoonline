@@ -1,11 +1,11 @@
-import bwipjs from "bwip-js/node";
+import { createVoucherQr } from "@/modules/promotions/voucher-qr";
 import { handle, HttpError } from "@/lib/response";
 import { getCurrentUser } from "@/lib/auth/session";
 import { PERMISSIONS } from "@/lib/auth/permissions";
 import { storeOrigin } from "@/lib/store-config";
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/modules/appearance/service";
-import { sharedVoucherPath, VOUCHER_ID_PATTERN } from "@/modules/promotions/shared-voucher";
+import { VOUCHER_ID_PATTERN } from "@/modules/promotions/shared-voucher";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,7 +17,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const { id } = await params;
     if (!VOUCHER_ID_PATTERN.test(id) || !await prisma.coupon.findUnique({ where: { id }, select: { id: true } })) throw new HttpError("Voucher tidak ditemukan", 404);
     await rateLimit(actor.id, "voucher-qr", 60, 60);
-    const png = await bwipjs.toBuffer({ bcid: "qrcode", text: storeOrigin() + sharedVoucherPath(id), scale: 8, padding: 4, backgroundcolor: "FFFFFF", eclevel: "M" });
+    const png = await createVoucherQr(storeOrigin(), id);
     return new Response(new Uint8Array(png), { headers: { "Content-Type": "image/png", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
   });
 }
