@@ -777,7 +777,7 @@ export function DarkJeansControls({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs text-zinc-600">Label Tombol</label>
+              <label className="text-xs text-zinc-600">Label Tombol Penutup Beranda</label>
               <input
                 type="text"
                 value={dj.newArrival?.ctaLabel ?? "SHOP NOW"}
@@ -791,7 +791,7 @@ export function DarkJeansControls({
               />
             </div>
             <div>
-              <label className="text-xs text-zinc-600">Tujuan Tombol</label>
+              <label className="text-xs text-zinc-600">Tujuan Tombol Penutup Beranda</label>
               <input
                 type="text"
                 value={dj.newArrival?.ctaHref ?? "/shop"}

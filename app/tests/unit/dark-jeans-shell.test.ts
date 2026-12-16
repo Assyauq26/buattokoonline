@@ -52,3 +52,10 @@ it("closes the mobile drawer when navigation changes through history", () => {
   state.path='/product/denim';view.rerender(React.createElement(DarkJeansShell, null, "Product"));
   expect(view.queryByRole('button',{name:'Tutup menu'})).toBeNull();
 });
+
+it("does not duplicate service announcements as a bottom benefits block on home", () => {
+  state.path="/";
+  const view=render(React.createElement(DarkJeansShell, null, "Home"));
+  expect(view.container.querySelector(".dj-home-footer-benefits")).toBeNull();
+  expect(view.container.querySelector(".dj-footer")).not.toBeNull();
+});

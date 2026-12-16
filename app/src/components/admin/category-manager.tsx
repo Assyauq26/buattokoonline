@@ -57,7 +57,7 @@ export function CategoryManager({
     setImagePreview(url);
     return () => URL.revokeObjectURL(url);
   }, [imageFile]);
-  const shownImage = imagePreview || (!value.removeImage ? storedImage : null);
+  const shownImage = imageFile ? imagePreview : (!value.removeImage ? storedImage : null);
   function resetImage() { setImageFile(null); setStoredImage(null); }
   function useIcon() { setImageFile(null); setValue(v => ({ ...v, removeImage: true })); }
 

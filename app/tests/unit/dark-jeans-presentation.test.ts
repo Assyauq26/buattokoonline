@@ -45,6 +45,7 @@ describe("Dark Jeans presentation contracts", () => {
     const view = render(React.createElement(DarkJeansNewArrival, { products }));
     expect(view.container.querySelectorAll('article')).toHaveLength(4);
     expect(view.container.querySelectorAll('[data-slug="one"]')).toHaveLength(1);
+    expect(view.container.querySelector(".dj-arrivals-intro a")).toBeNull();
   });
 });
 
