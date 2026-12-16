@@ -59,7 +59,7 @@ export function CategoryManager({
   }, [imageFile]);
   const shownImage = imageFile ? imagePreview : (!value.removeImage ? storedImage : null);
   function resetImage() { setImageFile(null); setStoredImage(null); }
-  function useIcon() { setImageFile(null); setValue(v => ({ ...v, removeImage: true })); }
+  function selectIconFallback() { setImageFile(null); setValue(v => ({ ...v, removeImage: true })); }
 
   // Icon Picker State
   const [showIconPicker, setShowIconPicker] = useState(false);
@@ -256,7 +256,7 @@ export function CategoryManager({
                 {(value.iconKey || shownImage) && (
                   <button
                     type="button"
-                    onClick={() => { useIcon(); setValue(v => ({ ...v, iconKey: null })); }}
+                    onClick={() => { selectIconFallback(); setValue(v => ({ ...v, iconKey: null })); }}
                     className="text-xs text-red-600 hover:underline"
                   >
                     Reset ke default
@@ -303,7 +303,7 @@ export function CategoryManager({
                   }} />
                 </label>
                 <p className="text-[11px] text-zinc-500">PNG transparan disarankan, rasio 1:1, maksimal 2 MB. Gambar tampil sebagai ikon koleksi setelah kategori disimpan.</p>
-                {shownImage && <button type="button" onClick={useIcon} className="text-xs font-medium text-red-600 underline">Hapus gambar, gunakan ikon bawaan</button>}
+                {shownImage && <button type="button" onClick={selectIconFallback} className="text-xs font-medium text-red-600 underline">Hapus gambar, gunakan ikon bawaan</button>}
               </div>
 
               {/* Expandable Icon Selection Grid */}
