@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import type { HeroConfig } from "@/modules/hero/schema";
 
-vi.mock("next/link", () => ({ default: ({ children, href }: React.PropsWithChildren<{ href: string }>) => React.createElement("a", { href }, children) }));
+vi.mock("next/link", () => ({ default: ({ children, href, ...props }: React.PropsWithChildren<React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }>) => React.createElement("a", { ...props, href }, children) }));
 vi.mock("next/image", () => ({ default: ({ src, alt }: { src: string; alt: string }) => React.createElement("img", { src, alt }) }));
 vi.mock("@/components/storefront/product-card", () => ({ ProductCard: ({ product }: { product: { slug: string } }) => React.createElement("article", { "data-slug": product.slug }) }));
 vi.mock("@/components/storefront/flash-sale-banner", () => ({ FlashSaleBanner: () => React.createElement("div", { "data-campaign": true }) }));
