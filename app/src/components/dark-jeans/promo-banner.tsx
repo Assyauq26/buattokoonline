@@ -54,16 +54,18 @@ export function DarkJeansPromoBanner({
   config,
   preview = false,
   previewAssets,
+  showFlashStrip = true,
 }: {
   campaign?: CampaignClock | null;
   promoVoucher?: PublicPromoVoucher | null;
   config?: DarkJeansPromoConfig;
   preview?: boolean;
   previewAssets?: Record<string, string>;
+  showFlashStrip?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
 
-  const flashStrip = campaign ? (
+  const flashStrip = campaign && showFlashStrip ? (
     <div className="dj-container dj-promo-section">
       <FlashSaleBanner campaign={campaign} />
     </div>

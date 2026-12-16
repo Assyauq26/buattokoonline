@@ -6,6 +6,7 @@ import { DarkJeansCategoryBar, type CategoryData } from "./category-bar";
 import { DarkJeansNewArrival } from "./new-arrival";
 import { DarkJeansPromoBanner } from "./promo-banner";
 import { DarkJeansTrustNewsletter } from "./trust-newsletter";
+import { DarkJeansFlashSection, DarkJeansReviews, DarkJeansClosing, type HomeReview } from "./home-sections";
 import type { HeroConfig } from "@/modules/hero/schema";
 import type { ProductCardData } from "@/components/storefront/product-card";
 import type { CampaignClock } from "@/modules/promotions/campaign.validation";
@@ -69,6 +70,8 @@ export function DarkJeansCatalog({
   products = [],
   wishlistIds,
   campaign,
+  flashProducts = [],
+  reviews = [],
   promoVoucher,
   config,
   preview = false,
@@ -82,6 +85,8 @@ export function DarkJeansCatalog({
   products?: ProductCardData[];
   wishlistIds?: Set<string>;
   campaign?: CampaignClock | null;
+  flashProducts?: ProductCardData[];
+  reviews?: HomeReview[];
   promoVoucher?: PublicPromoVoucher | null;
   config?: StoreAppearanceV1;
   preview?: boolean;
@@ -91,12 +96,14 @@ export function DarkJeansCatalog({
     products.length > 0 ? products : preview ? PREVIEW_PRODUCTS : [];
 
   return (
-    <div className="flex flex-col w-full bg-[var(--dj-bg)] selection:bg-[#D9AC61] selection:text-[#080808]">
+    <div className="dj-home flex flex-col w-full bg-[var(--dj-bg)] selection:bg-[#D9AC61] selection:text-[#080808]">
       {/* 1. Full-Width Edge-to-Edge Hero Section */}
       <DarkJeansHero hero={hero} preview={preview} />
 
       {/* 2. Category Silhouette Bar */}
       <DarkJeansCategoryBar categories={categories} preview={preview} />
+
+      <DarkJeansFlashSection campaign={campaign} products={flashProducts} wishlistIds={wishlistIds} preview={preview} />
 
       {/* 3. New Arrival Section */}
       <DarkJeansNewArrival
@@ -106,17 +113,20 @@ export function DarkJeansCatalog({
         preview={preview}
       />
 
+      <DarkJeansTrustNewsletter config={config} />
+      <DarkJeansReviews reviews={reviews} storeName={config?.identity.name} />
+
       {/* 4. Special Promo Banner (Full Background Artwork) */}
       <DarkJeansPromoBanner
         campaign={campaign}
+        showFlashStrip={false}
         promoVoucher={promoVoucher}
         config={config?.darkJeans?.promoBanner}
         preview={preview}
         previewAssets={previewAssets}
       />
 
-      {/* 5. Trust Pillars & Brand Calligraphy */}
-      <DarkJeansTrustNewsletter config={config} />
+      <DarkJeansClosing config={config} />
     </div>
   );
 }

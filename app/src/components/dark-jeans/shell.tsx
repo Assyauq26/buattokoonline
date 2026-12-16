@@ -191,7 +191,7 @@ export function DarkJeansShell({
       : "/kebijakan-privasi";
 
   return (
-    <div className="dj-shell flex flex-col min-h-screen" data-product-page={isProductPage || undefined}>
+    <div className="dj-shell flex flex-col min-h-screen" data-product-page={isProductPage || undefined} data-home-page={isHomepage || undefined}>
       
       {/* 1. TOP ANNOUNCEMENT BAR (Normal flow, scrolls away naturally) */}
       {announcementItems.length > 0 && (
@@ -329,7 +329,7 @@ export function DarkJeansShell({
             {/* Customer Account Button */}
             <Link
               href={accountHref}
-              className="dj-icon-btn !w-9 !h-9 text-zinc-300"
+              className="dj-home-account dj-icon-btn !w-9 !h-9 text-zinc-300"
               aria-label="Akun saya"
             >
               <UserRound size={17} />
@@ -427,6 +427,7 @@ export function DarkJeansShell({
                     </Link>
                   );
                 })}
+                <Link href={accountHref} onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 py-2.5 px-3 rounded-lg text-sm font-medium text-zinc-300"><UserRound size={16} /> Akun Saya</Link>
                 {config?.header?.wishlist && (
                   <Link
                     href="/wishlist"
@@ -458,6 +459,8 @@ export function DarkJeansShell({
           </div>
         )}
       </main>
+
+      {isHomepage && announcementItems.length > 0 && <section className="dj-home-footer-benefits" aria-label="Informasi layanan toko"><div className="dj-container">{announcementItems.map(item => <div key={item.id}>{renderAnnouncementIcon(item.icon)}<span>{item.label}</span></div>)}</div></section>}
 
       {/* 4. FOOTER (Matching Mockup 4 Compact Columns + Copyright) */}
       {footerEnabled && (
