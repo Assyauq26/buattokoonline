@@ -8,6 +8,7 @@ export function assetIds(config: StoreAppearanceV1) {
         config.identity.logoAssetId,
         config.darkJeans?.promoBanner?.desktopAssetId,
         config.darkJeans?.promoBanner?.mobileAssetId,
+        config.darkJeans?.closingBackgroundAssetId,
         ...(config.collections ?? []).flatMap((c) => [
           c.backgroundId,
           c.cutoutId,
@@ -27,6 +28,7 @@ export function revisionUsing(
       { config: { path: ["identity", "logoAssetId"], equals: id } },
       { config: { path: ["darkJeans", "promoBanner", "desktopAssetId"], equals: id } },
       { config: { path: ["darkJeans", "promoBanner", "mobileAssetId"], equals: id } },
+      { config: { path: ["darkJeans", "closingBackgroundAssetId"], equals: id } },
       {
         config: {
           path: ["collections"],

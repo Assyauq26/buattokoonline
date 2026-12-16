@@ -422,7 +422,7 @@
 .dark-jeans .dj-trust-panel > div:first-child > div svg { width:30px;height:30px; }
 .dark-jeans .dj-trust-panel > div:first-child > div span:first-child { font-size:12px; }
 .dark-jeans .dj-footer { background:var(--store-footer,var(--dj-bg));padding:30px 0 18px;position:relative;isolation:isolate;border-bottom:1px solid var(--dj-border-gold); }
-.dark-jeans .dj-footer-columns { display:grid;grid-template-columns:1.4fr .8fr 1fr 1.3fr;gap:26px;padding-bottom:26px; }
+.dark-jeans .dj-footer-columns { display:grid;grid-template-columns:1.4fr 1fr 1.3fr;gap:26px;padding-bottom:26px; }
 .dark-jeans .dj-footer-columns > div+div { border-left:1px solid var(--dj-border);padding-left:28px; }
 .dark-jeans .dj-footer h4 { text-transform:none;letter-spacing:0; }
 .dark-jeans .dj-footer-bottom { border-top:1px solid var(--dj-border);padding-top:12px;color:var(--dj-text-muted);font-size:11px; }
@@ -519,8 +519,8 @@
 .dark-jeans .dj-home .dj-arrivals-intro h2 span+span::before { content:" "; }
 .dark-jeans .dj-home .dj-arrivals-intro p { max-width:65ch; margin:4px 0 10px; font-size:13px; line-height:1.4; }
 .dark-jeans .dj-home .dark-jeans-card { padding:0; border-radius:10px; overflow:hidden; }
-.dark-jeans .dj-home .dark-jeans-card .dj-card-image { aspect-ratio:16/10; border-radius:8px; background:var(--dj-card-inner); }
-.dark-jeans .dj-home .dark-jeans-card .dj-card-image img { object-fit:cover; object-position:center 42%; }
+.dark-jeans .dj-home .dark-jeans-card .dj-card-image { aspect-ratio:1/1; border-radius:8px; background:var(--dj-card-inner); }
+.dark-jeans .dj-home .dark-jeans-card .dj-card-image img { object-fit:cover; object-position:center; }
 .dark-jeans .dj-home .dark-jeans-card .dj-card-image span { background:#bb3535; color:#fff; border:0; border-radius:999px; padding:3px 7px; }
 .dark-jeans .dj-home .dark-jeans-card .dj-card-image span::before { content:"-"; }
 .dark-jeans .dj-home .dark-jeans-card .dj-card-body { padding:6px 8px 7px; gap:3px; }
@@ -593,3 +593,24 @@
 /* Product imagery uses its own transparent background and remains uncropped. */
 .dark-jeans .dj-home-category-image img { width:100%; height:100%; object-fit:contain; }
 .dark-jeans .dj-home .dj-arrivals-intro p { margin-bottom:0; }
+
+/* Closing artwork has its own seller asset, separate from the promo banner.
+   Preserve its 2:1 composition on mobile; position the copy in the open right area. */
+.dark-jeans .dj-home .dj-home-closing[data-has-background="true"] {
+  min-height:170px; aspect-ratio:2/1; max-height:480px; width:100%;
+  display:flex; align-items:center; padding:18px 0; background-size:cover;
+  background-position:left center; background-repeat:no-repeat;
+}
+.dark-jeans .dj-home-closing[data-has-background="true"] .dj-container { display:flex; justify-content:flex-end; }
+.dark-jeans .dj-home-closing[data-has-background="true"] .dj-home-closing-copy {
+  width:62%; min-width:0; color:#fff; text-align:center;
+  text-shadow:0 2px 9px rgba(0,0,0,.85);
+}
+.dark-jeans .dj-home-closing[data-has-background="true"] h2 { font-size:clamp(19px,3vw,36px); color:#fff; overflow-wrap:anywhere; }
+.dark-jeans .dj-home-closing[data-has-background="true"] p { color:#eee; }
+.dark-jeans .dj-home-closing[data-has-background="true"] .dj-home-gold-button { text-shadow:none; }
+@media(max-width:767px) {
+  .dark-jeans .dj-home-closing[data-has-background="true"] .dj-home-closing-copy { width:64%; }
+  .dark-jeans .dj-home-closing[data-has-background="true"] h2 { font-size:clamp(16px,4.8vw,24px); }
+  .dark-jeans .dj-home-closing[data-has-background="true"] .dj-home-gold-button { min-height:38px; padding-inline:12px; font-size:11px; }
+}

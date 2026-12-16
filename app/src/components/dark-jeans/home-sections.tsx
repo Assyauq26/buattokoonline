@@ -36,15 +36,17 @@ export function DarkJeansReviews({reviews, storeName}: { reviews: HomeReview[]; 
   </section>;
 }
 
-export function DarkJeansClosing({config}: {config?: StoreAppearanceV1}) {
+export function DarkJeansClosing({config, preview = false, previewAssets}: {config?: StoreAppearanceV1; preview?: boolean; previewAssets?: Record<string, string>}) {
   if (!config) return null;
   const trust = config.darkJeans?.trustFeatures;
   const title = config.identity.tagline || (trust?.enabled !== false ? trust?.signature : undefined);
   const arrival = config.darkJeans?.newArrival;
   if (!title && !config.identity.description) return null;
-  return <section className="dj-home-closing"><div className="dj-container">
+  const id = config.darkJeans?.closingBackgroundAssetId;
+  const background = id ? (preview ? previewAssets?.[id] : `/api/v1/store-branding/${id}`) : undefined;
+  return <section className="dj-home-closing" data-has-background={background ? "true" : undefined} style={background ? { backgroundImage: `url("${background}")` } : undefined}><div className="dj-container"><div className="dj-home-closing-copy">
     {title && <h2>{title}</h2>}
     {config.identity.description && <p>{config.identity.description}</p>}
     <Link className="dj-btn-pill dj-home-gold-button" href={arrival?.ctaHref && safeFooterHref(arrival.ctaHref) && arrival.ctaHref.startsWith("/") ? arrival.ctaHref : "/shop"}><ShoppingCart size={19} aria-hidden="true" /> {arrival?.ctaLabel || "Belanja Sekarang"} <ArrowRight size={17} aria-hidden="true" /></Link>
-  </div></section>;
+  </div></div></section>;
 }

@@ -2,13 +2,16 @@
 import React from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import { makeDefault } from "@/modules/appearance/schema";
+import { makeDefault, defaultDarkJeansConfig } from "@/modules/appearance/schema";
 const state = vi.hoisted(() => ({ path: "/shop", query: new URLSearchParams(), custom: false, hidden: false }));
 vi.mock("next/navigation", () => ({ usePathname: () => state.path, useSearchParams: () => state.query, useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...props }: React.PropsWithChildren<{href:string}>) => React.createElement("a", { href, ...props }, children) }));
 vi.mock("@/components/appearance/context", () => ({
   StoreLogo: () => React.createElement("span", null, "Store"),
   useAppearance: () => { const config=makeDefault();config.themeId="dark-jeans";
+    config.darkJeans = defaultDarkJeansConfig();
+    config.darkJeans.footer!.showCustomerCare = true;
+    config.darkJeans.footer!.customerCare = [{ id:"legacy-care", label:"Legacy support link", href:"/account/help", visible:true }];
     if (state.custom) config.header.links=[{id:"custom",label:"Pilihan saya",href:"/shop?q=custom",visible:true}];
     if (state.hidden) config.header.links=config.header.links.map(link=>({...link,visible:false}));
     return { config, preview:false }; },
@@ -58,4 +61,12 @@ it("does not duplicate service announcements as a bottom benefits block on home"
   const view=render(React.createElement(DarkJeansShell, null, "Home"));
   expect(view.container.querySelector(".dj-home-footer-benefits")).toBeNull();
   expect(view.container.querySelector(".dj-footer")).not.toBeNull();
+});
+
+it("removes Customer Care even when a legacy published configuration enabled it", () => {
+  state.path="/";
+  const view=render(React.createElement(DarkJeansShell, null, "Home"));
+  expect(view.queryByText("Customer Care")).toBeNull();
+  expect(view.queryByText("Legacy support link")).toBeNull();
+  expect(view.getByText("Our Store")).toBeTruthy();
 });

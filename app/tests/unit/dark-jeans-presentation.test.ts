@@ -13,9 +13,9 @@ import { DarkJeansHero } from "@/components/dark-jeans/hero";
 import { DarkJeansNewArrival } from "@/components/dark-jeans/new-arrival";
 import { DarkJeansPromoBanner } from "@/components/dark-jeans/promo-banner";
 import { DarkJeansCategoryBar } from "@/components/dark-jeans/category-bar";
-import { DarkJeansFlashSection, DarkJeansReviews } from "@/components/dark-jeans/home-sections";
+import { DarkJeansFlashSection, DarkJeansReviews, DarkJeansClosing } from "@/components/dark-jeans/home-sections";
 import { DarkJeansTrustNewsletter } from "@/components/dark-jeans/trust-newsletter";
-import { defaultDarkJeansConfig, makeDefault } from "@/modules/appearance/schema";
+import { defaultDarkJeansConfig, makeDefault, parseAppearance } from "@/modules/appearance/schema";
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 const hero = (enabled = true): { config: HeroConfig; version: number } => ({ version: 1, config: { schemaVersion: 1, enabled, autoplaySeconds: 6, slides: [0, 1].map(i => ({ id: `00000000-0000-4000-8000-00000000000${i}`, desktopAssetId: null, mobileAssetId: `00000000-0000-4000-8000-00000000001${i}`, alt: `Seller slide ${i}`, heading: "", description: "", ctaLabel: "", ctaHref: `/shop?slide=${i}`, align: "left", tone: "dark", overlay: 0 })) } });
 describe("Dark Jeans presentation contracts", () => {
@@ -78,4 +78,17 @@ describe("native homepage editorial layout", () => {
     const trust = render(React.createElement(DarkJeansTrustNewsletter, { config }));
     expect(trust.container.children).toHaveLength(0);
   });
+});
+
+it("renders the seller's closing background and uses the authorized preview asset", () => {
+  const id="00000000-0000-4000-8000-000000000123";
+  const config = parseAppearance({ ...makeDefault(), themeId:"dark-jeans", darkJeans:{...defaultDarkJeansConfig(),closingBackgroundAssetId:id} });
+  const view=render(React.createElement(DarkJeansClosing,{config}));
+  const section=view.container.querySelector<HTMLElement>(".dj-home-closing")!;
+  expect(section.style.backgroundImage).toContain("/api/v1/store-branding/"+id);
+  expect(view.container.querySelector("a")?.getAttribute("href")).toBe("/shop");
+  view.rerender(React.createElement(DarkJeansClosing,{config,preview:true}));
+  expect(section.style.backgroundImage).toBe("");
+  view.rerender(React.createElement(DarkJeansClosing,{config,preview:true,previewAssets:{[id]:"blob:preview-asset"}}));
+  expect(section.style.backgroundImage).toContain("blob:preview-asset");
 });

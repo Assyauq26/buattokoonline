@@ -153,12 +153,10 @@ export function DarkJeansShell({
   const footerEnabled = footerConfig?.enabled !== false;
   const showStoreIdentity = footerConfig?.showStoreIdentity !== false;
   const showQuickLinks = footerConfig?.showQuickLinks !== false;
-  const showCustomerCare = footerConfig?.showCustomerCare !== false;
   const showOurStore = footerConfig?.showOurStore !== false;
   const showLegalLinks = footerConfig?.showLegalLinks !== false;
 
   const quickLinksTitle = footerConfig?.quickLinksTitle || "Quick Link";
-  const customerCareTitle = footerConfig?.customerCareTitle || "Customer Care";
   const quickLinks =
     footerConfig?.quickLinks !== undefined
       ? footerConfig.quickLinks.filter((l) => l.visible && safeFooterHref(l.href))
@@ -168,16 +166,6 @@ export function DarkJeansShell({
           { id: "ql-3", label: "Kategori", href: "/category" },
           { id: "ql-4", label: "Brand", href: "/brand" },
           { id: "ql-5", label: "Promo", href: "/shop?flash=1" },
-        ];
-  const customerCareLinks =
-    footerConfig?.customerCare !== undefined
-      ? footerConfig.customerCare.filter((l) => l.visible && safeFooterHref(l.href))
-      : [
-          { id: "cc-1", label: "Cara Belanja", href: "/account/help" },
-          { id: "cc-2", label: "Pengiriman", href: "/account/help" },
-          { id: "cc-3", label: "Pembayaran", href: "/account/help" },
-          { id: "cc-4", label: "Retur & Refund", href: "/account/help" },
-          { id: "cc-5", label: "FAQ", href: "/account/help" },
         ];
   const termsLabel = footerConfig?.termsLabel || "Syarat & Ketentuan";
   const termsHref =
@@ -461,7 +449,7 @@ export function DarkJeansShell({
       </main>
 
 
-      {/* 4. FOOTER (Matching Mockup 4 Compact Columns + Copyright) */}
+      {/* 4. FOOTER (Three configurable columns + Copyright) */}
       {footerEnabled && (
       <footer className="dj-footer mt-auto">
         <div className="dj-container dj-footer-columns">
@@ -540,36 +528,7 @@ export function DarkJeansShell({
           </div>
           )}
 
-          {/* Column 3: Customer Care */}
-          {showCustomerCare && customerCareLinks.length > 0 && (
-          <div className="flex flex-col gap-2.5">
-            <h4 className="text-xs font-bold tracking-wider text-white uppercase font-display">
-              {customerCareTitle}
-            </h4>
-            <ul className="flex flex-col gap-1.5 text-xs text-zinc-400">
-              {customerCareLinks.map((l) => (
-                <li key={l.id}>
-                  {l.href.startsWith("/") ? (
-                    <Link href={l.href} className="hover:text-white transition-colors">
-                      {l.label}
-                    </Link>
-                  ) : (
-                    <a
-                      href={l.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="hover:text-white transition-colors"
-                    >
-                      {l.label}
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-          )}
-
-          {/* Column 4: Our Store */}
+          {/* Column 3: Our Store */}
           {showOurStore && (
           <div className="flex flex-col gap-2.5">
             <h4 className="text-xs font-bold tracking-wider text-white uppercase font-display">

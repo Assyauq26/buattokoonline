@@ -64,7 +64,7 @@ export function ProductCard({
           href={`/product/${product.slug}`}
           className="dj-card-image-link block relative"
         >
-          <div className="dj-card-image relative aspect-[3/4] overflow-hidden bg-[#161616]">
+          <div className="dj-card-image relative aspect-square overflow-hidden bg-[#161616]">
             {product.image ? (
               <Image
                 src={product.image}

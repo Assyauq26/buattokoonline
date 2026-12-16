@@ -126,7 +126,7 @@ export function DarkJeansCatalog({
         previewAssets={previewAssets}
       />
 
-      <DarkJeansClosing config={config} />
+      <DarkJeansClosing config={config} preview={preview} previewAssets={previewAssets} />
     </div>
   );
 }

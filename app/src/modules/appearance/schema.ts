@@ -339,6 +339,7 @@ export const darkJeansConfigSchema = z
     socialLinks: z.array(socialMediaEntrySchema).max(8).optional(),
     newArrival: darkJeansNewArrivalSchema.optional(),
     promoBanner: darkJeansPromoSchema.optional(),
+    closingBackgroundAssetId: z.string().uuid().nullable().optional(),
     trustFeatures: z
       .object({
         enabled: z.boolean().default(true),
@@ -352,7 +353,8 @@ export const darkJeansConfigSchema = z
         enabled: z.boolean().default(true).optional(),
         showStoreIdentity: z.boolean().default(true).optional(),
         showQuickLinks: z.boolean().default(true).optional(),
-        showCustomerCare: z.boolean().default(true).optional(),
+        // Retained for compatibility with published legacy configurations and rollback.
+        showCustomerCare: z.boolean().default(false).optional(),
         showOurStore: z.boolean().default(true).optional(),
         showLegalLinks: z.boolean().default(true).optional(),
         quickLinksTitle: z.string().max(40).default("Quick Link"),
@@ -425,6 +427,7 @@ export function defaultDarkJeansConfig(): DarkJeansConfig {
     },
     footer: {
       quickLinksTitle: "Quick Link",
+      showCustomerCare: false,
       customerCareTitle: "Customer Care",
       quickLinks: [
         { id: "ql-1", label: "Home", href: "/", visible: true },
@@ -433,13 +436,7 @@ export function defaultDarkJeansConfig(): DarkJeansConfig {
         { id: "ql-4", label: "Wishlist", href: "/wishlist", visible: true },
         { id: "ql-5", label: "Promo", href: "/shop?flash=1", visible: true },
       ],
-      customerCare: [
-        { id: "cc-1", label: "Cara Belanja", href: "/shop", visible: true },
-        { id: "cc-2", label: "Lacak Pesanan", href: "/orders", visible: true },
-        { id: "cc-3", label: "Voucher Promo", href: "/account/vouchers", visible: true },
-        { id: "cc-4", label: "Pusat Bantuan", href: "/account/help", visible: true },
-        { id: "cc-5", label: "Akun Saya", href: "/account", visible: true },
-      ],
+      customerCare: [],
     },
   };
 }

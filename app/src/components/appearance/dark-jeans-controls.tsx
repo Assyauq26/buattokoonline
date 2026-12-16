@@ -1216,7 +1216,7 @@ export function DarkJeansControls({
 
           <div>
             <label className="text-xs text-zinc-600">
-              Teks Kaligrafi / Tanda Tangan Dekoratif (Sisi Kanan)
+              Tagline Penutup (di bawah banner promosi)
             </label>
             <input
               type="text"
@@ -1231,6 +1231,13 @@ export function DarkJeansControls({
               }
             />
           </div>
+
+          <BrandingAssetUploader
+            label="Background Tagline & Shop Now"
+            hint="Unggah gambar asli untuk bagian penutup di bawah voucher. Rekomendasi 2:1 (1536 × 768 px, WebP/JPG/PNG)."
+            assetId={dj.closingBackgroundAssetId}
+            onChange={(id) => mutateDj((cfg) => { cfg.closingBackgroundAssetId = id; })}
+          />
 
           <div className="space-y-3">
             {(dj.trustFeatures?.items || []).map((t, idx) => (
@@ -1413,33 +1420,6 @@ export function DarkJeansControls({
               })
             }
             idPrefix="ql"
-          />
-
-          <FooterLinksEditor
-            sectionLabel="Kolom Customer Care"
-            showSection={dj.footer?.showCustomerCare !== false}
-            onToggleSection={(v) =>
-              mutateDj((cfg) => {
-                cfg.footer ??= defaultDarkJeansConfig().footer!;
-                cfg.footer.showCustomerCare = v;
-              })
-            }
-            title={dj.footer?.customerCareTitle ?? "Customer Care"}
-            onChangeTitle={(v) =>
-              mutateDj((cfg) => {
-                cfg.footer ??= defaultDarkJeansConfig().footer!;
-                cfg.footer.customerCareTitle = v;
-              })
-            }
-            links={dj.footer?.customerCare ?? []}
-            onMutateLinks={(fn) =>
-              mutateDj((cfg) => {
-                cfg.footer ??= defaultDarkJeansConfig().footer!;
-                cfg.footer.customerCare ??= [];
-                fn(cfg.footer.customerCare);
-              })
-            }
-            idPrefix="cc"
           />
 
           {dj.footer?.showLegalLinks !== false && (

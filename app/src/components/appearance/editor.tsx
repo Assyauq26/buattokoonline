@@ -127,7 +127,7 @@ export function AppearanceEditor({
       if(type==="dark-jeans-asset" && draft.themeId==="dark-jeans"){
         try{
           const pb = draft.darkJeans?.promoBanner;
-          if(!id || (pb?.desktopAssetId!==id && pb?.mobileAssetId!==id)) throw Error();
+          if(!id || (pb?.desktopAssetId!==id && pb?.mobileAssetId!==id && draft.darkJeans?.closingBackgroundAssetId!==id)) throw Error();
           const response=await fetch("/api/v1/admin/store-branding/"+id,{cache:"no-store"});
           if(!response.ok)throw Error();
           const value=await response.arrayBuffer();
