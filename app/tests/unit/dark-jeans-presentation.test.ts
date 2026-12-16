@@ -8,9 +8,14 @@ vi.mock("next/link", () => ({ default: ({ children, href }: React.PropsWithChild
 vi.mock("next/image", () => ({ default: ({ src, alt }: { src: string; alt: string }) => React.createElement("img", { src, alt }) }));
 vi.mock("@/components/storefront/product-card", () => ({ ProductCard: ({ product }: { product: { slug: string } }) => React.createElement("article", { "data-slug": product.slug }) }));
 vi.mock("@/components/storefront/flash-sale-banner", () => ({ FlashSaleBanner: () => React.createElement("div", { "data-campaign": true }) }));
+vi.mock("@/components/storefront/flash-sale-timer", () => ({ FlashSaleTimer: () => React.createElement("span", { "data-testid": "flash-timer" }) }));
 import { DarkJeansHero } from "@/components/dark-jeans/hero";
 import { DarkJeansNewArrival } from "@/components/dark-jeans/new-arrival";
 import { DarkJeansPromoBanner } from "@/components/dark-jeans/promo-banner";
+import { DarkJeansCategoryBar } from "@/components/dark-jeans/category-bar";
+import { DarkJeansFlashSection, DarkJeansReviews } from "@/components/dark-jeans/home-sections";
+import { DarkJeansTrustNewsletter } from "@/components/dark-jeans/trust-newsletter";
+import { defaultDarkJeansConfig, makeDefault } from "@/modules/appearance/schema";
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 const hero = (enabled = true): { config: HeroConfig; version: number } => ({ version: 1, config: { schemaVersion: 1, enabled, autoplaySeconds: 6, slides: [0, 1].map(i => ({ id: `00000000-0000-4000-8000-00000000000${i}`, desktopAssetId: null, mobileAssetId: `00000000-0000-4000-8000-00000000001${i}`, alt: `Seller slide ${i}`, heading: "", description: "", ctaLabel: "", ctaHref: `/shop?slide=${i}`, align: "left", tone: "dark", overlay: 0 })) } });
 describe("Dark Jeans presentation contracts", () => {
@@ -40,5 +45,36 @@ describe("Dark Jeans presentation contracts", () => {
     const view = render(React.createElement(DarkJeansNewArrival, { products }));
     expect(view.container.querySelectorAll('article')).toHaveLength(4);
     expect(view.container.querySelectorAll('[data-slug="one"]')).toHaveLength(1);
+  });
+});
+
+describe("native homepage editorial layout", () => {
+  it("renders actual category names and images and a link to the full directory", () => {
+    const view = render(React.createElement(DarkJeansCategoryBar, { categories: [{ name: "Kategori seller", slug: "seller-category", imageUrl: "/actual.png" }] }));
+    expect(view.getByText("Kategori seller")).toBeTruthy();
+    expect(view.getByTestId("category-seller-category").getAttribute("href")).toBe("/category/seller-category");
+    expect(view.container.querySelector("img")?.getAttribute("src")).toBe("/actual.png");
+    expect(view.getByTestId("category-all").getAttribute("href")).toBe("/category");
+    expect(view.queryByText("Baggy Jeans")).toBeNull();
+  });
+  it("uses the published campaign and real eligible products only", () => {
+    const now = Date.parse("2026-12-16T00:00:00Z");
+    const campaign = { id: "actual", name: "Seller campaign", status: "SCHEDULED", version: 1, startsAt: new Date(now-1000).toISOString(), endsAt: new Date(now+100000).toISOString(), serverNow: now };
+    const product = { id: "actual-product", slug: "seller-product", name: "Seller product", image: null, basePrice: 100000, salePrice: 80000, ratingAvg: 0, reviewCount: 0, variantId: null };
+    const view = render(React.createElement(DarkJeansFlashSection, { campaign, products: [product] }));
+    expect(view.container.querySelector('[data-slug="seller-product"]')).toBeTruthy();
+    expect(view.getByTestId("shop-sale-btn").getAttribute("href")).toBe("/shop?flash=1");
+    view.rerender(React.createElement(DarkJeansFlashSection, { campaign: {...campaign, status: "ENDED"}, products: [product] }));
+    expect(view.container.children).toHaveLength(0);
+  });
+  it("does not fabricate testimonials and respects hidden trust content", () => {
+    const empty = render(React.createElement(DarkJeansReviews, { reviews: [] }));
+    expect(empty.container.children).toHaveLength(0);
+    empty.rerender(React.createElement(DarkJeansReviews, { reviews: [{ id: "verified", rating: 4, name: "Pembeli", body: "Ulasan asli", slug: "seller-product", productName: "Produk seller" }] }));
+    expect(empty.getByText("Ulasan asli")).toBeTruthy();
+    const config = { ...makeDefault(), darkJeans: defaultDarkJeansConfig() };
+    config.darkJeans.trustFeatures = { enabled: true, items: [], signature: "" };
+    const trust = render(React.createElement(DarkJeansTrustNewsletter, { config }));
+    expect(trust.container.children).toHaveLength(0);
   });
 });

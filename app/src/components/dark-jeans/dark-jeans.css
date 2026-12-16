@@ -592,3 +592,6 @@
   .dark-jeans .dj-home-category-tile { grid-template-columns:36px minmax(0,1fr) 18px; }
   .dark-jeans .dj-home-category-image { width:36px; }
 }
+
+/* Limit the compact mobile Flash Sale preview to its first row; the full campaign remains available via Lihat Semua. */
+@media(max-width:767px) { .dark-jeans .dj-home-flash-products > article:nth-child(n+3) { display:none; } }

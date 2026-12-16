@@ -38,7 +38,8 @@ export function DarkJeansReviews({reviews, storeName}: { reviews: HomeReview[]; 
 
 export function DarkJeansClosing({config}: {config?: StoreAppearanceV1}) {
   if (!config) return null;
-  const title = config.identity.tagline || config.darkJeans?.trustFeatures?.signature;
+  const trust = config.darkJeans?.trustFeatures;
+  const title = config.identity.tagline || (trust?.enabled !== false ? trust?.signature : undefined);
   const arrival = config.darkJeans?.newArrival;
   if (!title && !config.identity.description) return null;
   return <section className="dj-home-closing"><div className="dj-container">

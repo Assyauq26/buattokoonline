@@ -41,17 +41,10 @@ export function DarkJeansTrustNewsletter({
     return null;
   }
 
-  const items = trustCfg?.items !== undefined
-    ? trustCfg.items.filter((i) => i.visible)
-    : [
-        { id: "t-1", icon: "diamond", title: "Premium Quality", description: "Kualitas terbaik" },
-        { id: "t-2", icon: "shield", title: "Secure Payment", description: "Transaksi aman" },
-        { id: "t-3", icon: "truck", title: "Fast Delivery", description: "Pengiriman cepat" },
-        { id: "t-4", icon: "headset", title: "24/7 Support", description: "Bantuan pelanggan" },
-      ];
+  const items = (trustCfg?.items ?? []).filter((i) => i.visible).sort((a,b) => a.order - b.order);
 
   const signature = trustCfg?.signature ?? "";
-  if (items.length === 0 && !signature) return null;
+  if (items.length === 0) return null;
 
   return (
     <section className="dj-trust-section w-full">
