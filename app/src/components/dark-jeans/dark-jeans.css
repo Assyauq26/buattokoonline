@@ -431,10 +431,6 @@
 @media(min-width:1024px) { .dark-jeans .dj-header .dj-mobile-only { display:none; } }
 @media(max-width:1023px) {
  .dark-jeans .dj-header .dj-desktop-only { display:none; }
- .dark-jeans .dj-header-inner { min-height:62px;position:relative;gap:4px; }
- .dark-jeans .dj-header-brand { position:absolute;left:50%;transform:translateX(-50%);max-width:calc(100% - 244px);justify-content:center; }
- .dark-jeans .dj-header-brand > a { max-width:100%; }
- .dark-jeans .dj-header-brand span { overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
  .dark-jeans .dj-header-actions { margin-left:auto;gap:4px; }
  .dark-jeans .dj-arrivals-products { display:flex;overflow-x:auto;scroll-snap-type:x proximity;gap:9px;scrollbar-width:thin;padding-bottom:5px; }
  .dark-jeans .dj-arrivals-products > article { flex:0 0 172px;scroll-snap-align:start; }
@@ -557,10 +553,6 @@
 @media(max-width:1023px) {
   .dark-jeans .dj-home-category-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .dark-jeans .dj-home .dj-arrivals-products,.dark-jeans .dj-home-flash-products { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .dark-jeans .dj-shell[data-home-page="true"] .dj-header-brand { position:static; transform:none; max-width:calc(100% - 140px); justify-content:flex-start; }
-  .dark-jeans .dj-shell[data-home-page="true"] .dj-header-inner { gap:8px; min-height:58px; }
-  .dark-jeans .dj-shell[data-home-page="true"] .dj-header .dj-home-account { display:none; }
-  .dark-jeans .dj-shell[data-home-page="true"] .dj-header-brand img { max-height:42px; }
 }
 @media(max-width:767px) {
   .dark-jeans .dj-home .dj-container { width:calc(100% - 28px); }
@@ -625,3 +617,10 @@
   .dark-jeans .dj-home-closing[data-has-background="true"] .dj-home-gold-button { min-height:38px; padding-inline:12px; font-size:11px; }
 }
 
+
+
+/* Mobile header geometry comes from the shared storefront component. */
+@media(max-width:1023px) {
+  .dark-jeans .dj-header { border:0; box-shadow:none; }
+  .dark-jeans .dj-header > .dj-header-inner { display:none; }
+}

@@ -22,6 +22,7 @@ import {
   InstagramIcon,
   YouTubeIcon,
 } from "./icons";
+import { MobileStoreHeader } from "@/components/storefront/mobile-store-header";
 import { StoreLogo, useAppearance } from "@/components/appearance/context";
 import { safeFooterHref } from "@/modules/appearance/schema";
 import { CART_COUNT_EVENT } from "@/modules/cart/cart-events";
@@ -227,20 +228,20 @@ export function DarkJeansShell({
       )}
 
       {/* 2. STICKY MAIN HEADER ONLY (Sticky at top: 0) */}
-      <header className="dj-header sticky top-0 z-50 bg-[var(--dj-bg)]/90 backdrop-blur-md border-b border-white/10">
+      <header data-logo-position={config.identity.position} className="dj-header sticky top-0 z-50 bg-[var(--dj-bg)]/90 backdrop-blur-md border-b border-white/10">
+        <MobileStoreHeader
+          leading={<button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="Buka navigasi menu"><Menu size={20} aria-hidden="true" /></button>}
+          actions={<>
+            {config.header.search && <button type="button" onClick={() => setMobileSearchOpen(!mobileSearchOpen)} aria-label="Cari produk"><Search size={20} aria-hidden="true" /></button>}
+            <Link href="/cart" className="relative" aria-label={`Keranjang belanja, ${units} item`}>
+              <ShoppingBag size={20} aria-hidden="true" />
+              {units > 0 && <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-[#D9AC61] px-1 text-[10px] font-bold text-black">{units}</span>}
+            </Link>
+          </>}
+        />
         <div className="dj-container dj-header-inner">
           
-          {/* MOBILE LEFT: Hamburger Menu Toggle */}
-          <button
-            type="button"
-            className="dj-mobile-only lg:hidden dj-icon-btn !w-9 !h-9 text-zinc-300"
-            onClick={() => setMobileMenuOpen(true)}
-            aria-label="Buka navigasi menu"
-          >
-            <Menu size={18} />
-          </button>
-
-          {/* STORE LOGO / BRAND (Left on Desktop, Centered independently on Mobile) */}
+          {/* DESKTOP STORE LOGO / BRAND */}
           <div className="dj-header-brand flex items-center">
             <Link href="/" className="flex items-center gap-2 group">
               {config?.identity?.logoAssetId ? (
@@ -302,16 +303,6 @@ export function DarkJeansShell({
                 <Search size={15} />
               </button>
             </form>
-
-            {/* Mobile Search Toggle Button */}
-            <button
-              type="button"
-              className="dj-mobile-only lg:hidden dj-icon-btn !w-9 !h-9 text-zinc-300"
-              onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
-              aria-label="Cari produk"
-            >
-              <Search size={17} />
-            </button>
 
             {config?.header?.wishlist && <Link href="/wishlist" aria-label="Wishlist saya" className="dj-desktop-only hidden lg:inline-flex dj-icon-btn"><Heart size={17} /></Link>}
             {/* Customer Account Button */}
@@ -577,3 +568,4 @@ export function DarkJeansShell({
     </div>
   );
 }
+
