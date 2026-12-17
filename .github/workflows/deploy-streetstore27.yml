@@ -140,7 +140,7 @@ jobs:
               -o UserKnownHostsFile="$session/known_hosts" \
               -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519 \
               -o ConnectTimeout=20 -o ServerAliveInterval=30 -o ServerAliveCountMax=8 \
-              streetstoredeploy@43.173.20.10 "$remote"
+              streetstoredeploy@43.173.20.10 "$remote" 2>&1 | tee -a "$session/diagnostics.log"
           }
           set +e
           run_remote "check $CURRENT"
@@ -157,4 +157,24 @@ jobs:
             *) status='FAILED — check VPS health and journal' ;;
           esac
           printf '### StreetStore27 %s\n\n**%s**\n' "$MODE" "$status" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -s "$session/diagnostics.log" ]]; then
+            {
+              printf '\n#### VPS diagnostics\n\n```text\n'
+              # Only allow known fixed markers and strictly numeric aggregate diagnostics.
+              grep -E \
+                -e '^STREETSTORE27_(DIAGNOSTICS_VERSION 1)$' \
+                -e '^STREETSTORE27_(PHASE (TARGET_VALIDATION|RUNTIME_CONFIGURATION|APP_HEALTH|PUBLIC_HEALTH|PAYMENT_RUNTIME|GATEWAY_HEALTH|DISK_CHECK|DOCKER_USAGE|SOURCE_CHECKOUT|MIGRATION_VERSION_CHECK|ROLLBACK_IMAGE_CHECK|GATEWAY_LEDGER_CHECK|GATEWAY_BUILD|APP_BUILD|SOURCE_INTEGRITY|BACKUP_RESTORE_VERIFICATION|PRE_CUTOVER_CHECK|CUTOVER|POST_CUTOVER_CHECK|ROLLBACK))$' \
+                -e '^STREETSTORE27_(DISK free_mib=[0-9]+ total_mib=[0-9]+ required_mib=[0-9]+ ready=(yes|no))$' \
+                -e '^STREETSTORE27_(DOCKER_USAGE (IMAGES|CONTAINERS|VOLUMES|BUILD_CACHE) size=[0-9]+(\.[0-9]+)?(B|kB|KB|MB|GB|TB) reclaimable=[0-9]+(\.[0-9]+)?(B|kB|KB|MB|GB|TB)(\([0-9]+%\))?)$' \
+                -e '^STREETSTORE27_(DOCKER_USAGE_UNAVAILABLE|HEALTH (app|public|payment_runtime|gateway)=ok|CHECKOUT_PRESERVED (live|off))$' \
+                -e '^STREETSTORE27_(PREFLIGHT_SUCCESS [0-9a-f]{40}|DEPLOY_SUCCESS [0-9a-f]{40})$' \
+                -e '^STREETSTORE27_((DEPLOY_REASON|CUTOVER_REASON) (CHECKOUT_MODE_INVALID|GATEWAY_MAINTENANCE_REQUIRED|RUNTIME_FINGERPRINT_INVALID|RUNTIME_FINGERPRINT_CHANGED|COMPOSE_DRIFT|RUNTIME_ENV_DRIFT|GATEWAY_REPLACED|HOST_IDENTITY_MISMATCH|STORE_INSTALLATION_INVALID|TENANT_IDENTITY_MISMATCH|APP_ORIGIN_MISMATCH|CURRENT_SHA_MISMATCH|MIGRATION_INVENTORY_INVALID|SOURCE_DIRECTORY_INVALID|SOURCE_ORIGIN_MISMATCH|CANDIDATE_SHA_MISMATCH|NO_SOURCE_CHANGES|RESTRICTED_PATH_CHANGED|GATEWAY_CONTAINER_MISSING|GATEWAY_UNHEALTHY|LEDGER_MOUNT_INVALID|LEDGER_DATABASE_MISSING|LEDGER_BACKUP_INVALID|MANAGER_DIRECTORY_INVALID|DISK_FREE_BELOW_MINIMUM|MIGRATION_INVENTORY_CHANGED|PRODUCT_VERSION_CHANGED|APP_SERVICE_MISSING|APP_ROLLBACK_IMAGE_MISSING|NO_DEPLOYABLE_CHANGES|APP_ENV_LAYOUT_INVALID|CHECKOUT_MODE_CHANGED|SOURCE_ARCHIVE_HASH_FAILED|UNCLASSIFIED))$' \
+                -e '^STREETSTORE27_(DEPLOY_ROLLED_BACK|DEPLOY_FAILED: rollback requires operator)$' \
+                "$session/diagnostics.log" || true
+              printf '```\n'
+              if ! grep -qxF 'STREETSTORE27_DIAGNOSTICS_VERSION 1' "$session/diagnostics.log"; then
+                printf '\nDetailed diagnostics require the reviewed v1 helper installed on the VPS (or successful authentication). Existing protections remain active.\n'
+              fi
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           exit "$rc"
