@@ -6,6 +6,7 @@ import { ProductCard, type ProductCardData } from "@/components/storefront/produ
 import { FlashSaleTimer } from "@/components/storefront/flash-sale-timer";
 import { campaignState, type CampaignClock } from "@/modules/promotions/campaign.validation";
 import { safeFooterHref, type StoreAppearanceV1 } from "@/modules/appearance/schema";
+import { TAGLINE_FONTS } from "@/modules/appearance/tagline-fonts";
 
 export type HomeReview = { id: string; rating: number; body: string; name: string; slug: string; productName: string };
 export function DarkJeansFlashSection({campaign, products, wishlistIds, preview = false}: {
@@ -47,7 +48,7 @@ export function DarkJeansClosing({config, preview = false, previewAssets, promoB
   const id = config.darkJeans?.closingBackgroundAssetId;
   const background = id ? (preview ? previewAssets?.[id] : `/api/v1/store-branding/${id}`) : undefined;
   const closing = <section className="dj-home-closing" data-has-background={background ? "true" : undefined}><div className="dj-container"><div className="dj-home-closing-copy">
-    {title && <h2>{title}</h2>}
+    {title && <h2 style={TAGLINE_FONTS[config.darkJeans?.closingTaglineFont ?? "default"].style}>{title}</h2>}
     {config.identity.description && <p>{config.identity.description}</p>}
     <Link className="dj-btn-pill dj-home-gold-button" href={arrival?.ctaHref && safeFooterHref(arrival.ctaHref) && arrival.ctaHref.startsWith("/") ? arrival.ctaHref : "/shop"}><ShoppingCart size={19} aria-hidden="true" /> {arrival?.ctaLabel || "Belanja Sekarang"} <ArrowRight size={17} aria-hidden="true" /></Link>
   </div></div></section>;
@@ -60,3 +61,4 @@ export function DarkJeansClosing({config, preview = false, previewAssets, promoB
     {closing}
   </div>;
 }
+

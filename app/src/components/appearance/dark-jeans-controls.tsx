@@ -13,6 +13,7 @@ import {
 import { readDarkJeansVouchers } from "@/modules/appearance/dark-jeans-actions";
 import type { PublicPromoVoucher } from "@/modules/promotions/dark-jeans-voucher";
 import type { Change } from "./controls";
+import { TAGLINE_FONT_IDS, TAGLINE_FONTS, type TaglineFont } from "@/modules/appearance/tagline-fonts";
 
 const inputClass =
   "mt-1 min-h-11 w-full rounded-xl border border-zinc-300 bg-white px-3 text-sm text-zinc-900 focus:border-zinc-600 focus:outline-none focus:ring-0";
@@ -1232,6 +1233,17 @@ export function DarkJeansControls({
             />
           </div>
 
+          <label className="block text-xs text-zinc-600">
+            Font Tagline Penutup
+            <select
+              value={dj.closingTaglineFont ?? "default"}
+              className={inputClass}
+              onChange={(e) => mutateDj((cfg) => { cfg.closingTaglineFont = e.target.value as TaglineFont; })}
+            >
+              {TAGLINE_FONT_IDS.map((id) => <option key={id} value={id}>{TAGLINE_FONTS[id].label}</option>)}
+            </select>
+          </label>
+
           <BrandingAssetUploader
             label="Background Tagline & Shop Now"
             hint="Unggah gambar asli untuk bagian penutup di bawah voucher. Rekomendasi 2:1 (1536 × 768 px, WebP/JPG/PNG)."
@@ -1496,3 +1508,4 @@ export function DarkJeansControls({
     </div>
   );
 }
+
