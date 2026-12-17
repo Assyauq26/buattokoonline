@@ -75,6 +75,36 @@ Negative test: send an invalid command and verify nothing changes. Never trigger
 
 For an app-only release, do not toggle checkout. The helper preserves existing live/off mode. Gateway backend changes require an explicit maintenance window with checkout off. After merging this controller update on main, install the exact reviewed helper separately on the VPS under the operation lock, after backing up the previous helper. GitHub alone does not replace it. Run preflight while checkout remains live and look for STREETSTORE27_CHECKOUT_PRESERVED live followed by STREETSTORE27_PREFLIGHT_SUCCESS. Existing real-payment verification flags are never changed by this helper.
 
+## Read-only diagnostics (helper v1)
+
+The workflow's job summary includes only recognized safe diagnostic markers. An
+authenticated preflight reports the installed SHA, app/public/payment/gateway health,
+free and total MiB on the store filesystem, and aggregate Docker images, containers,
+volumes and build-cache usage. It never lists container names, volume names, image
+tags, environment variables, provider payloads or raw exception messages.
+
+- `STREETSTORE27_DISK ... required_mib=6144 ready=no` means the existing 6 GiB
+  free-space deployment guard will block a deployment. Preflight remains read-only
+  and can succeed while reporting insufficient space. The deploy operation checks
+  disk space again under the lock.
+- `STREETSTORE27_DEPLOY_REASON DISK_FREE_BELOW_MINIMUM` confirms a disk-space
+  block. Other fixed reason codes identify existing safety guard failures.
+  `UNCLASSIFIED` means consult the last `STREETSTORE27_PHASE` marker and trusted
+  root-only diagnostics; it does not reveal the underlying exception.
+- `STREETSTORE27_DOCKER_USAGE_UNAVAILABLE` means the optional aggregate Docker
+  report could not be obtained. No automated cleanup or prune is performed; review
+  rollback images, persistent volumes and other tenants before any cleanup.
+- `STREETSTORE27_CUTOVER_REASON` precedes rollback attempts. Only the terminal
+  result and exit code establish whether rollback succeeded.
+
+The new summary tolerates the older helper, but detailed diagnostics require
+`STREETSTORE27_DIAGNOSTICS_VERSION 1`. Updating the workflow alone cannot replace
+the independently installed root helper. After reviewing CI and merging the
+controller PR, an authorized operator must back up the previous helper and install
+the exact reviewed version under the existing operation lock, as above. Then run
+an approved preflight against the actual live SHA before retrying deployment. Do
+not change the SSH restrictions, checkout mode, deployment approval or database.
+
 ## Known safe failures
 
 Wrong current SHA; non-descendant candidate; failed/missing CI; missing approval switch/SSH secrets; wrong host/domain; changed migration inventory, Prisma/installer/Compose files; missing persistent gateway ledger volume; low disk; restore or health check failure.

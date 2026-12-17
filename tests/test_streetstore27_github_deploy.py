@@ -1,11 +1,14 @@
 """Pure, no-network regression tests for GitHub Actions deployment guards."""
 import base64
+import contextlib
+import io
 import importlib.util
 import json
 from pathlib import Path
 import sys
 import sqlite3
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -206,6 +209,62 @@ class DeployGuardTests(unittest.TestCase):
                   mock.patch("socket.gethostname", return_value=deploy.HOSTNAME)):
                 with self.assertRaisesRegex(RuntimeError, "Production SHA changed"):
                     deploy.required_target(Core, NEW)
+
+
+class DeployDiagnosticsTests(unittest.TestCase):
+    def test_disk_reports_exact_threshold_without_mutations(self):
+        for free, expected in [(deploy.MINIMUM_FREE_BYTES - 1, "no"),
+                               (deploy.MINIMUM_FREE_BYTES, "yes")]:
+            with self.subTest(free=free), mock.patch.object(
+                deploy.shutil, "disk_usage", return_value=SimpleNamespace(
+                    free=free, total=32 * 1024**3)
+            ) as usage, contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(deploy.report_disk_space(), free)
+                usage.assert_called_once_with(deploy.ROOT)
+                self.assertEqual(
+                    out.getvalue().strip(),
+                    f"STREETSTORE27_DISK free_mib={free // deploy.MIB} "
+                    f"total_mib=32768 required_mib=6144 ready={expected}",
+                )
+
+    def test_docker_aggregate_only_and_read_only_command(self):
+        rows = [
+            {"Type": "Images", "Size": "12.3GB", "Reclaimable": "5GB (40%)",
+             "Name": "PRIVATE_IMAGE"},
+            {"Type": "Local Volumes", "Size": "2 GB", "Reclaimable": "0B (0%)"},
+            {"Type": "Containers", "Size": "PRIVATE_SIZE", "Reclaimable": "2GB"},
+            {"Type": "Build Cache", "Size": "1GB\\nPRIVATE", "Reclaimable": "2GB"},
+            {"Type": "PRIVATE_TYPE", "Size": "1GB", "Reclaimable": "1GB"},
+        ]
+        core = mock.Mock()
+        core.run.return_value = "\n".join(json.dumps(row) for row in rows)
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            deploy.report_docker_usage(core)
+        core.run.assert_called_once_with(
+            ["docker", "system", "df", "--format", "{{json .}}"], timeout=30)
+        self.assertEqual(out.getvalue().splitlines(), [
+            "STREETSTORE27_DOCKER_USAGE IMAGES size=12.3GB reclaimable=5GB(40%)",
+            "STREETSTORE27_DOCKER_USAGE VOLUMES size=2GB reclaimable=0B(0%)",
+        ])
+
+    def test_docker_diagnostic_error_is_nonfatal_and_redacted(self):
+        for effect in [RuntimeError("PRIVATE_TOKEN"), None]:
+            with self.subTest(effect=type(effect).__name__):
+                core = mock.Mock()
+                core.run.side_effect = effect
+                core.run.return_value = "PRIVATE_INVALID_RESPONSE"
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    deploy.report_docker_usage(core)
+                self.assertEqual(out.getvalue().strip(),
+                                 "STREETSTORE27_DOCKER_USAGE_UNAVAILABLE")
+
+    def test_failure_codes_only_allow_explicit_static_guards(self):
+        self.assertEqual(deploy.failure_code(deploy.DeploymentBlocked(
+            "DISK_FREE_BELOW_MINIMUM", "PRIVATE_DETAIL")), "DISK_FREE_BELOW_MINIMUM")
+        for error in [RuntimeError("DISK_FREE_BELOW_MINIMUM"),
+                      RuntimeError("PRIVATE_TOKEN"),
+                      deploy.DeploymentBlocked("PRIVATE_CODE", "PRIVATE_DETAIL")]:
+            self.assertEqual(deploy.failure_code(error), "UNCLASSIFIED")
 
 
 if __name__ == "__main__":
