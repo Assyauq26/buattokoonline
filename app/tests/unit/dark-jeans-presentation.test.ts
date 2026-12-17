@@ -9,6 +9,7 @@ vi.mock("next/image", () => ({ default: ({ src, alt }: { src: string; alt: strin
 vi.mock("@/components/storefront/product-card", () => ({ ProductCard: ({ product }: { product: { slug: string } }) => React.createElement("article", { "data-slug": product.slug }) }));
 vi.mock("@/components/storefront/flash-sale-banner", () => ({ FlashSaleBanner: () => React.createElement("div", { "data-campaign": true }) }));
 vi.mock("@/components/storefront/flash-sale-timer", () => ({ FlashSaleTimer: () => React.createElement("span", { "data-testid": "flash-timer" }) }));
+vi.mock("@/modules/appearance/dark-jeans-actions", () => ({ readDarkJeansVouchers: async () => [] }));
 import { DarkJeansHero } from "@/components/dark-jeans/hero";
 import { DarkJeansNewArrival } from "@/components/dark-jeans/new-arrival";
 import { DarkJeansPromoBanner } from "@/components/dark-jeans/promo-banner";
@@ -16,7 +17,44 @@ import { DarkJeansCategoryBar } from "@/components/dark-jeans/category-bar";
 import { DarkJeansFlashSection, DarkJeansReviews, DarkJeansClosing } from "@/components/dark-jeans/home-sections";
 import { DarkJeansTrustNewsletter } from "@/components/dark-jeans/trust-newsletter";
 import { defaultDarkJeansConfig, makeDefault, parseAppearance } from "@/modules/appearance/schema";
+import { TAGLINE_FONT_IDS, TAGLINE_FONTS } from "@/modules/appearance/tagline-fonts";
+import { DarkJeansControls } from "@/components/appearance/dark-jeans-controls";
 afterEach(() => { cleanup(); vi.useRealTimers(); });
+describe("closing tagline font settings", () => {
+  it("lets the seller change the font through the existing appearance draft", () => {
+    const config = parseAppearance({ ...makeDefault(), darkJeans: defaultDarkJeansConfig() });
+    const change = (mutate: (draft: typeof config) => void) => { mutate(config); };
+    const view = render(React.createElement(DarkJeansControls, { draft: config, change }));
+    fireEvent.click(view.getByRole("button", { name: "Keunggulan" }));
+    const select = view.getByLabelText("Font Tagline Penutup");
+    fireEvent.change(select, { target: { value: "georgia" } });
+    const saved = parseAppearance(JSON.parse(JSON.stringify(config)));
+    expect(saved.darkJeans?.closingTaglineFont).toBe("georgia");
+    view.rerender(React.createElement(DarkJeansControls, { draft: saved, change }));
+    expect((view.getByLabelText("Font Tagline Penutup") as HTMLSelectElement).value).toBe("georgia");
+  });
+  it("preserves the legacy style when no font is configured", () => {
+    const config = parseAppearance({ ...makeDefault(), darkJeans: defaultDarkJeansConfig() });
+    const view = render(React.createElement(DarkJeansClosing, { config }));
+    expect(view.container.querySelector("h2")?.style.fontStyle).toBe("italic");
+    expect(config.darkJeans?.closingTaglineFont).toBeUndefined();
+  });
+  it.each(TAGLINE_FONT_IDS)("persists and renders %s in live and preview", (font) => {
+    const config = parseAppearance(JSON.parse(JSON.stringify({ ...makeDefault(), darkJeans: { ...defaultDarkJeansConfig(), closingTaglineFont: font } })));
+    expect(config.darkJeans?.closingTaglineFont).toBe(font);
+    const view = render(React.createElement(DarkJeansClosing, { config }));
+    const heading = view.container.querySelector("h2")!;
+    expect(heading.style.fontStyle).toBe(TAGLINE_FONTS[font].style.fontStyle);
+    expect(heading.getAttribute("style")).toContain("font-family:");
+    const liveStyle = heading.getAttribute("style");
+    view.rerender(React.createElement(DarkJeansClosing, { config, preview: true }));
+    expect(view.container.querySelector("h2")?.getAttribute("style")).toBe(liveStyle);
+    expect(view.container.querySelector("a")?.getAttribute("style")).toBeNull();
+  });
+  it("rejects font values outside the supported choices", () => {
+    expect(() => parseAppearance({ ...makeDefault(), darkJeans: { ...defaultDarkJeansConfig(), closingTaglineFont: "url(https://external.invalid/font)" } })).toThrow();
+  });
+});
 const hero = (enabled = true): { config: HeroConfig; version: number } => ({ version: 1, config: { schemaVersion: 1, enabled, autoplaySeconds: 6, slides: [0, 1].map(i => ({ id: `00000000-0000-4000-8000-00000000000${i}`, desktopAssetId: null, mobileAssetId: `00000000-0000-4000-8000-00000000001${i}`, alt: `Seller slide ${i}`, heading: "", description: "", ctaLabel: "", ctaHref: `/shop?slide=${i}`, align: "left", tone: "dark", overlay: 0 })) } });
 describe("Dark Jeans presentation contracts", () => {
   it("keeps mobile-only seller artwork, its CTA and hook order when visibility changes", () => {
@@ -103,3 +141,4 @@ it("places the seller's closing background behind both the voucher and closing c
   expect(view.getByText("Voucher")).toBeTruthy();
   expect(view.container.querySelector(".dj-home-closing")).toBeNull();
 });
+

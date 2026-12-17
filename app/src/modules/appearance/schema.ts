@@ -1,5 +1,6 @@
 import { normalizeWhatsApp } from "../../lib/store-contact";
 import { z } from "zod";
+import { TAGLINE_FONT_IDS } from "./tagline-fonts";
 
 export const HEX = z
   .string()
@@ -340,6 +341,7 @@ export const darkJeansConfigSchema = z
     newArrival: darkJeansNewArrivalSchema.optional(),
     promoBanner: darkJeansPromoSchema.optional(),
     closingBackgroundAssetId: z.string().uuid().nullable().optional(),
+    closingTaglineFont: z.enum(TAGLINE_FONT_IDS).optional(),
     trustFeatures: z
       .object({
         enabled: z.boolean().default(true),
@@ -702,3 +704,4 @@ export function makeDefault(): StoreAppearanceV1 {
   });
   return parseAppearance(v);
 }
+
