@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, ShoppingCart, Star, UserRound, Zap } from "lucide-react";
 import { ProductCard, type ProductCardData } from "@/components/storefront/product-card";
@@ -36,17 +36,27 @@ export function DarkJeansReviews({reviews, storeName}: { reviews: HomeReview[]; 
   </section>;
 }
 
-export function DarkJeansClosing({config, preview = false, previewAssets}: {config?: StoreAppearanceV1; preview?: boolean; previewAssets?: Record<string, string>}) {
-  if (!config) return null;
+export function DarkJeansClosing({config, preview = false, previewAssets, promoBanner}: {
+  config?: StoreAppearanceV1; preview?: boolean; previewAssets?: Record<string, string>; promoBanner?: ReactNode;
+}) {
+  if (!config) return <>{promoBanner}</>;
   const trust = config.darkJeans?.trustFeatures;
   const title = config.identity.tagline || (trust?.enabled !== false ? trust?.signature : undefined);
   const arrival = config.darkJeans?.newArrival;
-  if (!title && !config.identity.description) return null;
+  if (!title && !config.identity.description) return <>{promoBanner}</>;
   const id = config.darkJeans?.closingBackgroundAssetId;
   const background = id ? (preview ? previewAssets?.[id] : `/api/v1/store-branding/${id}`) : undefined;
-  return <section className="dj-home-closing" data-has-background={background ? "true" : undefined} style={background ? { backgroundImage: `url("${background}")` } : undefined}><div className="dj-container"><div className="dj-home-closing-copy">
+  const closing = <section className="dj-home-closing" data-has-background={background ? "true" : undefined}><div className="dj-container"><div className="dj-home-closing-copy">
     {title && <h2>{title}</h2>}
     {config.identity.description && <p>{config.identity.description}</p>}
     <Link className="dj-btn-pill dj-home-gold-button" href={arrival?.ctaHref && safeFooterHref(arrival.ctaHref) && arrival.ctaHref.startsWith("/") ? arrival.ctaHref : "/shop"}><ShoppingCart size={19} aria-hidden="true" /> {arrival?.ctaLabel || "Belanja Sekarang"} <ArrowRight size={17} aria-hidden="true" /></Link>
   </div></div></section>;
+
+  if (!background) return <>{promoBanner}{closing}</>;
+
+  return <div className="dj-home-finale">
+    <div className="dj-home-finale-background" aria-hidden="true" style={{ backgroundImage: `url("${background}")` }} />
+    {promoBanner}
+    {closing}
+  </div>;
 }

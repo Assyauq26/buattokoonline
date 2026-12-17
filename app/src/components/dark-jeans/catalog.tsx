@@ -116,17 +116,20 @@ export function DarkJeansCatalog({
       <DarkJeansTrustNewsletter config={config} />
       <DarkJeansReviews reviews={reviews} storeName={config?.identity.name} />
 
-      {/* 4. Special Promo Banner (Full Background Artwork) */}
-      <DarkJeansPromoBanner
-        campaign={campaign}
-        showFlashStrip={false}
-        promoVoucher={promoVoucher}
-        config={config?.darkJeans?.promoBanner}
+      {/* 4. Voucher and closing copy share the seller's closing artwork. */}
+      <DarkJeansClosing
+        config={config}
         preview={preview}
         previewAssets={previewAssets}
+        promoBanner={<DarkJeansPromoBanner
+          campaign={campaign}
+          showFlashStrip={false}
+          promoVoucher={promoVoucher}
+          config={config?.darkJeans?.promoBanner}
+          preview={preview}
+          previewAssets={previewAssets}
+        />}
       />
-
-      <DarkJeansClosing config={config} preview={preview} previewAssets={previewAssets} />
     </div>
   );
 }

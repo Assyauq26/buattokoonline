@@ -80,15 +80,26 @@ describe("native homepage editorial layout", () => {
   });
 });
 
-it("renders the seller's closing background and uses the authorized preview asset", () => {
+it("places the seller's closing background behind both the voucher and closing copy", () => {
   const id="00000000-0000-4000-8000-000000000123";
   const config = parseAppearance({ ...makeDefault(), themeId:"dark-jeans", darkJeans:{...defaultDarkJeansConfig(),closingBackgroundAssetId:id} });
-  const view=render(React.createElement(DarkJeansClosing,{config}));
-  const section=view.container.querySelector<HTMLElement>(".dj-home-closing")!;
-  expect(section.style.backgroundImage).toContain("/api/v1/store-branding/"+id);
+  const promoBanner = React.createElement("section",{className:"dj-promo-section"},"Voucher");
+  const view=render(React.createElement(DarkJeansClosing,{config,promoBanner}));
+  const finale=view.container.querySelector<HTMLElement>(".dj-home-finale")!;
+  const background=finale.querySelector<HTMLElement>(".dj-home-finale-background")!;
+  expect(background.style.backgroundImage).toContain("/api/v1/store-branding/"+id);
+  expect(background.getAttribute("aria-hidden")).toBe("true");
+  expect(finale.querySelector(".dj-promo-section")).toBeTruthy();
+  expect(finale.querySelector(".dj-home-closing")).toBeTruthy();
   expect(view.container.querySelector("a")?.getAttribute("href")).toBe("/shop");
-  view.rerender(React.createElement(DarkJeansClosing,{config,preview:true}));
-  expect(section.style.backgroundImage).toBe("");
-  view.rerender(React.createElement(DarkJeansClosing,{config,preview:true,previewAssets:{[id]:"blob:preview-asset"}}));
-  expect(section.style.backgroundImage).toContain("blob:preview-asset");
+
+  view.rerender(React.createElement(DarkJeansClosing,{config,promoBanner,preview:true}));
+  expect(view.container.querySelector(".dj-home-finale-background")).toBeNull();
+  expect(view.getByText("Voucher")).toBeTruthy();
+  view.rerender(React.createElement(DarkJeansClosing,{config,promoBanner,preview:true,previewAssets:{[id]:"blob:preview-asset"}}));
+  expect(view.container.querySelector<HTMLElement>(".dj-home-finale-background")?.style.backgroundImage).toContain("blob:preview-asset");
+
+  view.rerender(React.createElement(DarkJeansClosing,{promoBanner}));
+  expect(view.getByText("Voucher")).toBeTruthy();
+  expect(view.container.querySelector(".dj-home-closing")).toBeNull();
 });
