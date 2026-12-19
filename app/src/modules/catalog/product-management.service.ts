@@ -367,6 +367,17 @@ export async function createManagedProduct(
   });
 }
 
+/** Check the same create receipt before preparing media for a duplicate retry. */
+export async function readProductCreateReceipt(actor: CatalogActor, value: unknown, ctx: MediaContext) {
+  assertCatalogPermission(actor, PERMISSIONS.PRODUCT_CREATE);
+  const input = parseProduct(value);
+  const payloadHash = savePayloadHash({ operation: "create", input });
+  return transaction(async (tx) => {
+    const receipt = await readSaveReceipt(tx, actor, ctx, payloadHash);
+    return receipt as WriteResult | null;
+  });
+}
+
 export async function updateManagedProduct(
   actor: CatalogActor,
   id: string,
@@ -990,3 +1001,4 @@ export async function attachProductImage(
     };
   });
 }
+
