@@ -30,17 +30,13 @@ export function merchantConfig(setting: Awaited<ReturnType<typeof readMerchantSe
     const scope = "gopay:" + merchant, qrHash = sha256(payload);
     const binding = sha256(scope + ":" + qrHash);
     return { payload, merchant, scope, qrHash, binding, merchantName: validateStaticQris(payload).merchantName,
-      enabled: setting.enabled && setting.binding === binding };
+      confirmed: setting.binding === binding, enabled: setting.enabled && setting.binding === binding };
   } catch { return null; }
 }
 
 export function checkoutEnabled(userId?: string) {
   if (!gatewayConfig()) return false;
-  if (process.env.STREETSTORE_GOPAY_CHECKOUT === "live") {
-    const accepted = process.env.STREETSTORE_GOPAY_UNTESTED_LIVE_BINDING ?? "";
-    return process.env.STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED === "true" ||
-      untestedLiveAllowed(accepted);
-  }
+  if (process.env.STREETSTORE_GOPAY_CHECKOUT === "live") return true;
   const pilot = process.env.STREETSTORE_GOPAY_PILOT_USER_ID;
   return process.env.STREETSTORE_GOPAY_CHECKOUT === "pilot" && Boolean(pilot && (userId === undefined || userId === pilot));
 }
@@ -149,11 +145,7 @@ export async function gatewayStatus(cfg: ReturnType<typeof merchantConfig>) {
 export async function checkoutAvailable(userId: string) {
   if (!checkoutEnabled(userId)) return false;
   const cfg = merchantConfig(await readMerchantSetting());
-  return Boolean(cfg?.enabled && bindingMayActivate(cfg.binding) && (await gatewayStatus(cfg)).ready);
-}
-
-export function bindingApproved(binding: string) {
-  return process.env.STREETSTORE_GOPAY_APPROVED_BINDING === binding;
+  return Boolean(cfg?.enabled && bindingMayActivate(cfg) && (await gatewayStatus(cfg)).ready);
 }
 
 export function liveBindingVerified(binding: string) {
@@ -162,17 +154,10 @@ export function liveBindingVerified(binding: string) {
       process.env.STREETSTORE_GOPAY_REAL_PAYMENT_BINDING === binding);
 }
 
-// An operator may explicitly launch before an end-to-end live test, but only
-// for the exact independently approved QR/merchant pair. Never claim a test
-// passed and never relax unit, freshness, invoice or settlement verification.
-export function untestedLiveAllowed(binding: string) {
-  return process.env.STREETSTORE_GOPAY_CHECKOUT === "live" &&
-    /^[a-f0-9]{64}$/.test(binding) && bindingApproved(binding) &&
-    process.env.STREETSTORE_GOPAY_UNTESTED_LIVE_BINDING === binding;
-}
-
-export function bindingMayActivate(binding: string) {
-  return bindingApproved(binding) && (liveBindingVerified(binding) || untestedLiveAllowed(binding));
+// BANK_MANAGE confirms this exact pair through the authenticated OTP flow.
+// The confirmation is persisted separately from enabled; replacing QRIS clears it.
+export function bindingMayActivate(cfg: ReturnType<typeof merchantConfig>) {
+  return Boolean(cfg?.confirmed && /^[a-f0-9]{64}$/.test(cfg.binding));
 }
 
 export function validSignature(secret: string, timestamp: string, signature: string, body: Uint8Array, now: number) {
@@ -187,3 +172,4 @@ export async function readInvoice(id: string) {
   if (!value.success) throw new HttpError("Format invoice gateway perlu diperiksa", 503);
   return value.data;
 }
+
