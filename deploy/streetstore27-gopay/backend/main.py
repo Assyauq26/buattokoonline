@@ -15,8 +15,8 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from qrismerchantid.core.exceptions import ApiException
 from engine import Engine, Conflict, validate_qr
-from otp_flow import OtpFlow
-from providers import fetch_transactions, scope_for
+from otp_flow import OtpFlow, otp_failure
+from providers import fetch_transactions, scope_for, amount_samples
 
 
 def required(name):
@@ -177,11 +177,15 @@ class OtpChoice(BaseModel):
     merchant_id:str=Field(default='',max_length=128)
     payload:str=Field(default='',max_length=4096)
     offset:int=Field(default=0,ge=0,le=1000)
+    owns_qr:bool=Field(default=False,strict=True)
 
 
 @app.post('/gopay/otp/start',dependencies=[Depends(authorize)])
 def gopay_otp_start(body:OtpStart):
-    validate_qr(body.payload)
+    try:
+        validate_qr(body.payload)
+    except ValueError:
+        raise otp_failure('INVALID_QRIS', 422) from None
     with provider_lock:
         return otp_flow.start(body.owner,body.phone,body.payload)
 
@@ -201,7 +205,28 @@ def gopay_otp_merchants(body:OtpChoice):
 @app.post('/gopay/otp/confirm',dependencies=[Depends(authorize)])
 def gopay_otp_confirm(body:OtpChoice):
     with provider_lock:
-        return otp_flow.confirm(body.owner,body.challenge_id,body.merchant_id,body.payload)
+        return otp_flow.confirm(body.owner,body.challenge_id,body.merchant_id,body.payload,body.owns_qr)
+
+
+class SampleRequest(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    merchant_id:str=Field(pattern=r'^[A-Za-z0-9_-]{1,128}$')
+    payload_hash:str=Field(pattern=r'^[a-f0-9]{64}$')
+
+
+@app.post('/gopay/amount-samples',dependencies=[Depends(authorize)])
+def gopay_amount_samples(body:SampleRequest):
+    # Exact current pair only. This read never changes approval, ledger or
+    # credentials and cannot mark an invoice paid.
+    with provider_lock:
+        p=next((p for p in engine.providers(private=True) if p['provider']=='gopay'),None)
+        if (not p or p['scope']!='gopay:'+body.merchant_id or
+                hashlib.sha256(p['payload'].encode()).hexdigest()!=body.payload_hash):
+            raise HTTPException(409,'Merchant atau QRIS berubah.')
+        try:
+            return amount_samples(p['credentials'])
+        except Exception:
+            raise HTTPException(503,'Sampel transaksi belum tersedia.') from None
 
 
 @app.post('/providers/{provider}',dependencies=[Depends(authorize)])

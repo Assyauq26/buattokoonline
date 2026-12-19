@@ -17,6 +17,7 @@ import { fashionFrame } from "@/modules/catalog/fashion-catalog";
 import { FashionCatalog } from "@/components/fashion/catalog";
 import { DarkJeansCatalog } from "@/components/dark-jeans/catalog";
 import { resolvePromoVoucherById } from "@/modules/promotions/dark-jeans-voucher";
+import { readHomeReviews } from "@/modules/reviews/public-reviews";
 import "./home.css";
 
 export const metadata = { alternates: { canonical: "/" } };
@@ -32,10 +33,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const [categories, featured, latest, wishIds, flash, hero, campaign] =
     await Promise.all([
       listCategories(),
-      listProducts({ featured: true, pageSize: 4, includeTotal: false }),
-      listProducts({ sort: "newest", pageSize: 8, includeTotal: false }),
+      listProducts({ featured: true, pageSize: config.themeId === "dark-jeans" ? config.darkJeans?.newArrival?.displayCount ?? 4 : 4, includeTotal: false }),
+      listProducts({ sort: "newest", pageSize: config.themeId === "dark-jeans" ? Math.max(8, config.darkJeans?.newArrival?.displayCount ?? 4) : 8, includeTotal: false }),
       wishIdsPromise,
-      listProducts({ flashSale: true, pageSize: 1, includeTotal: false }),
+      listProducts({ flashSale: true, pageSize: config.themeId === "dark-jeans" ? 4 : 1, includeTotal: false }),
       getPublishedHero(),
       publicCampaign(),
     ]);
@@ -54,10 +55,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         ? featured.items
         : latest.items.slice(0, config.darkJeans?.newArrival?.displayCount || 4);
     const promo = config.darkJeans?.promoBanner;
-    const promoVoucher =
+    const [promoVoucher, reviews] = await Promise.all([
       promo?.enabled && promo.displayMode === "voucher" && promo.voucherId
-        ? await resolvePromoVoucherById(promo.voucherId)
-        : null;
+        ? resolvePromoVoucherById(promo.voucherId)
+        : Promise.resolve(null),
+      readHomeReviews(),
+    ]);
 
     return (
       <DarkJeansCatalog
@@ -66,6 +69,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         products={darkJeansItems.map(toCardData)}
         wishlistIds={wl}
         campaign={campaign}
+        flashProducts={flash.items.map(toCardData)}
+        reviews={reviews}
         promoVoucher={promoVoucher}
         config={config}
       />

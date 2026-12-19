@@ -276,6 +276,7 @@ export const categoryInputSchema = z.object({
   slug,
   parentId: z.string().max(64).nullable().optional(),
   iconKey: z.string().max(64).nullable().optional(),
+  removeImage: z.boolean().optional(),
   sortOrder: z.number().int().min(0).max(100_000).default(0),
 });
 export type CatalogActor = {

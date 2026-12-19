@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-export function EmailOtpTest({ enabled }: { enabled: boolean }) {
+export function EmailOtpTest({ enabled, standalone = false }: { enabled: boolean; standalone?: boolean }) {
   const [state, setState] = useState<"idle" | "sending" | "accepted" | "error" | "limited">("idle");
 
   async function send() {
@@ -23,7 +23,7 @@ export function EmailOtpTest({ enabled }: { enabled: boolean }) {
       </button>
       <p role="status" className="mt-3 text-sm text-zinc-700">
         {state === "accepted" && "Layanan menerima email uji. Periksa kotak masuk atau folder spam."}
-        {state === "error" && "Email uji gagal dikirim. Coba lagi nanti atau hubungi Buattokosendiri."}
+        {state === "error" && (standalone ? "Email uji gagal dikirim. Periksa SMTP dan identitas pengirim di Brevo." : "Email uji gagal dikirim. Coba lagi nanti atau hubungi Buattokosendiri.")}
         {state === "limited" && "Batas pengiriman Email & OTP Beta tercapai. Email belum dikirim. Coba lagi setelah batas pulih."}
       </p>
     </>

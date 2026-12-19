@@ -224,3 +224,76 @@
   background: #eeeef0;
   color: #3f3f46;
 }
+
+/* One continuous search field rather than a dark input in a white wrapper. */
+.storefront-root[data-theme-active="true"] .customer-orders .customer-order-search {
+  background: var(--store-field);
+  color: var(--store-fieldText);
+  border-color: var(--store-border);
+}
+.storefront-root[data-theme-active="true"] .customer-orders .customer-order-search input {
+  background: transparent;
+  color: inherit;
+  border: 0;
+  box-shadow: none;
+  outline: none;
+}
+.storefront-root[data-theme-active="true"] .customer-orders .customer-order-search button {
+  background: transparent;
+  color: inherit;
+  border-radius: 8px;
+}
+.storefront-root[data-theme-active="true"] .customer-orders .customer-order-search button:not(:disabled):is(:hover, :active) {
+  background: var(--store-surface);
+  color: var(--store-text);
+}
+.storefront-root[data-theme-active="true"] .customer-orders .customer-order-search:focus-within,
+.storefront-root[data-theme-active="true"] .customer-orders .customer-order-search button:focus-visible {
+  outline-color: var(--store-focus);
+}
+.storefront-root[data-theme-active="true"] .customer-orders nav,
+.storefront-root[data-theme-active="true"] .customer-orders :is(.customer-order-list article, .customer-order-note) {
+  border-color: var(--store-border);
+}
+.storefront-root[data-theme-active="true"] .customer-orders nav a {
+  color: var(--store-secondaryText);
+  background: transparent;
+}
+.storefront-root[data-theme-active="true"] .customer-orders nav a:is(:hover, :focus-visible, [aria-current]) {
+  color: var(--store-primary);
+  background: transparent;
+}
+.storefront-root[data-theme-active="true"] .customer-orders nav a[aria-current] {
+  border-color: var(--store-primary);
+}
+.storefront-root[data-theme-active="true"] .customer-orders .customer-order-list article {
+  background: var(--store-card);
+}
+.storefront-root[data-theme-active="true"] .customer-orders .customer-order-image {
+  background: var(--store-surface);
+}
+.storefront-root[data-theme-active="true"] .customer-orders :is(.customer-order-product p, .customer-order-total > span, .customer-order-note, .text-zinc-500) {
+  color: var(--store-secondaryText);
+}
+.storefront-root[data-theme-active="true"] .customer-orders .customer-order-actions a:not(.primary) {
+  background: var(--store-outline);
+  color: var(--store-outlineText);
+  border-color: var(--store-border);
+}
+.storefront-root[data-theme-active="true"] .customer-orders .customer-order-actions a:not(.primary):is(:hover, :focus-visible) {
+  background: var(--store-outlineHover);
+  color: var(--store-outlineText);
+}
+.storefront-root[data-theme-active="true"] .customer-orders .customer-order-actions a.primary {
+  background: var(--store-primary);
+  color: var(--store-primaryText);
+  border-color: var(--store-primary);
+}
+.storefront-root[data-theme-active="true"] .customer-orders .customer-order-actions a.primary:is(:hover, :focus-visible) {
+  background: var(--store-primaryHover);
+  color: var(--store-primaryText);
+}
+.storefront-root[data-theme-active="true"] .customer-orders .customer-order-actions a.primary:active {
+  background: var(--store-primaryPressed);
+  color: var(--store-primaryText);
+}

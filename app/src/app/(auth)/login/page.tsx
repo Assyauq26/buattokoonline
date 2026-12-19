@@ -1,5 +1,8 @@
 import { LoginForm } from "@/components/auth/auth-forms";
 import { whatsappEnabled } from "@/modules/whatsapp/relay";
+import { customerOtpPaused } from "@/modules/auth/customer-otp-policy";
+
+export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Masuk", robots: { index: false } };
 
@@ -9,5 +12,6 @@ type LoginPageProps = {
 
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;
-  return <LoginForm redirectTo={params.redirectTo} passwordReset={params.passwordReset === "success"} whatsapp={whatsappEnabled()} />;
+  const seller = /^\/admin(?:[/?]|$)/.test(params.redirectTo ?? "");
+  return <LoginForm redirectTo={params.redirectTo} passwordReset={params.passwordReset === "success"} whatsapp={(seller || !customerOtpPaused()) && whatsappEnabled()} />;
 }

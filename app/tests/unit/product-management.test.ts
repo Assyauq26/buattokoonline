@@ -24,6 +24,8 @@ const storage = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
 vi.mock("@/lib/storage", () => storage);
+const categoryMedia = vi.hoisted(() => ({saveCategoryImage: vi.fn(), discardUnusedCategoryImage: vi.fn()}));
+vi.mock("@/modules/catalog/category-images", () => categoryMedia);
 import {
   createManagedProduct,
   updateManagedProduct,
@@ -290,5 +292,48 @@ describe("image validation and storage paths", () => {
       }),
     ).rejects.toMatchObject({ status: 404 });
     expect(storage.getObject).not.toHaveBeenCalled();
+  });
+});
+
+describe("category artwork saves", () => {
+  const input = {name:"Celana Jeans",slug:"celana-jeans",iconKey:"baggy-jeans"};
+  const previous = "/api/v1/category-images/00000000-0000-4000-8000-000000000001";
+  const next = "/api/v1/category-images/00000000-0000-4000-8000-000000000002";
+  function setup() {
+    const tx = {category:{findMany:vi.fn().mockResolvedValue([{id:"cat",parentId:null,imageUrl:previous}]),update:vi.fn().mockResolvedValue({id:"cat"}),create:vi.fn().mockResolvedValue({id:"new-cat"})},auditLog:{create:vi.fn()}};
+    db.$transaction.mockImplementation(async fn=>fn(tx));
+    categoryMedia.saveCategoryImage.mockResolvedValue(next);
+    return tx;
+  }
+  it("does not allow an arbitrary client URL and preserves an existing image on ordinary edits", async () => {
+    const tx=setup();
+    await saveCategory(actor,"cat",{...input,imageUrl:"https://external.example/attack"});
+    expect(tx.category.update.mock.calls[0][0].data).not.toHaveProperty("imageUrl");
+    expect(categoryMedia.saveCategoryImage).not.toHaveBeenCalled();
+    expect(categoryMedia.discardUnusedCategoryImage).not.toHaveBeenCalled();
+  });
+  it("attaches a new upload to the existing category in the same category save", async () => {
+    const tx=setup(), image={bytes:new Uint8Array([1]),mime:"image/png"};
+    expect(await saveCategory(actor,"cat",input,image)).toEqual({id:"cat"});
+    expect(tx.category.update.mock.calls[0][0].data.imageUrl).toBe(next);
+    expect(categoryMedia.discardUnusedCategoryImage).toHaveBeenCalledWith(previous);
+  });
+  it("supports new categories with images and explicit fallback to the existing icon", async () => {
+    const tx=setup();
+    await saveCategory(actor,null,input,{bytes:new Uint8Array([1]),mime:"image/png"});
+    expect(tx.category.create.mock.calls[0][0].data.imageUrl).toBe(next);
+    await saveCategory(actor,"cat",{...input,removeImage:true});
+    expect(tx.category.update.mock.calls[0][0].data).toMatchObject({imageUrl:null,iconKey:"baggy-jeans"});
+    expect(tx.category.update.mock.calls[0][0].data).not.toHaveProperty("removeImage");
+  });
+  it("checks permission and conflicting intent before uploading and compensates failed saves", async () => {
+    const tx=setup(), image={bytes:new Uint8Array([1]),mime:"image/png"};
+    await expect(saveCategory({...actor,permissions:[]},"cat",input,image)).rejects.toMatchObject({status:403});
+    await expect(saveCategory(actor,"cat",{...input,removeImage:true},image)).rejects.toMatchObject({status:422});
+    expect(categoryMedia.saveCategoryImage).not.toHaveBeenCalled();
+    tx.category.update.mockRejectedValueOnce(new Error("DB failure"));
+    await expect(saveCategory(actor,"cat",input,image)).rejects.toThrow("DB failure");
+    expect(categoryMedia.discardUnusedCategoryImage).toHaveBeenCalledWith(next);
+    expect(categoryMedia.discardUnusedCategoryImage).not.toHaveBeenCalledWith(previous);
   });
 });

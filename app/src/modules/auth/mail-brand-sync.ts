@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { storeOrigin } from "@/lib/store-config";
-import { registrationMailConfig } from "./registration-otp-email";
+import { registrationMailConfig, streetstoreSmtpSelected } from "./registration-otp-email";
 import { sanitizeMailBrand } from "./mail-contract.mjs";
 
 export async function syncPendingMailBrand() {
@@ -56,7 +56,7 @@ export async function syncPendingMailBrand() {
 }
 
 export async function mailBrandSyncPending() {
-  if (!process.env.STORE_MAIL_RELAY_TOKEN) return false;
+  if (streetstoreSmtpSelected() || !process.env.STORE_MAIL_RELAY_TOKEN) return false;
   const event = await prisma.storeMailBrandSync.findUnique({
     where: { id: 1 },
     select: { syncedAt: true },

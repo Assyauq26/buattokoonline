@@ -60,3 +60,26 @@ def test_webhook_retry_and_signature(api,monkeypatch):
     response.status_code=200
     main.cycle();assert main.engine.outbox()==[]
     main.cycle();assert len(calls)==2
+
+def test_amount_samples_are_private_bound_and_read_only(api,monkeypatch):
+    import hashlib
+    main,c=api
+    headers={'Authorization':'Bearer '+main.API_KEY}
+    main.engine.configure('gopay','gopay:GTEST',{'access_token':'SENSITIVE','merchant_id':'GTEST'},STATIC)
+    before=main.engine.providers()
+    calls=[]
+    def sample(creds):
+        assert creds['merchant_id']=='GTEST'
+        calls.append(True)
+        return {'samples':[{'gross_amount':100000,'paid_at':1700000000}],'checked':1}
+    monkeypatch.setattr(main,'amount_samples',sample)
+    body={'merchant_id':'GTEST','payload_hash':hashlib.sha256(STATIC.encode()).hexdigest()}
+    url='/gopay/amount-samples'
+    assert c.post(url,json=body).status_code==401
+    assert c.post(url,headers=headers,json={**body,'merchant_id':'OTHER'}).status_code==409
+    assert c.post(url,headers=headers,json={**body,'payload_hash':'a'*64}).status_code==409
+    response=c.post(url,headers=headers,json=body)
+    assert response.status_code==200
+    assert response.json()=={'samples':[{'gross_amount':100000,'paid_at':1700000000}],'checked':1}
+    assert 'SENSITIVE' not in response.text
+    assert calls==[True] and main.engine.providers()==before

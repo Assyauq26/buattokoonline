@@ -9,6 +9,7 @@ import type { CampaignClock } from "@/modules/promotions/campaign.validation";
 import type { PublicPromoVoucher } from "@/modules/promotions/dark-jeans-voucher";
 import { safeFooterHref, type DarkJeansPromoConfig } from "@/modules/appearance/schema";
 import { FlashSaleBanner } from "@/components/storefront/flash-sale-banner";
+import { sharedVoucherPath } from "@/modules/promotions/shared-voucher";
 
 function PromoWrapper({
   href,
@@ -54,16 +55,18 @@ export function DarkJeansPromoBanner({
   config,
   preview = false,
   previewAssets,
+  showFlashStrip = true,
 }: {
   campaign?: CampaignClock | null;
   promoVoucher?: PublicPromoVoucher | null;
   config?: DarkJeansPromoConfig;
   preview?: boolean;
   previewAssets?: Record<string, string>;
+  showFlashStrip?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
 
-  const flashStrip = campaign ? (
+  const flashStrip = campaign && showFlashStrip ? (
     <div className="dj-container dj-promo-section">
       <FlashSaleBanner campaign={campaign} />
     </div>
@@ -120,7 +123,9 @@ export function DarkJeansPromoBanner({
     (preview && !config ? "/themes/dark-jeans/promo-mobile.jpg" : "");
 
   const targetHref =
-    config?.ctaHref !== undefined
+    displayMode === "voucher" && promoVoucher && (!config?.ctaHref || config.ctaHref === "/shop")
+      ? sharedVoucherPath(promoVoucher.id)
+      : config?.ctaHref !== undefined
       ? config.ctaHref
       : campaign
         ? "/shop?flash=1"

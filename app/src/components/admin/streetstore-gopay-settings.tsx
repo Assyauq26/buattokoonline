@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 const url = "/api/v1/admin/streetstore-gopay";
 type Qr = { image: string; merchantName: string; merchantCity: string; reference: string };
 type Status = { state: string; ready: boolean; active: boolean; enabled: boolean; activationAllowed: boolean;
-  unitVerified: boolean; approved: boolean; liveVerified: boolean; pilot: boolean; binding: string | null; configuredMerchant: string | null;
+  unitVerified: boolean; approved: boolean; liveVerified: boolean; liveUntested?: boolean; pilot: boolean; binding: string | null; configuredMerchant: string | null;
   gatewayConfigured: boolean; merchant: string | null; lastSync: string | null; qr: Qr | null };
 type Draft = Qr & { payload: string };
 
@@ -19,7 +19,9 @@ function connection(status: Status) {
   if (!status.configuredMerchant) return "Merchant belum terhubung";
   if (status.state === "unavailable") return "Sinkronisasi terganggu";
   if (status.state === "reauth_required") return "Sesi kedaluwarsa";
-  return status.ready ? "Terhubung" : "Menunggu verifikasi";
+  if (status.state === "ready") return "Merchant terhubung";
+  if (status.state === "merchant_mismatch") return "QRIS perlu dihubungkan ulang";
+  return "Koneksi perlu diperiksa";
 }
 function StatusBadge({ status }: { status: Status | null }) {
   return <span className={`inline-flex w-fit items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${status?.ready ? "border-green-200 bg-green-50 text-green-800" : status?.state === "unavailable" ? "border-red-200 bg-red-50 text-red-800" : "border-zinc-200 bg-zinc-50 text-zinc-700"}`}>
@@ -89,6 +91,7 @@ export function StreetstoreGoPaySettings() {
   const [merchant, setMerchant] = useState("");
   const [ownsQr, setOwnsQr] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [sample, setSample] = useState<{ samples: { gross_amount: number; paid_at: number }[]; checked: number } | null>(null);
 
   async function request<T>(body?: object | File): Promise<T | null> {
     if (inFlight.current) return null;
@@ -109,6 +112,7 @@ export function StreetstoreGoPaySettings() {
   }
 
   async function refresh() {
+    setSample(null);
     const data = await request<Status>();
     if (data) setStatus(data);
   }
@@ -164,7 +168,7 @@ export function StreetstoreGoPaySettings() {
     status.configuredMerchant && !status.approved && "Minta operator mencocokkan QRIS dan akun merchant menggunakan referensi verifikasi.",
     status.configuredMerchant && status.state !== "ready" && "Periksa koneksi atau hubungkan ulang merchant.",
     status.configuredMerchant && !status.unitVerified && "Satuan nominal transaksi belum diverifikasi.",
-    status.configuredMerchant && !status.liveVerified && "Pembayaran nyata untuk QRIS ini belum dikonfirmasi.",
+    status.configuredMerchant && !status.liveVerified && !status.liveUntested && "Pembayaran nyata untuk QRIS ini belum dikonfirmasi.",
     !status.activationAllowed && "Aktivasi untuk pilot atau checkout publik belum dibuka operator.",
   ].filter(Boolean) : [];
 
@@ -188,7 +192,7 @@ export function StreetstoreGoPaySettings() {
         <div className="flex flex-wrap gap-2">
           <Button type="button" disabled={busy} onClick={async () => {
             const data = await request<Status>({ action: "save", payload: draft.payload });
-            if (data) { setStatus(data); setDraft(null); setManual(""); clearPairing(); setNotice("QRIS tersimpan."); }
+            if (data) { setStatus(data); setSample(null); setDraft(null); setManual(""); clearPairing(); setNotice("QRIS tersimpan."); }
           }}>Simpan QRIS</Button>
           <Button type="button" variant="outline" disabled={busy} onClick={() => picker.current?.click()}>Ganti gambar</Button>
         </div>
@@ -244,19 +248,35 @@ export function StreetstoreGoPaySettings() {
             {merchant && <label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={ownsQr} onChange={e => setOwnsQr(e.target.checked)} /> QRIS tersimpan milik merchant yang saya pilih.</label>}
             {merchant && <Button type="button" disabled={!ownsQr || busy} onClick={async () => {
               const data = await request<Status>({ action: "confirm", challengeId: challenge, merchant, ownsQr });
-              if (data) { setStatus(data); clearPairing(); setPairing(false); setNotice("Merchant terhubung. Periksa kesiapan pembayaran."); }
+              if (data) { setStatus(data); setSample(null); clearPairing(); setPairing(false); setNotice("Merchant terhubung. Pemeriksaan koneksi selesai."); }
             }}>Hubungkan merchant</Button>}
             <Button type="button" variant="outline" disabled={busy} onClick={clearPairing}>Mulai ulang OTP</Button>
           </fieldset>}
         </>}
     </Step>
-    <Step number={3} title="Periksa koneksi" done={Boolean(status?.ready)}>
+    <Step number={3} title="Kesiapan pembayaran" done={Boolean(status?.ready)}>
       <StatusBadge status={status} />
       <p className="text-sm">{status?.unitVerified ? "Satuan nominal terverifikasi." : "Satuan nominal belum terverifikasi."}</p>
       {status?.binding && !status.approved && <p className="break-all text-sm">Referensi verifikasi operator <code>{status.binding}</code></p>}
-      <Button type="button" variant="outline" disabled={busy} onClick={() => void refresh()}><RefreshCw size={15} aria-hidden /> Periksa Koneksi</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" disabled={busy} onClick={() => void refresh()}><RefreshCw size={15} aria-hidden /> Perbarui status</Button>
+        {status?.configuredMerchant && !status.unitVerified && <Button type="button" variant="outline" disabled={busy} onClick={async () => {
+          setSample(null);
+          const result = await request<{ samples: { gross_amount: number; paid_at: number }[]; checked: number }>({ action: "amountSamples" });
+          if (result) setSample(result);
+        }}>Periksa sampel transaksi</Button>}
+      </div>
+      {sample && <div className="space-y-2 rounded-lg border p-3 text-sm">
+        <p className="font-medium">Sampel QRIS berhasil (30 hari terakhir, maksimal 50 baris diperiksa)</p>
+        {!sample.samples.length ? <p>Belum ada sampel yang memenuhi filter. Gunakan transaksi uji kecil dari QRIS resmi toko.</p> : <>
+          <p>Cocokkan waktu dan nominal dengan aplikasi resmi GoPay Merchant. Nilai rupiah di bawah masih asumsi pembagian 100.</p>
+          {sample.samples.map((row, i) => <p key={i} className="break-words">{new Date(row.paid_at * 1000).toLocaleString("id-ID", {timeZone:"Asia/Jakarta"})} WIB · API {row.gross_amount.toLocaleString("id-ID")} · asumsi Rp{(row.gross_amount / 100).toLocaleString("id-ID")}</p>)}
+        </>}
+        <p className="text-xs text-zinc-600">Pemeriksaan ini tidak mengaktifkan checkout atau menandai pembayaran lunas.</p>
+      </div>}
     </Step>
     <Step number={4} title="Aktifkan pembayaran" done={Boolean(status?.active)}>
+      {status?.liveUntested && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Operator mengizinkan checkout publik tanpa uji pembayaran end-to-end sebelumnya. Pantau pembayaran pertama dan cocokkan dana masuk, pesanan serta stok. Jika tidak sesuai, nonaktifkan metode pembayaran.</p>}
       {blockers.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-zinc-700">{blockers.map(item => <li key={String(item)}>{item}</li>)}</ul>}
       {!status?.enabled && <Dialog.Root open={confirm} onOpenChange={setConfirm}>
         <Dialog.Trigger asChild><Button type="button" disabled={!status || blockers.length > 0 || busy}>Aktifkan QRIS GoPay</Button></Dialog.Trigger>
@@ -264,7 +284,7 @@ export function StreetstoreGoPaySettings() {
           <Dialog.Overlay className="fixed inset-0 z-50 bg-black/45" />
           <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 space-y-4 rounded-xl bg-white p-5 shadow-lg">
             <Dialog.Title className="font-semibold">Aktifkan QRIS GoPay?</Dialog.Title>
-            <Dialog.Description className="text-sm">Pembeli yang memenuhi ketentuan aktivasi dapat membayar ke {status?.merchant}.</Dialog.Description>
+            <Dialog.Description className="text-sm">Pembeli yang memenuhi ketentuan aktivasi dapat membayar ke {status?.merchant}.{status?.liveUntested ? " Alur pembayaran nyata belum diuji; pantau transaksi pertama." : ""}</Dialog.Description>
             {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
             <div className="flex flex-wrap justify-end gap-2"><Dialog.Close asChild><Button type="button" variant="outline">Batal</Button></Dialog.Close>
               <Button type="button" disabled={busy} onClick={() => void toggle(true)}>{busy ? "Mengaktifkan…" : "Aktifkan"}</Button></div>

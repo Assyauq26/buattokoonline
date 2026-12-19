@@ -33,9 +33,29 @@ export async function POST(req: Request) {
     const minute = Math.floor(Date.now() / 60000);
     await consumeAuthBucket("jnt-test:" + minute + ":" + user.id, 5, new Date((minute + 2) * 60000));
     if (value.endpoint === "all") {
+      const endpoints = ["order", "tariff", "tracking", "cancellation"] as const;
+      const checks = endpoints.map(endpoint => {
+        try {
+          validateEndpoint(endpoint, value.draft.endpoints[endpoint], value.draft.environment);
+          return { endpoint, error: null };
+        } catch (error) {
+          if (!(error instanceof HttpError) || error.status !== 422) throw error;
+          return { endpoint, error: error.message };
+        }
+      });
+      if (checks.some(check => check.error !== null)) {
+        const response = ok({
+          results: checks.map(({ endpoint, error }) => ({
+            endpoint, status: null, ok: false,
+            message: error ?? "URL valid · koneksi belum diuji",
+          })),
+          message: "Perbaiki endpoint yang tidak sesuai allowlist sebelum menguji koneksi.",
+        });
+        response.headers.set("Cache-Control", "private, no-store");
+        return response;
+      }
       // HEAD never invokes Create Order/Cancel POST and carries no order data.
-      const results = await Promise.all((["order", "tariff", "tracking", "cancellation"] as const).map(async endpoint => {
-        validateEndpoint(endpoint, value.draft.endpoints[endpoint], value.draft.environment);
+      const results = await Promise.all(endpoints.map(async endpoint => {
         try {
           const response = await postPinnedJnt(value.draft.endpoints[endpoint], "", {}, "HEAD");
           await response.body?.cancel();

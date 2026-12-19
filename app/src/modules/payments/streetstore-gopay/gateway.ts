@@ -36,8 +36,11 @@ export function merchantConfig(setting: Awaited<ReturnType<typeof readMerchantSe
 
 export function checkoutEnabled(userId?: string) {
   if (!gatewayConfig()) return false;
-  if (process.env.STREETSTORE_GOPAY_CHECKOUT === "live")
-    return process.env.STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED === "true";
+  if (process.env.STREETSTORE_GOPAY_CHECKOUT === "live") {
+    const accepted = process.env.STREETSTORE_GOPAY_UNTESTED_LIVE_BINDING ?? "";
+    return process.env.STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED === "true" ||
+      untestedLiveAllowed(accepted);
+  }
   const pilot = process.env.STREETSTORE_GOPAY_PILOT_USER_ID;
   return process.env.STREETSTORE_GOPAY_CHECKOUT === "pilot" && Boolean(pilot && (userId === undefined || userId === pilot));
 }
@@ -59,6 +62,40 @@ export const invoiceSchema = z.object({
 });
 export type GatewayInvoice = z.infer<typeof invoiceSchema>;
 
+const otpStartFailure = z.object({
+  detail: z.object({
+    code: z.enum(["INVALID_PHONE", "INVALID_QRIS", "LOCAL_COOLDOWN", "UPSTREAM_RATE_LIMIT",
+      "UPSTREAM_REJECTED", "UPSTREAM_AUTH_DENIED", "UPSTREAM_HTTP_ERROR",
+      "UPSTREAM_INVALID_RESPONSE", "UPSTREAM_TIMEOUT", "UPSTREAM_NETWORK", "INTERNAL_ERROR"]),
+    upstream_status: z.number().int().min(100).max(599).optional(),
+  }),
+});
+
+export function otpStartError(status: number, value: unknown): string {
+  const parsed = otpStartFailure.safeParse(value);
+  if (parsed.success) {
+    const { code, upstream_status } = parsed.data.detail;
+    const label = upstream_status === undefined ? code : code + " / HTTP " + upstream_status;
+    const messages = {
+      INVALID_PHONE: "Format nomor HP merchant tidak valid.",
+      INVALID_QRIS: "Gateway menolak format QRIS tersimpan. Hubungi operator untuk memeriksa validasi.",
+      LOCAL_COOLDOWN: "Permintaan OTP masih dalam masa jeda. Jangan meminta ulang.",
+      UPSTREAM_RATE_LIMIT: "GoPay membatasi permintaan OTP. Tunggu sebelum mencoba lagi.",
+      UPSTREAM_REJECTED: "GoPay menolak permintaan OTP. Periksa akun pada layanan resmi GoPay Merchant.",
+      UPSTREAM_AUTH_DENIED: "GoPay menolak autentikasi gateway. Hubungi operator dan periksa akses akun resmi.",
+      UPSTREAM_HTTP_ERROR: "Layanan GoPay mengembalikan respons HTTP yang tidak dapat digunakan.",
+      UPSTREAM_INVALID_RESPONSE: "Respons GoPay tidak memuat konfirmasi OTP yang dapat digunakan.",
+      UPSTREAM_TIMEOUT: "Respons GoPay melewati batas waktu. Periksa apakah kode sudah diterima sebelum meminta ulang.",
+      UPSTREAM_NETWORK: "Gateway tidak dapat menjangkau layanan GoPay. Operator perlu memeriksa jaringan VPS.",
+      INTERNAL_ERROR: "Gateway mengalami kesalahan internal sebelum pengiriman OTP dikonfirmasi.",
+    };
+    return messages[code] + " (" + label + ")";
+  }
+  if (status === 401 || status === 403) return "Akses internal gateway ditolak. Hubungi operator. (GATEWAY_AUTH / HTTP " + status + ")";
+  if (status === 429) return "Terlalu banyak percobaan. Tunggu sebelum mencoba lagi. (HTTP 429)";
+  return "Gateway belum dapat mengonfirmasi pengiriman OTP. Hubungi operator. (GATEWAY_HTTP / HTTP " + status + ")";
+}
+
 export async function gatewayRequest(path: string, body?: object): Promise<unknown> {
   const cfg = gatewayConfig();
   if (!cfg) throw new HttpError("Gateway StreetStore27 belum dikonfigurasi", 503);
@@ -70,6 +107,14 @@ export async function gatewayRequest(path: string, body?: object): Promise<unkno
       cache: "no-store", redirect: "error", signal: AbortSignal.timeout(body ? 22_000 : 5_000),
     });
     if (!res.ok) {
+      if (path === "/gopay/otp/start") {
+        let detail: unknown = null;
+        try {
+          const text = await res.text();
+          if (text.length <= 4096) detail = JSON.parse(text);
+        } catch { /* Never expose raw gateway or provider response. */ }
+        throw new HttpError(otpStartError(res.status, detail), [400, 409, 422, 429].includes(res.status) ? res.status : 503);
+      }
       const message = res.status === 429 ? "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi."
         : path === "/gopay/otp/verify" && res.status === 400 ? "GoPay menolak verifikasi OTP. Periksa kode terbaru dan sesi login. Jika berulang, hubungi operator."
         : path === "/gopay/otp/confirm" && res.status === 409 ? "QRIS dan akun merchant belum dapat dipastikan sesuai, atau merchant sebelumnya masih memiliki invoice yang perlu dipantau."
@@ -113,11 +158,21 @@ export function bindingApproved(binding: string) {
 
 export function liveBindingVerified(binding: string) {
   return process.env.STREETSTORE_GOPAY_CHECKOUT !== "live" ||
-    process.env.STREETSTORE_GOPAY_REAL_PAYMENT_BINDING === binding;
+    (process.env.STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED === "true" &&
+      process.env.STREETSTORE_GOPAY_REAL_PAYMENT_BINDING === binding);
+}
+
+// An operator may explicitly launch before an end-to-end live test, but only
+// for the exact independently approved QR/merchant pair. Never claim a test
+// passed and never relax unit, freshness, invoice or settlement verification.
+export function untestedLiveAllowed(binding: string) {
+  return process.env.STREETSTORE_GOPAY_CHECKOUT === "live" &&
+    /^[a-f0-9]{64}$/.test(binding) && bindingApproved(binding) &&
+    process.env.STREETSTORE_GOPAY_UNTESTED_LIVE_BINDING === binding;
 }
 
 export function bindingMayActivate(binding: string) {
-  return bindingApproved(binding) && liveBindingVerified(binding);
+  return bindingApproved(binding) && (liveBindingVerified(binding) || untestedLiveAllowed(binding));
 }
 
 export function validSignature(secret: string, timestamp: string, signature: string, body: Uint8Array, now: number) {

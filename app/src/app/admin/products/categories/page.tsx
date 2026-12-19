@@ -13,6 +13,7 @@ export default async function CategoriesPage() {
       slug: true,
       parentId: true,
       iconKey: true,
+      imageUrl: true,
       sortOrder: true,
     },
     orderBy: { sortOrder: "asc" },

@@ -41,20 +41,15 @@ export function DarkJeansTrustNewsletter({
     return null;
   }
 
-  const items = trustCfg?.items && trustCfg.items.length > 0
-    ? trustCfg.items.filter((i) => i.visible)
-    : [
-        { id: "t-1", icon: "diamond", title: "Premium Quality", description: "Kualitas terbaik" },
-        { id: "t-2", icon: "shield", title: "Secure Payment", description: "Transaksi aman" },
-        { id: "t-3", icon: "truck", title: "Fast Delivery", description: "Pengiriman cepat" },
-        { id: "t-4", icon: "headset", title: "24/7 Support", description: "Bantuan pelanggan" },
-      ];
+  const items = (trustCfg?.items ?? []).filter((i) => i.visible).sort((a,b) => a.order - b.order);
 
-  const signature = trustCfg?.signature ?? "Streetwear Denim Style";
+  const signature = trustCfg?.signature ?? "";
+  if (items.length === 0) return null;
 
   return (
     <section className="dj-trust-section w-full">
       <div className="dj-container">
+        <h2 className="dj-home-heading">Kenapa Memilih <span className="dj-gold">{config?.identity.name || "Toko Kami"}?</span></h2>
         {/* ONE UNIFIED HORIZONTAL PANEL */}
         <div className="dj-trust-panel flex flex-col lg:flex-row items-center justify-between gap-6">
           
@@ -73,7 +68,7 @@ export function DarkJeansTrustNewsletter({
                     {item.title}
                   </span>
                   {item.description && (
-                    <span className="text-[10px] sm:text-xs text-zinc-400 mt-0.5 hidden sm:block">
+                    <span className="text-[10px] sm:text-xs text-zinc-400 mt-0.5">
                       {item.description}
                     </span>
                   )}

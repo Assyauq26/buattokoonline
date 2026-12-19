@@ -7,15 +7,23 @@ import secrets
 import time
 from uuid import uuid4
 
+import httpx
 from fastapi import HTTPException
 from qrismerchantid.core.exceptions import ApiException
-from qrismerchantid.gopay import qris
 
 from providers import gopay_client, fetch_transactions, scope_for
 from engine import Conflict
 
 
 logger = logging.getLogger(__name__)
+
+
+def otp_failure(code, status=503, upstream=None):
+    """Internal metadata only; never forward provider messages or bodies."""
+    detail = {'code': code}
+    if type(upstream) is int and 100 <= upstream <= 599:
+        detail['upstream_status'] = upstream
+    return HTTPException(status, detail)
 
 
 class OtpFlow:
@@ -51,27 +59,48 @@ class OtpFlow:
         elif phone.startswith('8'):
             phone = '0' + phone
         if not re.fullmatch(r'08[0-9]{8,12}', phone):
-            raise HTTPException(400, 'Nomor HP GoPay Merchant tidak valid.')
+            raise otp_failure('INVALID_PHONE', 400)
         now = int(time.time())
         phone_hash = hashlib.sha256(phone.encode()).hexdigest()
         with self.engine.db() as db:
             row = db.execute('SELECT next_request_at FROM gopay_challenges WHERE owner=? AND phone_hash=? ORDER BY next_request_at DESC LIMIT 1',
                              (owner, phone_hash)).fetchone()
         if row and row['next_request_at'] > now:
-            raise HTTPException(429, f'Tunggu {row["next_request_at"]-now} detik sebelum meminta OTP lagi.')
+            raise otp_failure('LOCAL_COOLDOWN', 429)
         device_id = str(uuid4())
-        client = gopay_client(timeout=15, max_retries=0, otp_device_id=device_id)
+        client = None
         try:
+            client = gopay_client(timeout=15, max_retries=0, otp_device_id=device_id)
             challenge = client.auth.login(method='otp', phone_number=phone)
         except ApiException as exc:
-            raise HTTPException(429 if exc.http_status == 429 else 503,
-                                'Batas permintaan OTP tercapai.' if exc.http_status == 429 else 'GoPay belum dapat mengirim OTP.') from None
-        except Exception:
-            raise HTTPException(503, 'GoPay belum dapat mengirim OTP.') from None
+            # This is an upstream GoPay decision, not a gateway connectivity check.
+            # Log the status only: provider messages/bodies may contain account data.
+            status = exc.http_status if type(exc.http_status) is int else 0
+            logger.warning('GoPay OTP start rejected: upstream_http_status=%s', status)
+            if status == 429:
+                raise otp_failure('UPSTREAM_RATE_LIMIT', 429, status) from None
+            if status in (400, 422):
+                raise otp_failure('UPSTREAM_REJECTED', 400, status) from None
+            if status in (401, 403):
+                raise otp_failure('UPSTREAM_AUTH_DENIED', 503, status) from None
+            if 200 <= status < 300:
+                raise otp_failure('UPSTREAM_INVALID_RESPONSE', 503, status) from None
+            raise otp_failure('UPSTREAM_HTTP_ERROR', 503, status) from None
+        except httpx.TimeoutException:
+            logger.warning('GoPay OTP start failed: category=timeout')
+            raise otp_failure('UPSTREAM_TIMEOUT', 503) from None
+        except httpx.RequestError:
+            logger.warning('GoPay OTP start failed: category=network')
+            raise otp_failure('UPSTREAM_NETWORK', 503) from None
+        except Exception as exc:
+            logger.warning('GoPay OTP start failed: error_class=%s', type(exc).__name__)
+            raise otp_failure('INTERNAL_ERROR', 503) from None
         finally:
-            client.client.close()
-        if not isinstance(challenge, dict) or not challenge.get('otp_token'):
-            raise HTTPException(503, 'Respons GoPay belum dapat digunakan untuk verifikasi.')
+            if client is not None:
+                client.client.close()
+        if not isinstance(challenge, dict) or not isinstance(challenge.get('otp_token'), str) or not challenge['otp_token']:
+            logger.warning('GoPay OTP start failed: category=invalid_challenge')
+            raise otp_failure('UPSTREAM_INVALID_RESPONSE', 503)
         challenge_id = secrets.token_urlsafe(32)
         duration = challenge.get('otp_expires_in')
         duration = min(300, max(30, duration)) if isinstance(duration, int) else 300
@@ -141,16 +170,18 @@ class OtpFlow:
         total = page.get('total')
         return {'stores': stores, 'has_more': len(hits) == 20 and (not isinstance(total, int) or offset + len(hits) < total)}
 
-    def confirm(self, owner, challenge_id, merchant_id, current_payload):
+    def confirm(self, owner, challenge_id, merchant_id, current_payload, owns_qr=False):
         row, state = self._read(challenge_id, owner, 'merchant')
         if hashlib.sha256(current_payload.encode()).hexdigest() != row['payload_hash']:
             raise HTTPException(409, 'QRIS berubah selama verifikasi. Mulai ulang koneksi.')
         if merchant_id not in state.get('seen_stores', []):
             raise HTTPException(400, 'Pilih toko dari daftar akun merchant.')
-        qr_name = dict(qris.parse(current_payload)).get('59', '')
-        account_name = state['seen_stores'][merchant_id]
-        if not qr_name or ' '.join(qr_name.casefold().split()) != ' '.join(account_name.casefold().split()):
-            raise HTTPException(409, 'QRIS dan akun merchant belum dapat dipastikan sesuai.')
+        # Account authentication proves access to the selected merchant, not
+        # ownership of an uploaded image. Allow onboarding after explicit
+        # owner attestation; the separate exact-binding checkout approval and
+        # verified amount/real-payment gates remain mandatory.
+        if owns_qr is not True:
+            raise HTTPException(400, 'Konfirmasi kepemilikan QRIS diperlukan.')
         credentials = {'merchant_id': merchant_id, 'merchant_name': state['seen_stores'][merchant_id], 'access_token': state['access_token'],
                        'refresh_token': state['refresh_token'], 'store_id': '', 'token': ''}
         try:
