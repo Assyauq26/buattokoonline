@@ -16,6 +16,18 @@ import {
 } from "./product-management.service";
 import type { ProductStatus } from "@prisma/client";
 import { deleteManagedProduct } from "./product-delete.service";
+import { duplicateManagedProduct } from "./product-duplicate.service";
+
+export async function duplicateProductAction(id: string, revision: string, requestId: string) {
+  return runAction(async () => {
+    const actor = await requirePermission(PERMISSIONS.PRODUCT_CREATE);
+    const result = await duplicateManagedProduct(actor, id, revision, {
+      sessionHash: await productEditorSessionHash(), requestId,
+    });
+    refreshCatalog();
+    return result;
+  });
+}
 
 export async function deleteProductAction(id: string, revision: string) {
   return runAction(async () => {
@@ -182,3 +194,4 @@ export async function allocateProductSkusAction(
     );
   });
 }
+
