@@ -6,7 +6,7 @@ vi.mock("server-only", () => ({}));
 import { prisma } from "@/lib/prisma";
 import { createOrder, previewCheckout } from "@/modules/checkout/checkout.service";
 import { openInvoice, applyInvoice, invoiceView } from "@/modules/payments/streetstore-gopay/service";
-import { sha256, checkoutEnabled, bindingMayActivate, liveBindingVerified, untestedLiveAllowed, type GatewayInvoice } from "@/modules/payments/streetstore-gopay/gateway";
+import { sha256, checkoutEnabled, bindingMayActivate, liveBindingVerified, merchantConfig, type GatewayInvoice } from "@/modules/payments/streetstore-gopay/gateway";
 import { injectAmount } from "@/modules/payments/streetstore-gopay/qris";
 import { POST } from "@/app/api/v1/payments/streetstore-gopay/webhook/route";
 import { releaseStock } from "@/modules/inventory/inventory.service";
@@ -158,44 +158,40 @@ it("fails closed before reserving stock when the merchant session expires", asyn
   expect(await prisma.inventory.findUnique({ where: { variantId } })).toMatchObject({ reserved: 0 });
 });
 
-it("requires live payment verification for the currently approved QR", async () => {
+it("allows a confirmed merchant to activate without per-QR operator environment approvals", async () => {
   const { user, variantId, input } = await setup();
-  vi.stubEnv("STREETSTORE_GOPAY_REAL_PAYMENT_BINDING", "previous-qr-binding");
-  try {
-    await expect(createOrder(user.id, input)).rejects.toMatchObject({ status: 409 });
-  } finally {
-    vi.stubEnv("STREETSTORE_GOPAY_REAL_PAYMENT_BINDING", sha256(scope + ":" + sha256(payload)));
-  }
-  expect(await prisma.inventory.findUnique({ where: { variantId } })).toMatchObject({ reserved: 0 });
+  vi.stubEnv("STREETSTORE_GOPAY_APPROVED_BINDING", "old-qr");
+  vi.stubEnv("STREETSTORE_GOPAY_REAL_PAYMENT_BINDING", "old-qr");
+  vi.stubEnv("STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED", "false");
+  vi.stubEnv("STREETSTORE_GOPAY_UNTESTED_LIVE_BINDING", "");
+  const cfg = merchantConfig(await prisma.streetstoreQrisSetting.findUnique({where:{id:"streetstore27"}}));
+  expect(checkoutEnabled(user.id)).toBe(true);
+  expect(bindingMayActivate(cfg)).toBe(true);
+  expect(liveBindingVerified(cfg!.binding)).toBe(false);
+  ready = false;
+  await expect(createOrder(user.id, input)).rejects.toMatchObject({status:409});
+  expect(await prisma.inventory.findUnique({where:{variantId}})).toMatchObject({reserved:0});
+  ready = true;
+  const order = await createOrder(user.id, input);
+  await openInvoice(order.id, user.id);
+  expect((await invoiceView(order.id, user.id)).showQr).toBe(true);
 });
 
-it("allows an explicitly acknowledged untested live launch only for the approved pair, without claiming verification", async () => {
-  const binding = sha256(scope + ":" + sha256(payload));
+it("still requires stored QR confirmation and respects the global off switch", async () => {
   const { user, variantId, input } = await setup();
-  vi.stubEnv("STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED", "false");
+  const old = await prisma.streetstoreQrisSetting.findUniqueOrThrow({where:{id:"streetstore27"}});
   try {
-    for (const wrong of ["", "yes", "a".repeat(64)]) {
-      vi.stubEnv("STREETSTORE_GOPAY_UNTESTED_LIVE_BINDING", wrong);
-      expect(checkoutEnabled(user.id)).toBe(false);
-      expect(bindingMayActivate(binding)).toBe(false);
-      await expect(createOrder(user.id, input)).rejects.toMatchObject({ status: 409 });
-    }
-    vi.stubEnv("STREETSTORE_GOPAY_UNTESTED_LIVE_BINDING", binding);
-    expect(checkoutEnabled(user.id)).toBe(true);
-    expect(untestedLiveAllowed(binding)).toBe(true);
-    expect(liveBindingVerified(binding)).toBe(false);
-    expect(bindingMayActivate("b".repeat(64))).toBe(false);
-    ready = false;
-    await expect(createOrder(user.id, input)).rejects.toMatchObject({ status: 409 });
-    ready = true;
-    expect(await prisma.inventory.findUnique({ where: { variantId } })).toMatchObject({ reserved: 0 });
-    const order = await createOrder(user.id, input);
-    await openInvoice(order.id, user.id);
-    expect((await invoiceView(order.id, user.id)).showQr).toBe(true);
+    await prisma.streetstoreQrisSetting.update({where:{id:old.id},data:{binding:"stale"}});
+    expect(bindingMayActivate(merchantConfig({...old,binding:"stale"}))).toBe(false);
+    await expect(createOrder(user.id,input)).rejects.toMatchObject({status:409});
+    await prisma.streetstoreQrisSetting.update({where:{id:old.id},data:{binding:old.binding}});
+    vi.stubEnv("STREETSTORE_GOPAY_CHECKOUT","off");
+    expect(checkoutEnabled(user.id)).toBe(false);
+    await expect(createOrder(user.id,input)).rejects.toMatchObject({status:409});
+    expect(await prisma.inventory.findUnique({where:{variantId}})).toMatchObject({reserved:0});
   } finally {
-    ready = true;
-    vi.stubEnv("STREETSTORE_GOPAY_UNTESTED_LIVE_BINDING", "");
-    vi.stubEnv("STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED", "true");
+    vi.stubEnv("STREETSTORE_GOPAY_CHECKOUT","live");
+    await prisma.streetstoreQrisSetting.update({where:{id:old.id},data:{binding:old.binding}});
   }
 });
 
@@ -227,3 +223,4 @@ it("persists a replacement QR, pauses checkout, and keeps issued invoices bound 
       data: { staticPayload: payload, merchantId: "GTEST", binding: sha256(scope + ":" + sha256(payload)), enabled: true } });
   }
 });
+

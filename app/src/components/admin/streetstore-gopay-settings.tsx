@@ -165,11 +165,10 @@ export function StreetstoreGoPaySettings() {
   const blockers = status ? [
     !status.qr && "Simpan gambar atau kode QRIS statis.",
     !status.configuredMerchant && "Hubungkan akun melalui OTP dan pilih merchant.",
-    status.configuredMerchant && !status.approved && "Minta operator mencocokkan QRIS dan akun merchant menggunakan referensi verifikasi.",
-    status.configuredMerchant && status.state !== "ready" && "Periksa koneksi atau hubungkan ulang merchant.",
+    status.configuredMerchant && !status.approved && "Konfirmasi kepemilikan QRIS dengan menghubungkan ulang merchant.",
+    status.configuredMerchant && !status.ready && "Periksa koneksi atau hubungkan ulang merchant.",
     status.configuredMerchant && !status.unitVerified && "Satuan nominal transaksi belum diverifikasi.",
-    status.configuredMerchant && !status.liveVerified && !status.liveUntested && "Pembayaran nyata untuk QRIS ini belum dikonfirmasi.",
-    !status.activationAllowed && "Aktivasi untuk pilot atau checkout publik belum dibuka operator.",
+    !status.activationAllowed && "Metode QRIS belum tersedia untuk mode checkout saat ini.",
   ].filter(Boolean) : [];
 
   return <div className="settings-form mx-auto max-w-4xl" aria-busy={busy}>
@@ -257,7 +256,6 @@ export function StreetstoreGoPaySettings() {
     <Step number={3} title="Kesiapan pembayaran" done={Boolean(status?.ready)}>
       <StatusBadge status={status} />
       <p className="text-sm">{status?.unitVerified ? "Satuan nominal terverifikasi." : "Satuan nominal belum terverifikasi."}</p>
-      {status?.binding && !status.approved && <p className="break-all text-sm">Referensi verifikasi operator <code>{status.binding}</code></p>}
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={() => void refresh()}><RefreshCw size={15} aria-hidden /> Perbarui status</Button>
         {status?.configuredMerchant && !status.unitVerified && <Button type="button" variant="outline" disabled={busy} onClick={async () => {
@@ -276,7 +274,7 @@ export function StreetstoreGoPaySettings() {
       </div>}
     </Step>
     <Step number={4} title="Aktifkan pembayaran" done={Boolean(status?.active)}>
-      {status?.liveUntested && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">Operator mengizinkan checkout publik tanpa uji pembayaran end-to-end sebelumnya. Pantau pembayaran pertama dan cocokkan dana masuk, pesanan serta stok. Jika tidak sesuai, nonaktifkan metode pembayaran.</p>}
+      {status?.liveUntested && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">QRIS ini belum memiliki catatan uji pembayaran end-to-end. Pantau pembayaran pertama dan cocokkan dana masuk, pesanan serta stok. Jika tidak sesuai, nonaktifkan metode pembayaran.</p>}
       {blockers.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-zinc-700">{blockers.map(item => <li key={String(item)}>{item}</li>)}</ul>}
       {!status?.enabled && <Dialog.Root open={confirm} onOpenChange={setConfirm}>
         <Dialog.Trigger asChild><Button type="button" disabled={!status || blockers.length > 0 || busy}>Aktifkan QRIS GoPay</Button></Dialog.Trigger>
@@ -295,3 +293,4 @@ export function StreetstoreGoPaySettings() {
     </Step>
   </div>;
 }
+
