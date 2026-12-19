@@ -240,8 +240,7 @@ const env = process.env;
   assert.ok(env.STREETSTORE_GOPAY_API_KEY);
   const keys = Object.keys(env).filter(k => k.startsWith('STREETSTORE_GOPAY_') ||
     ['APP_ORIGIN','STREETSTORE_CUSTOMER_OTP_PAUSED','STORE_MAIL_MODE'].includes(k)).sort();
-  const fingerprint = hash(JSON.stringify(keys.map(k => [k, env[k]])));
-  if (expected.fingerprint !== null) assert.equal(fingerprint, expected.fingerprint);
+  let merchantBinding = null;
   const response = await fetch('http://streetstore-gopay:8080/providers', {
     signal: AbortSignal.timeout(5000),
     headers: {Authorization: 'Bearer ' + env.STREETSTORE_GOPAY_API_KEY}
@@ -253,19 +252,29 @@ const env = process.env;
     assert.ok(env.STREETSTORE_GOPAY_API_KEY.length >= 32);
     assert.ok(env.STREETSTORE_GOPAY_WEBHOOK_KEY?.length >= 32);
     assert.notEqual(env.STREETSTORE_GOPAY_API_KEY, env.STREETSTORE_GOPAY_WEBHOOK_KEY);
-    const approved = env.STREETSTORE_GOPAY_APPROVED_BINDING;
-    assert.match(approved, /^[a-f0-9]{64}$/);
-    assert.ok((env.STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED === 'true' &&
-      env.STREETSTORE_GOPAY_REAL_PAYMENT_BINDING === approved) ||
-      env.STREETSTORE_GOPAY_UNTESTED_LIVE_BINDING === approved);
+    // Read the dashboard-confirmed pair; an old per-QR environment approval
+    // must not prevent a client from changing merchant/QRIS independently.
+    const {PrismaClient} = require('@prisma/client');
+    const db = new PrismaClient({log: []});
+    let setting;
+    try {
+      setting = await db.streetstoreQrisSetting.findUnique({where: {id: 'streetstore27'},
+        select: {staticPayload: true, merchantId: true, binding: true}});
+    } finally { await db.$disconnect(); }
+    assert.ok(setting && typeof setting.staticPayload === 'string' && setting.staticPayload.length > 0);
+    assert.match(setting.merchantId, /^[A-Za-z0-9_-]{1,128}$/);
+    const scope = 'gopay:' + setting.merchantId;
+    const qrHash = hash(setting.staticPayload);
+    assert.equal(setting.binding, hash(scope + ':' + qrHash));
+    merchantBinding = setting.binding;
     const p = providers.find(p => p && p.provider === 'gopay' &&
-      typeof p.scope === 'string' && /^gopay:[A-Za-z0-9_-]{1,128}$/.test(p.scope) &&
-      typeof p.payload_hash === 'string' && /^[a-f0-9]{64}$/.test(p.payload_hash) &&
-      hash(p.scope + ':' + p.payload_hash) === approved);
+      p.scope === scope && p.payload_hash === qrHash);
     assert.ok(p && p.state === 'ready' && p.unit_verified === true);
     const age = Math.floor(Date.now() / 1000) - p.last_poll;
     assert.ok(Number.isInteger(p.last_poll) && age >= 0 && age <= 90);
   }
+  const fingerprint = hash(JSON.stringify({environment: keys.map(k => [k, env[k]]), merchantBinding}));
+  if (expected.fingerprint !== null) assert.equal(fingerprint, expected.fingerprint);
   process.stdout.write(fingerprint);
 })().catch(() => process.exit(1));
 """], json.dumps({"mode": mode, "fingerprint": expected_fingerprint}).encode(), timeout=15)
@@ -607,3 +616,4 @@ if __name__ == "__main__":
         print("STREETSTORE27_DEPLOY_REASON " + failure_code(exc), file=sys.stderr, flush=True)
         print("STREETSTORE27_DEPLOY_BLOCKED: " + type(exc).__name__, file=sys.stderr)
         sys.exit(1)
+

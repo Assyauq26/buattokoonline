@@ -11,7 +11,7 @@ This is a **manually approved, SHA-pinned deployment**, not an automatic push-to
 - Check VPS hostname, domain, APP_ORIGIN, source SHA, and single-store operation lock.
 - Build images before cutover; back up PostgreSQL, media, and configuration; verify scratch restore; health-check and restore old images on failure.
 - App-only deployments preserve explicit existing checkout mode (live or off) during build, backup, cutover and rollback. A brief interruption during app container replacement and resource-related latency remain possible; no zero-downtime guarantee.
-- Live mode requires existing approved binding, live authorization (verified or explicitly approved untested binding), a fresh matching ready provider and verified amount unit. Runtime payment configuration is fingerprinted before/after cutover; configuration drift blocks activation.
+- Live mode requires the current stored merchant/QR confirmation from the authenticated owner onboarding flow, a fresh matching ready provider and verified amount unit. Per-QR operator environment approvals are no longer required. Runtime payment environment and the confirmed pair are fingerprinted before/after cutover; configuration drift blocks deployment.
 - Gateway backend changes still require checkout off and maintenance. App-only deployments require the same gateway container. Persistent ledger and encryption keys remain intact. Code rollback never restores backups over live transactional data.
 - Prisma migrations, installer changes and Compose infrastructure changes are BLOCKED; they require manual review and a different release procedure. Never reset live data or modify Hubify.
 
@@ -115,3 +115,24 @@ Root-only journal: /etc/single-store/streetstore-gh-deployment.json
 Backups: /var/backups/single-store/
 
 If Run workflow is missing, the workflow is not yet merged into main. If the job is skipped, check event and branch. If SSH fails, check the pinned fingerprint and dedicated key, never disable host verification.
+
+
+## Client-managed GoPay activation rollout
+
+The application activation update removes operator approval after each QR/merchant
+change. Install this reviewed helper once before that application deployment,
+using the existing backup, operation-lock and root-owned installation procedure.
+The helper deliberately remains independent of application candidates. GitHub
+alone does not update the installed root helper.
+
+The runtime guard reads only the stored merchant ID, static QR and confirmation
+from StreetstoreQrisSetting. It validates the stored pair against the current
+provider, verified amount unit, ready state and poll freshness. A confirmed but
+currently disabled payment method can be deployed, so a client can activate it
+from the dashboard after the update. The helper does not toggle payment settings,
+change environment variables, claim a live payment test or write to the database.
+
+Both environment and confirmed-pair drift remain blocked during build/cutover.
+Required deployment approval, GitHub OIDC, SSH restrictions, source SHA checks,
+backup/restore verification, gateway identity and ledger protections remain.
+Routine QR replacements after rollout need no helper install or operator pin.

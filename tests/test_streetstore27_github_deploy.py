@@ -3,11 +3,15 @@ import base64
 import contextlib
 import io
 import importlib.util
+import hashlib
 import json
 from pathlib import Path
 import sys
 import sqlite3
 import tempfile
+import subprocess
+import shutil
+import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -267,5 +271,83 @@ class DeployDiagnosticsTests(unittest.TestCase):
             self.assertEqual(deploy.failure_code(error), "UNCLASSIFIED")
 
 
+@unittest.skipUnless(shutil.which("node"), "Node is required for the inline runtime guard")
+class SelfServiceRuntimeGuardTests(unittest.TestCase):
+    def check(self, changes=None, expected=None, env_changes=None):
+        payload = "synthetic-confirmed-qr"
+        digest = lambda value: hashlib.sha256(value.encode()).hexdigest()
+        setting = {"staticPayload": payload, "merchantId": "CLIENT",
+                   "binding": digest("gopay:CLIENT:" + digest(payload))}
+        provider = {"provider": "gopay", "scope": "gopay:CLIENT",
+                    "payload_hash": digest(payload), "state": "ready",
+                    "unit_verified": True, "last_poll": int(time.time())}
+        if changes:
+            changes(setting, provider)
+        fixture = {"setting": setting, "providers": [provider]}
+        prefix = """
+const fixture = FIXTURE;
+const Module = require('node:module');
+const originalLoad = Module._load;
+Module._load = function(id, ...args) {
+  if (id === '@prisma/client') return {PrismaClient: class {
+    constructor() { this.streetstoreQrisSetting = {findUnique: async () => fixture.setting}; }
+    async $disconnect() {}
+  }};
+  return originalLoad.call(this, id, ...args);
+};
+global.fetch = async () => ({ok: true, json: async () => fixture.providers});
+""".replace("FIXTURE", json.dumps(fixture))
+        env = {"APP_ORIGIN": "https://streetstore27.id",
+               "STREETSTORE_GOPAY_CHECKOUT": "live",
+               "STREETSTORE_GOPAY_API_KEY": "synthetic-api-key-" + "a" * 32,
+               "STREETSTORE_GOPAY_WEBHOOK_KEY": "synthetic-webhook-key-" + "b" * 32,
+               "STREETSTORE_GOPAY_APPROVED_BINDING": "old-qr-not-current",
+               "STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED": "false"}
+        env.update(env_changes or {})
+        class Core:
+            def dc(self, args, body, timeout):
+                result = subprocess.run([shutil.which("node"), "-e", prefix + args[-1]],
+                    input=body, capture_output=True, timeout=timeout, env=env)
+                if result.returncode:
+                    raise RuntimeError("Runtime guard rejected synthetic state")
+                return result.stdout.decode()
+        return deploy.check_gateway_from_app(Core(), "live", expected)
+
+    def test_confirmed_new_pair_does_not_require_per_qr_operator_pins(self):
+        self.assertRegex(self.check(), r"^[a-f0-9]{64}$")
+
+    def test_wrong_confirmation_or_provider_state_is_rejected(self):
+        mutations = [
+            lambda s, p: s.update(binding="previous-pair"),
+            lambda s, p: s.update(merchantId="OTHER"),
+            lambda s, p: p.update(scope="gopay:OTHER"),
+            lambda s, p: p.update(payload_hash="a" * 64),
+            lambda s, p: p.update(unit_verified=False),
+            lambda s, p: p.update(state="reauth_required"),
+            lambda s, p: p.update(last_poll=int(time.time()) - 120),
+        ]
+        for mutate in mutations:
+            with self.subTest(mutate=mutations.index(mutate)), self.assertRaises(RuntimeError):
+                self.check(mutate)
+
+    def test_environment_drift_still_blocks_cutover(self):
+        fingerprint = self.check()
+        self.assertEqual(self.check(expected=fingerprint), fingerprint)
+        with self.assertRaises(RuntimeError):
+            self.check(expected=fingerprint, env_changes={"STREETSTORE_GOPAY_API_KEY": "different-" + "c" * 32})
+
+    def test_confirmed_pair_drift_still_blocks_cutover(self):
+        fingerprint = self.check()
+        def changed_pair(setting, provider):
+            setting["staticPayload"] = "another-confirmed-qr"
+            qr_hash = hashlib.sha256(setting["staticPayload"].encode()).hexdigest()
+            setting["binding"] = hashlib.sha256(("gopay:CLIENT:" + qr_hash).encode()).hexdigest()
+            provider["payload_hash"] = qr_hash
+        self.assertRegex(self.check(changes=changed_pair), r"^[a-f0-9]{64}$")
+        with self.assertRaises(RuntimeError):
+            self.check(changes=changed_pair, expected=fingerprint)
+
+
 if __name__ == "__main__":
     unittest.main()
+
