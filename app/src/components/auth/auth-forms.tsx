@@ -227,7 +227,7 @@ export function LoginForm({ redirectTo, passwordReset, whatsapp=false }: { redir
     </div>
   );
 }
-export function RegisterForm({ whatsapp = false }: { whatsapp?: boolean }) {
+export function RegisterForm({ whatsapp = false, otpPaused = false }: { whatsapp?: boolean; otpPaused?: boolean }) {
   const [attempt, setAttempt] = useState(0);
   const [restartReason, setRestartReason] = useState<string>();
   const [restartCode, setRestartCode] = useState<RegistrationFailure>();
@@ -244,6 +244,7 @@ export function RegisterForm({ whatsapp = false }: { whatsapp?: boolean }) {
     <RegistrationForm
       key={attempt}
       whatsapp={whatsapp}
+      otpPaused={otpPaused}
       onRestart={onRestart}
       restartReason={restartReason}
       restartCode={restartCode}
@@ -252,11 +253,13 @@ export function RegisterForm({ whatsapp = false }: { whatsapp?: boolean }) {
 }
 function RegistrationForm({
   whatsapp = false,
+  otpPaused = false,
   onRestart,
   restartReason,
   restartCode,
 }: {
   whatsapp?: boolean;
+  otpPaused?: boolean;
   onRestart: (reason?: string, code?: RegistrationFailure) => void;
   restartReason?: string;
   restartCode?: RegistrationFailure;
@@ -282,6 +285,13 @@ function RegistrationForm({
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
     let cancelled = false;
+    if (otpPaused) {
+      clearRegistration();
+      setActiveOtp(null);
+      setRecoveryError(false);
+      setRestoring(false);
+      return;
+    }
     const saved = readRegistration();
     if (!saved) {
       setRestoring(false);
@@ -315,7 +325,7 @@ function RegistrationForm({
     return () => {
       cancelled = true;
     };
-  }, [onRestart, recoveryAttempt]);
+  }, [onRestart, recoveryAttempt, otpPaused]);
   useEffect(() => {
     if (state.step !== "verify") return;
     const live = asChallenge(state);
@@ -372,6 +382,7 @@ function RegistrationForm({
       <Heading title="Daftar akun">
         Buat akun baru untuk mulai belanja di toko ini.
       </Heading>
+      {otpPaused && <p className="auth-otp-note">Verifikasi email dan pemulihan password melalui email sementara ditunda. Gunakan email dan nomor HP milik Anda sendiri serta simpan password dengan aman.</p>}
       <form
         action={action}
         className="auth-form"

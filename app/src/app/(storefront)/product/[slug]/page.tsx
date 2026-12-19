@@ -1,5 +1,5 @@
 import { ProductDescription } from "@/components/storefront/product-description";
-import { StoreLogo } from "@/components/appearance/context";
+import { MobileStoreHeader } from "@/components/storefront/mobile-store-header";
 
 import { getPublishedAppearance } from "@/modules/appearance/published";
 
@@ -221,41 +221,14 @@ export default async function ProductPage({ params }: ProductRouteProps) {
 
             data-testid="pdp-header"
           >
-            <Link
-              href="/"
-
-              aria-label="Kembali ke beranda"
-
-              className="pdp-header-action grid h-11 w-11 place-items-center"
-
-              data-testid="pdp-back-home"
-            >
-              <ArrowLeft size={23} aria-hidden="true" />
-            </Link>
-
-            <Link
-              href="/"
-
-              aria-label="Ke beranda"
-
-              className="pdp-topbar-center font-display font-extrabold tracking-tight"
-
-              data-testid="pdp-centered-logo"
-            >
-              <StoreLogo />
-            </Link>
-
-            <div className="pdp-topbar-actions">
-              <WishlistButton
-                productId={product.id}
-
-                initialActive={wl.has(product.id)}
-
-                className="pdp-header-action h-11 w-11"
-              />
-
-              <ShareButton title={product.name} iconOnly />
-            </div>
+            <MobileStoreHeader
+              brandTestId="pdp-centered-logo"
+              leading={<Link href="/" aria-label="Kembali ke beranda" className="pdp-header-action" data-testid="pdp-back-home"><ArrowLeft size={20} aria-hidden="true" /></Link>}
+              actions={<>
+                <WishlistButton productId={product.id} initialActive={wl.has(product.id)} className="pdp-header-action h-11 w-11" />
+                <ShareButton title={product.name} iconOnly />
+              </>}
+            />
           </div>
 
           <div className="pdp-hero">
@@ -404,3 +377,4 @@ export default async function ProductPage({ params }: ProductRouteProps) {
     </div>
   );
 }
+

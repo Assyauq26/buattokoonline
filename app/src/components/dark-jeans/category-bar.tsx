@@ -2,6 +2,8 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
+import { ArrowRight, LayoutGrid } from "lucide-react";
 import { renderCategoryIcon } from "@/modules/catalog/category-icon-registry";
 
 export interface CategoryData {
@@ -9,6 +11,7 @@ export interface CategoryData {
   name: string;
   slug: string;
   iconKey?: string | null;
+  imageUrl?: string | null;
 }
 
 const PREVIEW_CATEGORIES: CategoryData[] = [
@@ -34,53 +37,22 @@ export function DarkJeansCategoryBar({
   }
 
   return (
-    <section className="dj-categories w-full">
+    <section className="dj-categories w-full" aria-labelledby="dj-category-heading">
       <div className="dj-container">
-        <div className="dj-category-bar overflow-hidden">
-          
-          {/* DESKTOP: Side-by-side icon and label with vertical dividers */}
-          <div className="hidden md:grid md:grid-flow-col md:auto-cols-fr divide-x divide-white/5">
-            {items.map((cat) => (
-              <Link
-                key={cat.slug}
-                href={`/category/${cat.slug}`}
-                className="group flex items-center justify-center gap-3 px-4 py-3.5 text-zinc-300 hover:text-[var(--dj-gold)] hover:bg-white/[0.02] transition-colors"
-              >
-                <div className="w-6 h-6 shrink-0 transition-transform duration-200 group-hover:scale-110 text-[var(--dj-gold)]">
-                  {renderCategoryIcon(cat.iconKey, {
-                    className: "w-6 h-6",
-                    color: "var(--dj-gold)",
-                  })}
-                </div>
-                <span className="text-xs font-semibold tracking-wide whitespace-nowrap">
-                  {cat.name}
-                </span>
-              </Link>
-            ))}
-          </div>
-
-          {/* MOBILE: Icon above label, compact horizontal scroll strip */}
-          <div className="md:hidden flex items-stretch overflow-x-auto no-scrollbar divide-x divide-white/5 py-1">
-            {items.map((cat) => (
-              <Link
-                key={cat.slug}
-                href={`/category/${cat.slug}`}
-                className="group flex flex-col items-center justify-center gap-1.5 px-3 py-2 text-center shrink-0 min-w-[76px] sm:min-w-[90px] text-zinc-300 hover:text-[var(--dj-gold)] transition-colors"
-              >
-                <div className="w-6 h-6 flex items-center justify-center text-[var(--dj-gold)] transition-transform duration-200 group-hover:scale-105">
-                  {renderCategoryIcon(cat.iconKey, {
-                    className: "w-5 h-5",
-                    color: "var(--dj-gold)",
-                  })}
-                </div>
-                <span className="text-[10px] font-medium leading-tight line-clamp-2 max-w-[80px]">
-                  {cat.name}
-                </span>
-              </Link>
-            ))}
-          </div>
-
+        <h2 id="dj-category-heading" className="dj-home-heading">Jelajahi Koleksi Kami</h2>
+        <div className="dj-home-category-grid">
+          {items.slice(0, 4).map(cat => (
+            <Link key={cat.slug} href={`/category/${cat.slug}`} data-testid={`category-${cat.slug}`} className="dj-home-category-tile">
+              <span className="dj-home-category-image">
+                {cat.imageUrl ? <Image src={cat.imageUrl} alt="" width={144} height={104} className="h-full w-full object-contain" /> :
+                  renderCategoryIcon(cat.iconKey, { className: "h-full w-full", color: "var(--dj-gold)" })}
+              </span>
+              <span className="dj-home-category-name">{cat.name}</span>
+              <span className="dj-category-arrow"><ArrowRight size={15} aria-hidden="true" /></span>
+            </Link>
+          ))}
         </div>
+        <Link href="/category" className="dj-home-all-categories" data-testid="category-all"><LayoutGrid size={19} aria-hidden="true" /> Lihat Semua</Link>
       </div>
     </section>
   );

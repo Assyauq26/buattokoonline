@@ -66,6 +66,8 @@ export function AppearancePreview() {
             requestDjAsset(v.darkJeans.promoBanner.desktopAssetId);
           if (v.darkJeans?.promoBanner?.mobileAssetId)
             requestDjAsset(v.darkJeans.promoBanner.mobileAssetId);
+          if (v.darkJeans?.closingBackgroundAssetId)
+            requestDjAsset(v.darkJeans.closingBackgroundAssetId);
         }
         if (v.identity.logoAssetId !== blobId) {
           if (blobUrl) URL.revokeObjectURL(blobUrl);

@@ -3,10 +3,9 @@ import pytest
 import providers
 
 
-def test_otp_start_and_exchange_use_sdk_portal_host(monkeypatch):
-    """Neither OTP request nor token exchange may be rewritten to the data API."""
+def test_otp_start_and_exchange_use_prior_api_host(monkeypatch):
+    """Regression: the SDK portal route returned HTTP 404 in production."""
     from qrismerchantid.core.transport import HttpxTransport
-    from qrismerchantid.gopay.constants import AUTH_BASE_URL
     seen = []
 
     def fake_request(self, method, url, body, headers):
@@ -25,8 +24,7 @@ def test_otp_start_and_exchange_use_sdk_portal_host(monkeypatch):
     finally:
         client.client.close()
     assert second['access_token'] == 'synthetic-access'
-    assert [item[1] for item in seen] == [AUTH_BASE_URL + '/goid/login/request', AUTH_BASE_URL + '/goid/token']
-    assert all(item[1].startswith('https://portal.gofoodmerchant.co.id/') for item in seen)
+    assert [item[1] for item in seen] == ['https://api.gobiz.co.id/goid/login/request', 'https://api.gobiz.co.id/goid/token']
     assert all(item[3] == seen[0][3] for item in seen)
 
 
@@ -73,3 +71,48 @@ def test_truncated_shopee_feed_is_not_reconciled(monkeypatch):
         def close(self):pass
     monkeypatch.setattr(providers,'ShopeePayPartner',Facade)
     with pytest.raises(ValueError):providers.fetch_transactions('shopeepay',{'merchant_id':'MT','store_id':'7','token':'B:private'})
+
+def test_auth_transport_rewrites_only_two_exact_routes(monkeypatch):
+    from qrismerchantid.core.transport import HttpxTransport
+    seen = []
+    def fake_request(self, method, url, body, headers):
+        seen.append(url)
+        return 200, '{}'
+    monkeypatch.setattr(HttpxTransport, 'request', fake_request)
+    transport = providers.OtpDeviceTransport(None, 1)
+    urls = [
+        'https://portal.gofoodmerchant.co.id/goid/login/request',
+        'https://portal.gofoodmerchant.co.id/goid/token',
+        'https://portal.gofoodmerchant.co.id/other',
+        'https://api.gobiz.co.id/merchant',
+    ]
+    try:
+        for url in urls:
+            transport.request('POST', url, '{}', {})
+    finally:
+        transport.close()
+    assert seen == [
+        'https://api.gobiz.co.id/goid/login/request',
+        'https://api.gobiz.co.id/goid/token',
+        *urls[2:],
+    ]
+
+def test_amount_samples_only_return_selected_merchant_safe_fields(monkeypatch):
+    calls=[]
+    class Client:
+        def close(self):calls.append('closed')
+    class Facade:
+        def __init__(self,**kwargs):
+            assert 'refresh_token' not in kwargs
+            self.client=Client();self.transactions=self
+        def analytics(self,mid,**kwargs):
+            assert mid=='GTEST' and kwargs['days']==30 and kwargs['size']==50
+            row={'merchant_id':'GTEST','currency':'IDR','transaction_status':'SETTLEMENT',
+                 'payment_type':'QRIS','gross_amount':100000,'transaction_time':'2025-01-01T10:00:00+07:00',
+                 'id':'private-id','payer':'private-payer'}
+            return {'transactions':[dict(row,merchant_id='OTHER'),dict(row,gross_amount=True),row]*6}
+    monkeypatch.setattr(providers,'GoPayMerchant',Facade)
+    result=providers.amount_samples({'merchant_id':'GTEST','access_token':'private-token','refresh_token':'private-refresh'})
+    assert result['checked']==18 and len(result['samples'])==5
+    assert all(set(row)=={'gross_amount','paid_at'} and row['gross_amount']==100000 for row in result['samples'])
+    assert calls==['closed']

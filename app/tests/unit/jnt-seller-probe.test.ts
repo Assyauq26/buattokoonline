@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-const mock = vi.hoisted(() => ({ user: null as any, rate: vi.fn(), tracking: vi.fn(), resolve: vi.fn() }));
+const mock = vi.hoisted(() => ({ user: null as any, rate: vi.fn(), tracking: vi.fn(), resolve: vi.fn(), head: vi.fn() }));
+vi.mock("@/infrastructure/shipping/jnt/pinned-https", () => ({ postPinnedJnt: mock.head }));
 vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async () => mock.user }));
 vi.mock("@/lib/auth/rate-limit", () => ({ consumeAuthBucket: vi.fn() }));
 vi.mock("@/infrastructure/shipping/jnt/official-transport", () => ({ checkJntRate: mock.rate, trackJntOrder: mock.tracking }));
@@ -37,6 +38,31 @@ function request(body: unknown, origin = "https://store.example") {
 const tariff = { draft, endpoint: "tariff", destinationDistrictCode: "31.71.01", weightGram: 1000 };
 
 describe("local seller connection probes", () => {
+  const officialEndpoints = {
+    order: "https://api.jet.co.id/jts-idn-ecommerce-api/api/order/create",
+    cancellation: "https://api.jet.co.id/jts-idn-ecommerce-api/api/order/cancel",
+    tariff: "https://partner-track.jet.co.id/jandt_track/inquiry.action",
+    tracking: "https://secure-jk.jet.co.id/jandt-order-web/track/trackAction!tracking.action",
+  };
+  it("reports the exact invalid endpoint and blocks all network probes", async () => {
+    const response = await POST(request({ endpoint: "all", draft: { environment: "production", endpoints: { ...officialEndpoints, tariff: "https://unexpected.example/secret-marker" } } }));
+    expect(response.status).toBe(200);
+    const data = (await response.json()).data;
+    expect(data.results.find((r: any) => r.endpoint === "tariff").message).toContain("Endpoint Tariff Check");
+    expect(data.results.find((r: any) => r.endpoint === "order").message).toContain("koneksi belum diuji");
+    expect(JSON.stringify(data)).not.toContain("secret-marker");
+    expect(mock.head).not.toHaveBeenCalled();
+  });
+  it("accepts minimal draft and tests four approved endpoints with HEAD only", async () => {
+    mock.head.mockImplementation(async () => new Response(null, { status: 200 }));
+    const response = await POST(request({ endpoint: "all", draft: { environment: "production", endpoints: officialEndpoints } }));
+    expect(response.status).toBe(200);
+    const data = (await response.json()).data;
+    expect(data.results.every((r: any) => r.ok)).toBe(true);
+    expect(mock.head).toHaveBeenCalledTimes(4);
+    for (const endpoint of Object.values(officialEndpoints)) expect(mock.head).toHaveBeenCalledWith(endpoint, "", {}, "HEAD");
+    expect(mock.resolve).not.toHaveBeenCalled();
+  });
   it("rejects anonymous, insufficient permissions and cross-origin calls before resolving credentials", async () => {
     const admin = mock.user; mock.user = null;
     expect((await POST(request(tariff))).status).toBe(401);

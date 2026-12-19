@@ -127,3 +127,70 @@
   .checkout-shell .region-page-header { padding-inline: max(24px, calc((100vw - 680px) / 2)); }
   .checkout-shell .region-page-body { padding-inline: max(24px, calc((100vw - 680px) / 2)); }
 }
+
+/* Published themes: selected controls retain the surface's readable foreground.
+ * Never mix the accent with white independently of the configured palette. */
+.storefront-root.checkout-shell[data-theme-active="true"] .checkout-page .checkout-option-selected {
+  background: color-mix(in srgb, var(--store-primary) 10%, var(--store-card));
+  color: var(--store-text);
+  border-color: var(--store-primary);
+}
+.storefront-root.checkout-shell[data-theme-active="true"] .checkout-page .checkout-option-selected :is(.text-ink, strong) {
+  color: var(--store-text);
+}
+.storefront-root.checkout-shell[data-theme-active="true"] .checkout-page :is(.text-ink-muted, .text-ink-soft, .checkout-product p, .checkout-cart-note, .checkout-shipping-placeholder, .region-guidance) {
+  color: var(--store-secondaryText);
+}
+.storefront-root.checkout-shell[data-theme-active="true"] .checkout-page .checkout-radio {
+  flex-shrink: 0;
+  background: transparent;
+  accent-color: var(--store-primary);
+}
+.storefront-root.checkout-shell[data-theme-active="true"] .checkout-page label:has(.checkout-radio):focus-within {
+  outline: 2px solid var(--store-focus);
+  outline-offset: 2px;
+}
+.storefront-root.checkout-shell[data-theme-active="true"] .checkout-page :is(.checkout-products, .checkout-summary, .checkout-product + .checkout-product, .checkout-cart-note, .checkout-shipping-placeholder),
+.storefront-root.checkout-shell[data-theme-active="true"] .checkout-purchase-bar {
+  border-color: var(--store-border);
+}
+.storefront-root.checkout-shell[data-theme-active="true"] button.checkout-submit:not(:disabled):hover {
+  background: var(--store-primaryHover);
+  color: var(--store-primaryText);
+}
+.storefront-root.checkout-shell[data-theme-active="true"] button.checkout-submit:not(:disabled):active {
+  background: var(--store-primaryPressed);
+  color: var(--store-primaryText);
+}
+.storefront-root.checkout-shell[data-theme-active="true"] button.checkout-submit:disabled {
+  background: var(--store-disabled);
+  color: var(--store-disabledText);
+  opacity: 1;
+}
+.storefront-root.checkout-shell[data-theme-active="true"] .region-dialog.region-page {
+  background: var(--store-pageBg);
+  color: var(--store-text);
+}
+.storefront-root.checkout-shell[data-theme-active="true"] .region-page .region-page-header {
+  background: var(--store-card);
+  border-color: var(--store-border);
+}
+.storefront-root.checkout-shell[data-theme-active="true"] .region-page .region-page-search input {
+  background: var(--store-field);
+  color: var(--store-fieldText);
+  border-color: var(--store-border);
+}
+.storefront-root.checkout-shell[data-theme-active="true"] .region-page .region-option {
+  color: var(--store-text);
+  border-color: var(--store-border);
+}
+.storefront-root.checkout-shell[data-theme-active="true"] .region-page .region-option > svg,
+.storefront-root.checkout-shell[data-theme-active="true"] .region-page .region-page-search > svg {
+  color: var(--store-secondaryText);
+}
+.storefront-root.checkout-shell[data-theme-active="true"] .region-page .region-selection button:not([aria-current]) {
+  border-color: var(--store-border);
+}
+.storefront-root.checkout-shell[data-theme-active="true"] .region-page .region-option:hover {
+  background: var(--store-surface);
+}

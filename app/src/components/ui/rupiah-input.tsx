@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { Input } from "@/components/ui/input";
-import { formatRupiahAmount, parseRupiahAmount } from "@/lib/rupiah-amount";
+import { formatRupiahAmount, parseRupiahAmount, rupiahEditCandidate } from "@/lib/rupiah-amount";
 
 export { parseRupiahAmount } from "@/lib/rupiah-amount";
 export { formatRupiahAmount as formatRupiahInput } from "@/lib/rupiah-amount";
@@ -99,16 +99,18 @@ export const RupiahInput = React.forwardRef<HTMLInputElement, RupiahInputProps>(
           onChange={(event) => {
             const input = event.currentTarget;
             const raw = input.value;
+            const native = event.nativeEvent as InputEvent;
+            const candidate = rupiahEditCandidate(rejected?.raw ?? formatted, raw, native.inputType, native.data);
             // Clearing a required price is a rejected edit, not a zero-Rupiah
             // mutation of an existing draft. Optional discount fields may clear.
-            if (raw.trim() === "" && props.required) {
+            if (candidate.trim() === "" && props.required) {
               const message = "Nominal Rupiah wajib diisi. Harga sebelumnya belum diubah.";
               pendingCaret.current = null;
               setRejected({ raw, message });
               input.setCustomValidity(message);
               return;
             }
-            const result = parseRupiahAmount(raw, { min, max });
+            const result = parseRupiahAmount(candidate, { min, max });
             if (!result.ok) {
               pendingCaret.current = null;
               setRejected({ raw, message: result.error });
@@ -119,11 +121,34 @@ export const RupiahInput = React.forwardRef<HTMLInputElement, RupiahInputProps>(
             setRejected(null);
             const start = input.selectionStart ?? raw.length;
             const end = input.selectionEnd ?? raw.length;
+            const removedOnlySeparator = native.inputType === "deleteContentForward" &&
+              formatted.length === raw.length + 1 &&
+              formatted[start] === "." &&
+              formatted.slice(0, start) + formatted.slice(start + 1) === raw;
+            if (removedOnlySeparator && candidate === formatted.replace(/\./g, "") && !rejected) {
+              input.value = formatted;
+              input.setSelectionRange(start + 1, start + 1);
+              pendingCaret.current = null;
+              return;
+            }
             pendingCaret.current = {
               start: raw.slice(0, start).replace(/\D/g, "").length,
               end: raw.slice(0, end).replace(/\D/g, "").length,
             };
             onValueChange(result.digits);
+            // If only a separator was removed, the digit value may not change
+            // and React may not render again. Restore the caret on that path too.
+            if (formatRupiahAmount(result.digits) === formatted && !rejected) {
+              const pending = pendingCaret.current;
+              if (pending) {
+                input.value = formatRupiahAmount(result.digits);
+                input.setSelectionRange(
+                  positionAfterDigits(input.value, pending.start),
+                  positionAfterDigits(input.value, pending.end),
+                );
+                pendingCaret.current = null;
+              }
+            }
             requestAnimationFrame(() => {
               if (document.activeElement !== input || !input.isConnected) return;
               const pending = pendingCaret.current;

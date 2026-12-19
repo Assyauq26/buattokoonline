@@ -25,6 +25,7 @@ import { HttpError } from "@/lib/response";
 import { PERMISSIONS, type PermissionKey } from "@/lib/auth/permissions";
 import { writeAudit } from "@/modules/audit/audit.service";
 import { removeObject, STORAGE_APP } from "@/lib/storage";
+import { saveCategoryImage, discardUnusedCategoryImage } from "./category-images";
 import { adjustStock } from "@/modules/inventory/inventory.service";
 import {
   categoryInputSchema,
@@ -363,6 +364,17 @@ export async function createManagedProduct(
     };
     await writeSaveReceipt(tx, actor, ctx, payloadHash, result);
     return result;
+  });
+}
+
+/** Check the same create receipt before preparing media for a duplicate retry. */
+export async function readProductCreateReceipt(actor: CatalogActor, value: unknown, ctx: MediaContext) {
+  assertCatalogPermission(actor, PERMISSIONS.PRODUCT_CREATE);
+  const input = parseProduct(value);
+  const payloadHash = savePayloadHash({ operation: "create", input });
+  return transaction(async (tx) => {
+    const receipt = await readSaveReceipt(tx, actor, ctx, payloadHash);
+    return receipt as WriteResult | null;
   });
 }
 
@@ -897,6 +909,7 @@ export async function saveCategory(
   actor: CatalogActor,
   id: string | null,
   value: unknown,
+  image?: { bytes: Uint8Array; mime: string },
 ) {
   assertCatalogPermission(
     actor,
@@ -904,14 +917,20 @@ export async function saveCategory(
   );
   const parsed = categoryInputSchema.safeParse(value);
   if (!parsed.success) throw new HttpError(parsed.error.issues[0].message, 422);
+  const { removeImage, ...fields } = parsed.data;
+  if (image && removeImage) throw new HttpError("Pilih upload atau hapus gambar", 422);
+  const uploaded = image ? await saveCategoryImage(actor.id, image.bytes, image.mime) : undefined;
   const data = {
-    ...parsed.data,
-    parentId: parsed.data.parentId || null,
-    iconKey: parsed.data.iconKey ?? null,
+    ...fields,
+    parentId: fields.parentId || null,
+    iconKey: fields.iconKey ?? null,
+    ...(uploaded ? { imageUrl: uploaded } : removeImage ? { imageUrl: null } : {}),
   };
-  return transaction(async (tx) => {
+  let saved: { id: string; previousImage: string | null };
+  try {
+    saved = await transaction(async (tx) => {
     const categories = await tx.category.findMany({
-      select: { id: true, parentId: true },
+      select: { id: true, parentId: true, imageUrl: true },
     });
     if (id && !categories.some((c) => c.id === id))
       throw new HttpError("Kategori tidak ditemukan", 404);
@@ -940,8 +959,14 @@ export async function saveCategory(
       },
       tx,
     );
-    return { id: row.id };
-  });
+    return { id: row.id, previousImage: categories.find(c => c.id === id)?.imageUrl ?? null };
+    });
+  } catch (error) {
+    if (uploaded) await discardUnusedCategoryImage(uploaded);
+    throw error;
+  }
+  if ((uploaded || removeImage) && saved.previousImage) await discardUnusedCategoryImage(saved.previousImage);
+  return { id: saved.id };
 }
 
 export async function attachProductImage(
@@ -976,3 +1001,4 @@ export async function attachProductImage(
     };
   });
 }
+

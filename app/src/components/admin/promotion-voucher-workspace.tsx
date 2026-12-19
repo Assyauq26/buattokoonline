@@ -559,6 +559,7 @@ export function PromotionVoucherWorkspace({
         </div>
         <div className="promo-actions mt-4">
           <button onClick={() => void copy(current)}>Salin kode</button>
+          <Link className="promo-button" href={`/admin/marketing/voucher-design/${encodeURIComponent(current.id)}`}>Desain &amp; QR Code</Link>
           {canUpdate && (
             <Link
               className="promo-button promo-primary"

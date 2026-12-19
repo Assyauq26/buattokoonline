@@ -22,6 +22,7 @@ import {
   InstagramIcon,
   YouTubeIcon,
 } from "./icons";
+import { MobileStoreHeader } from "@/components/storefront/mobile-store-header";
 import { StoreLogo, useAppearance } from "@/components/appearance/context";
 import { safeFooterHref } from "@/modules/appearance/schema";
 import { CART_COUNT_EVENT } from "@/modules/cart/cart-events";
@@ -153,12 +154,10 @@ export function DarkJeansShell({
   const footerEnabled = footerConfig?.enabled !== false;
   const showStoreIdentity = footerConfig?.showStoreIdentity !== false;
   const showQuickLinks = footerConfig?.showQuickLinks !== false;
-  const showCustomerCare = footerConfig?.showCustomerCare !== false;
   const showOurStore = footerConfig?.showOurStore !== false;
   const showLegalLinks = footerConfig?.showLegalLinks !== false;
 
   const quickLinksTitle = footerConfig?.quickLinksTitle || "Quick Link";
-  const customerCareTitle = footerConfig?.customerCareTitle || "Customer Care";
   const quickLinks =
     footerConfig?.quickLinks !== undefined
       ? footerConfig.quickLinks.filter((l) => l.visible && safeFooterHref(l.href))
@@ -168,16 +167,6 @@ export function DarkJeansShell({
           { id: "ql-3", label: "Kategori", href: "/category" },
           { id: "ql-4", label: "Brand", href: "/brand" },
           { id: "ql-5", label: "Promo", href: "/shop?flash=1" },
-        ];
-  const customerCareLinks =
-    footerConfig?.customerCare !== undefined
-      ? footerConfig.customerCare.filter((l) => l.visible && safeFooterHref(l.href))
-      : [
-          { id: "cc-1", label: "Cara Belanja", href: "/account/help" },
-          { id: "cc-2", label: "Pengiriman", href: "/account/help" },
-          { id: "cc-3", label: "Pembayaran", href: "/account/help" },
-          { id: "cc-4", label: "Retur & Refund", href: "/account/help" },
-          { id: "cc-5", label: "FAQ", href: "/account/help" },
         ];
   const termsLabel = footerConfig?.termsLabel || "Syarat & Ketentuan";
   const termsHref =
@@ -191,7 +180,7 @@ export function DarkJeansShell({
       : "/kebijakan-privasi";
 
   return (
-    <div className="dj-shell flex flex-col min-h-screen" data-product-page={isProductPage || undefined}>
+    <div className="dj-shell flex flex-col min-h-screen" data-product-page={isProductPage || undefined} data-home-page={isHomepage || undefined}>
       
       {/* 1. TOP ANNOUNCEMENT BAR (Normal flow, scrolls away naturally) */}
       {announcementItems.length > 0 && (
@@ -239,20 +228,20 @@ export function DarkJeansShell({
       )}
 
       {/* 2. STICKY MAIN HEADER ONLY (Sticky at top: 0) */}
-      <header className="dj-header sticky top-0 z-50 bg-[var(--dj-bg)]/90 backdrop-blur-md border-b border-white/10">
+      <header data-logo-position={config.identity.position} className="dj-header sticky top-0 z-50 bg-[var(--dj-bg)]/90 backdrop-blur-md border-b border-white/10">
+        <MobileStoreHeader
+          leading={<button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="Buka navigasi menu"><Menu size={20} aria-hidden="true" /></button>}
+          actions={<>
+            {config.header.search && <button type="button" onClick={() => setMobileSearchOpen(!mobileSearchOpen)} aria-label="Cari produk"><Search size={20} aria-hidden="true" /></button>}
+            <Link href="/cart" className="relative" aria-label={`Keranjang belanja, ${units} item`}>
+              <ShoppingBag size={20} aria-hidden="true" />
+              {units > 0 && <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-[#D9AC61] px-1 text-[10px] font-bold text-black">{units}</span>}
+            </Link>
+          </>}
+        />
         <div className="dj-container dj-header-inner">
           
-          {/* MOBILE LEFT: Hamburger Menu Toggle */}
-          <button
-            type="button"
-            className="dj-mobile-only lg:hidden dj-icon-btn !w-9 !h-9 text-zinc-300"
-            onClick={() => setMobileMenuOpen(true)}
-            aria-label="Buka navigasi menu"
-          >
-            <Menu size={18} />
-          </button>
-
-          {/* STORE LOGO / BRAND (Left on Desktop, Centered independently on Mobile) */}
+          {/* DESKTOP STORE LOGO / BRAND */}
           <div className="dj-header-brand flex items-center">
             <Link href="/" className="flex items-center gap-2 group">
               {config?.identity?.logoAssetId ? (
@@ -282,7 +271,7 @@ export function DarkJeansShell({
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={`dj-nav-link text-sm font-medium transition-colors relative py-1 ${
-                    active ? "text-white active" : "text-zinc-300 hover:text-white"
+                    active ? "active" : ""
                   }`}
                 >
                   {item.label}
@@ -315,21 +304,11 @@ export function DarkJeansShell({
               </button>
             </form>
 
-            {/* Mobile Search Toggle Button */}
-            <button
-              type="button"
-              className="dj-mobile-only lg:hidden dj-icon-btn !w-9 !h-9 text-zinc-300"
-              onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
-              aria-label="Cari produk"
-            >
-              <Search size={17} />
-            </button>
-
             {config?.header?.wishlist && <Link href="/wishlist" aria-label="Wishlist saya" className="dj-desktop-only hidden lg:inline-flex dj-icon-btn"><Heart size={17} /></Link>}
             {/* Customer Account Button */}
             <Link
               href={accountHref}
-              className="dj-icon-btn !w-9 !h-9 text-zinc-300"
+              className="dj-home-account dj-icon-btn !w-9 !h-9 text-zinc-300"
               aria-label="Akun saya"
             >
               <UserRound size={17} />
@@ -427,6 +406,7 @@ export function DarkJeansShell({
                     </Link>
                   );
                 })}
+                <Link href={accountHref} onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 py-2.5 px-3 rounded-lg text-sm font-medium text-zinc-300"><UserRound size={16} /> Akun Saya</Link>
                 {config?.header?.wishlist && (
                   <Link
                     href="/wishlist"
@@ -459,7 +439,8 @@ export function DarkJeansShell({
         )}
       </main>
 
-      {/* 4. FOOTER (Matching Mockup 4 Compact Columns + Copyright) */}
+
+      {/* 4. FOOTER (Three configurable columns + Copyright) */}
       {footerEnabled && (
       <footer className="dj-footer mt-auto">
         <div className="dj-container dj-footer-columns">
@@ -538,36 +519,7 @@ export function DarkJeansShell({
           </div>
           )}
 
-          {/* Column 3: Customer Care */}
-          {showCustomerCare && customerCareLinks.length > 0 && (
-          <div className="flex flex-col gap-2.5">
-            <h4 className="text-xs font-bold tracking-wider text-white uppercase font-display">
-              {customerCareTitle}
-            </h4>
-            <ul className="flex flex-col gap-1.5 text-xs text-zinc-400">
-              {customerCareLinks.map((l) => (
-                <li key={l.id}>
-                  {l.href.startsWith("/") ? (
-                    <Link href={l.href} className="hover:text-white transition-colors">
-                      {l.label}
-                    </Link>
-                  ) : (
-                    <a
-                      href={l.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="hover:text-white transition-colors"
-                    >
-                      {l.label}
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-          )}
-
-          {/* Column 4: Our Store */}
+          {/* Column 3: Our Store */}
           {showOurStore && (
           <div className="flex flex-col gap-2.5">
             <h4 className="text-xs font-bold tracking-wider text-white uppercase font-display">
@@ -616,3 +568,4 @@ export function DarkJeansShell({
     </div>
   );
 }
+

@@ -11,7 +11,7 @@ import { crc16, injectAmount, parse } from "./qris";
 
 export async function prepareCheckout(userId: string) {
   const cfg = merchantConfig(await readMerchantSetting());
-  if (!checkoutEnabled(userId) || !cfg?.enabled || !bindingMayActivate(cfg.binding) || !(await gatewayStatus(cfg)).ready)
+  if (!checkoutEnabled(userId) || !cfg?.enabled || !bindingMayActivate(cfg) || !(await gatewayStatus(cfg)).ready)
     throw new HttpError("QRIS GoPay belum siap. Pilih metode pembayaran lain.", 409);
   return { merchantScope: cfg.scope, staticQrHash: cfg.qrHash, staticQrPayload: cfg.payload, merchantName: cfg.merchantName };
 }
@@ -85,7 +85,7 @@ export async function openInvoice(orderId: string, userId: string) {
   if (row.payableAmount !== null || row.state !== "NEW") return invoiceView(orderId, userId);
   const cfg = merchantConfig(await readMerchantSetting());
   const order = row.payment.order;
-  if (!cfg?.enabled || !checkoutEnabled(userId) || !bindingMayActivate(cfg.binding) || order.status !== "PENDING_PAYMENT" ||
+  if (!cfg?.enabled || !checkoutEnabled(userId) || !bindingMayActivate(cfg) || order.status !== "PENDING_PAYMENT" ||
       !order.expiresAt || +order.expiresAt - Date.now() < 901_000 ||
       cfg.scope !== row.merchantScope || cfg.qrHash !== row.staticQrHash)
     throw new HttpError("QRIS belum siap atau waktu pembuatan invoice telah lewat", 409);
@@ -146,3 +146,4 @@ export async function applyInvoice(reply: GatewayInvoice) {
     return { ok: true };
   });
 }
+

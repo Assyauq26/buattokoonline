@@ -5,22 +5,31 @@ from qrismerchantid.core.transport import HttpxTransport
 
 
 class OtpDeviceTransport(HttpxTransport):
-    """Keep the pinned SDK's device identity stable across browser requests."""
+    """Use the prior KamarCoding GoID API route and preserve challenge identity.
+
+    Production OTP start on the SDK portal route returned HTTP 404 on
+    2026-12-15. Restore the exact two auth routes from the prior StreetStore27
+    release (f276528), including token exchange/refresh on the same API host.
+    This is a fixed route, never a retry or fallback after provider rejection.
+    Actual token exchange still requires a successful owner OTP.
+    """
     def __init__(self, device_id, timeout):
         super().__init__(timeout=timeout)
         self.device_id = device_id
 
     def request(self, method, url, body, headers):
-        if 'x-uniqueid' in headers:
+        if url in (
+            'https://portal.gofoodmerchant.co.id/goid/login/request',
+            'https://portal.gofoodmerchant.co.id/goid/token',
+        ):
+            url = url.replace('https://portal.gofoodmerchant.co.id/', 'https://api.gobiz.co.id/', 1)
+        if self.device_id is not None and 'x-uniqueid' in headers:
             headers = {**headers, 'x-uniqueid': self.device_id}
         return super().request(method, url, body, headers)
 
-# The pinned SDK routes GoID login and OTP token exchange to the portal host,
-# while merchant/data calls go to the GoBiz API host. Do not rewrite auth
-# requests back to api.gobiz.co.id: that breaks the SDK's documented flow.
+
 def gopay_client(*, otp_device_id=None, **kwargs):
-    if otp_device_id is not None:
-        kwargs['transport'] = OtpDeviceTransport(otp_device_id, kwargs.get('timeout', 15))
+    kwargs['transport'] = OtpDeviceTransport(otp_device_id, kwargs.get('timeout', 15))
     return GoPayMerchant(**kwargs)
 
 
@@ -101,3 +110,32 @@ def fetch_transactions(provider, credentials, verify=False):
     else:
         raise ValueError('Unsupported provider')
     return credentials,result
+
+def amount_samples(credentials):
+    """Read a bounded sample for manual comparison; never refresh or reconcile."""
+    client=gopay_client(access_token=credentials['access_token'],timeout=15,max_retries=0)
+    try:
+        page=client.transactions.analytics(credentials['merchant_id'],days=30,size=50,from_=0,
+                                           statuses='SETTLEMENT',payment_types='QRIS')
+        rows=page.get('transactions')
+        if not isinstance(rows,list):
+            raise ValueError('Unexpected transaction feed')
+        samples=[]
+        for tx in rows[:50]:
+            if not isinstance(tx,dict):
+                continue
+            amount=tx.get('gross_amount')
+            paid_at=moment(tx.get('transaction_time'))
+            if (str(tx.get('merchant_id',''))!=credentials['merchant_id']
+                or tx.get('currency')!='IDR'
+                or str(tx.get('transaction_status','')).upper()!='SETTLEMENT'
+                or str(tx.get('payment_type','')).upper()!='QRIS'
+                or type(amount) is not int or not 0<amount<=10**12
+                or paid_at is None or not 0<paid_at<=int(datetime.now(timezone.utc).timestamp())):
+                continue
+            samples.append({'gross_amount':amount,'paid_at':paid_at})
+            if len(samples)==5:
+                break
+        return {'samples':samples,'checked':min(len(rows),50)}
+    finally:
+        client.client.close()

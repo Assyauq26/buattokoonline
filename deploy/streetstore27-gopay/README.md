@@ -12,3 +12,22 @@ Source adalah [KamarCoding 066eb96b32e3601b30257b6f6fbac3e8480f11b6](https://git
 6. Untuk checkout publik, operator perlu `STREETSTORE_GOPAY_CHECKOUT=live`, `STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED=true`, `STREETSTORE_GOPAY_REAL_PAYMENT_BINDING` yang sesuai dengan referensi konfigurasi yang diuji, dan persetujuan aktif seller di panel. Snapshot pesanan menyimpan total produk, voucher, dan ongkir. QRIS memuat tambahan Rp1–999 yang ditampilkan sebelum pembeli membayar.
 
 Rollback aplikasi memakai image dan konfigurasi sebelumnya. Matikan checkout GoPay dan periksa invoice aktif serta settlement tertunda sebelum rollback. Pertahankan tabel baru, ledger, serta kunci Fernet untuk rekonsiliasi. Backup ledger yang aktif melalui SQLite online backup. Jangan menimpa ledger aktif atau menghapus volume.
+
+## Onboarding merchant dan pemeriksaan nominal
+
+Login OTP dan pemilihan merchant membuktikan akses ke akun yang dipilih.
+Konfirmasi pemilik atas QRIS tersimpan wajib diberikan pada tahap koneksi.
+Nama tampilan QRIS tidak harus identik dengan nama akun; koneksi tidak lagi
+membutuhkan environment override nama. Persetujuan tersebut bukan bukti
+independen bahwa QRIS menerima dana pada akun yang sama.
+
+Persetujuan operator atas binding QRIS/merchant, satuan nominal dan pilot/live
+tetap diperlukan sebelum checkout. Dashboard menyediakan pemeriksaan sampel
+QRIS settlement dari maksimum 50 baris dalam 30 hari, hanya untuk pasangan
+merchant/QRIS yang terhubung. Tidak ada token, ID transaksi, atau data pembayar
+dikirim ke browser. Nilai mentah dan waktu membantu membandingkan dengan
+riwayat merchant resmi; hasil kosong bukan bukti satuan nominal.
+
+## Peluncuran publik dengan persetujuan operator sebelum uji end-to-end
+
+Jika pemilik secara eksplisit memilih membuka checkout tanpa transaksi uji sebelumnya, operator dapat memakai `STREETSTORE_GOPAY_CHECKOUT=live` dengan `STREETSTORE_GOPAY_UNTESTED_LIVE_BINDING` yang sama persis dengan `STREETSTORE_GOPAY_APPROVED_BINDING` dan pasangan QR/merchant saat ini. Tetap verifikasi kepemilikan QRIS, satuan nominal, dan koneksi gateway. Biarkan `STREETSTORE_GOPAY_REAL_PAYMENT_VERIFIED=false` sampai pembayaran end-to-end benar-benar diamati. Peringatan di dashboard dan audit aktivasi membedakan peluncuran ini dari uji yang sudah lulus. Pantau pembayaran pertama secara langsung; hentikan checkout jika dana, pesanan, atau stok tidak cocok. Jangan mengubah aturan settlement, invoice, atau ledger. Setelah pembayaran pertama terverifikasi, gunakan flag dan binding verifikasi normal, lalu hapus pengakuan untested. Workflow deploy yang ada masih mengharuskan checkout off; nonaktifkan dahulu dengan prosedur operator yang sesuai sebelum deploy berikutnya.

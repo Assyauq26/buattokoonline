@@ -34,6 +34,7 @@ export function ProductCard({
   hideEmptyRating = false,
   preview = false,
   variant,
+  homeShelf = false,
 }: {
   product: ProductCardData;
   wishlisted?: boolean;
@@ -44,6 +45,8 @@ export function ProductCard({
   hideEmptyRating?: boolean;
   preview?: boolean;
   variant?: "default" | "dark-jeans";
+  /** Homepage uses a shared countdown above the Flash Sale shelf. */
+  homeShelf?: boolean;
 }) {
   const price = effectivePrice(product.basePrice, product.salePrice);
   const pct = discountPercent(product.basePrice, product.salePrice);
@@ -61,14 +64,15 @@ export function ProductCard({
           href={`/product/${product.slug}`}
           className="dj-card-image-link block relative"
         >
-          <div className="dj-card-image relative aspect-[3/4] overflow-hidden bg-[#161616]">
+          <div className="dj-card-image relative aspect-square overflow-hidden bg-[#161616]">
             {product.image ? (
               <Image
                 src={product.image}
                 alt={product.name}
                 width={400}
                 height={400}
-                loading="eager"
+                loading="lazy"
+                sizes="(max-width: 767px) 50vw, 25vw"
                 className="absolute inset-0 h-full w-full object-cover"
               />
             ) : (
@@ -111,7 +115,7 @@ export function ProductCard({
             )}
           </div>
 
-          {product.flashCampaign && !preview && (
+          {product.flashCampaign && !preview && !homeShelf && (
             <div className="product-card-flash my-1">
               <span className="product-card-flash-label"><Tag size={13} aria-hidden="true" />Flash Sale</span>
               <FlashSaleTimer campaign={product.flashCampaign} inline />
