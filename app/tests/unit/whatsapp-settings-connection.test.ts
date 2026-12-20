@@ -1,15 +1,19 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi, type Mock } from "vitest";
 import { createElement, type ComponentProps } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 vi.mock("@/components/ui/button", () => ({ Button: (props: ComponentProps<"button">) => createElement("button", props) }));
 import { WhatsAppSettings } from "@/components/admin/whatsapp-settings";
 
 let state: { status: string; phone: null; expectedPhone: string; errorMessage?: string; senderEditable: boolean };
-let fetcher: ReturnType<typeof vi.fn>;
+type SettingsFetch = (url: string, init: { body: string }) => Promise<{
+  ok: boolean;
+  json: () => Promise<{ data: unknown }>;
+}>;
+let fetcher: Mock<SettingsFetch>;
 beforeEach(() => {
   state = { status: "disconnected", phone: null, expectedPhone: "+6281111111111", senderEditable: true };
-  fetcher = vi.fn().mockImplementation(async (_url, init) => {
+  fetcher = vi.fn<SettingsFetch>().mockImplementation(async (_url, init) => {
     const body = JSON.parse(init.body);
     if (body.action === "preferences") return { ok: true, json: async () => ({ data: { enabled: false, preparing: false } }) };
     if (body.action === "history") return { ok: true, json: async () => ({ data: [] }) };
