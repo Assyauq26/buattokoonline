@@ -54,22 +54,9 @@ async function drain() {
     orderBy: [{ granted: "asc" }, { revision: "asc" }],
   });
   if (consent) {
-    if (consent.granted && Date.now() - consent.changedAt.getTime() > 300000) {
-      await prisma.$transaction(async (tx) => {
-        await tx.whatsAppConsentEvent.update({
-          where: { revision: consent.revision },
-          data: { state: "expired" },
-        });
-        await tx.whatsAppConsent.updateMany({
-          where: {
-            userId: consent.userId,
-            phone: consent.phone,
-            changedAt: consent.changedAt,
-          },
-          data: { granted: false, changedAt: new Date(), deliveredAt: null },
-        });
-      });
-      return { state: "consent_expired" };
+    if (consent.granted) {
+      await prisma.whatsAppConsentEvent.update({ where: { revision: consent.revision }, data: { state: "legacy_grant_skipped" } });
+      return { state: "legacy_grant_skipped" };
     }
     try {
       const result = await whatsappRelay<{ saved: boolean }>(
@@ -151,22 +138,13 @@ async function drain() {
       where: { orderId: item.orderId, revision: { gt: item.revision } },
     });
     if (!order?.address || newer) return finish("superseded");
-    const permission = await tx.whatsAppConsent.findUnique({
-      where: { userId: order.userId },
-    });
     let phone;
     try {
       phone = normalizeRegistrationPhone(order.address.phone);
     } catch {
       phone = null;
     }
-    if (
-      !phone ||
-      !permission?.granted ||
-      permission.phone !== phone ||
-      !permission.deliveredAt
-    )
-      return finish("no_consent");
+    if (!phone) return finish("invalid_phone");
     const type = whatsappOrderEvent(order);
     if (!type) return finish("ignored");
     const fingerprint = createHash("sha256")

@@ -46,6 +46,8 @@ export class WhatsAppService {
       CREATE INDEX IF NOT EXISTS event_order ON events(order_id,revision);
       UPDATE events SET state='unknown' WHERE state='sending';
       UPDATE challenges SET state='failed' WHERE state='sending';`);
+    if (!this.db.prepare('PRAGMA table_info(challenges)').all().some(c => c.name === 'digits'))
+      this.db.exec('ALTER TABLE challenges ADD COLUMN digits INTEGER NOT NULL DEFAULT 6');
     // OPENWA_PHONE is only a legacy bootstrap value. Once saved, the persisted
     // admin setting wins across rebuilds/restarts and never rewrites itself.
     this.run('INSERT OR IGNORE INTO settings VALUES(1,?)', expectedPhone || '');
@@ -109,7 +111,7 @@ export class WhatsAppService {
     }
     if (path === 'session/qr') return { qrCode: await this.provider.qr() };
     if (path === 'auth/start') {
-      if (!phone(input.phone) || !secret(input.browserProof) || !['login','link'].includes(input.purpose)) fail('invalid_request', 400);
+      if (!phone(input.phone) || !secret(input.browserProof) || !['login','link','register'].includes(input.purpose)) fail('invalid_request', 400);
       if (input.phone === this.expectedPhone) fail('self_login_unavailable');
       if (this.get('SELECT id FROM challenges WHERE phone=? AND created>?', input.phone, now - 60000)) fail('cooldown', 429);
       if (this.get('SELECT COUNT(*) AS n FROM challenges WHERE phone=? AND created>?', input.phone, now - 600000).n >= 3 ||
@@ -118,11 +120,12 @@ export class WhatsAppService {
       // Recheck after async provider status so concurrent starts cannot bypass cooldown.
       if (this.get('SELECT id FROM challenges WHERE phone=? AND created>?', input.phone, this.now() - 60000)) fail('cooldown', 429);
       if (this.get('SELECT COUNT(*) AS n FROM challenges WHERE created>?', this.now() - 60000).n >= 10) fail('rate_limited', 429);
-      const id = randomUUID(), code = String(randomInt(0, 1000000)).padStart(6, '0'), expires = this.now() + 180000;
-      this.run('INSERT INTO challenges(id,phone,proof,purpose,code,state,created,expires) VALUES(?,?,?,?,?,?,?,?)',
-        id, input.phone, hash(input.browserProof), input.purpose, this.digest(id + ':' + code), 'sending', this.now(), expires);
+      const digits = input.purpose === 'register' ? 4 : 6;
+      const id = randomUUID(), code = String(randomInt(0, 10 ** digits)).padStart(digits, '0'), expires = this.now() + 180000;
+      this.run('INSERT INTO challenges(id,phone,proof,purpose,code,state,created,expires,digits) VALUES(?,?,?,?,?,?,?,?,?)',
+        id, input.phone, hash(input.browserProof), input.purpose, this.digest(id + ':' + code), 'sending', this.now(), expires, digits);
       try {
-        const receipt = await this.provider.send(input.phone, `Kode verifikasi StreetStore27: ${code}\nBerlaku 3 menit. Jangan bagikan kode ini kepada siapa pun.\nAbaikan jika Anda tidak meminta login atau penautan akun.`);
+        const receipt = await this.provider.send(input.phone, `Kode verifikasi StreetStore27: ${code}\nBerlaku 3 menit. Jangan bagikan kode ini kepada siapa pun.\nAbaikan jika Anda tidak meminta pendaftaran, login, atau penautan akun.`);
         if (!receipt) throw Error('missing_receipt');
         const updated = this.run("UPDATE challenges SET state='reply_sent' WHERE id=? AND state='sending'", id);
         if (!updated.changes) fail('challenge_invalid');
@@ -140,7 +143,7 @@ export class WhatsAppService {
     if (path === 'auth/finish') {
       const row = this.challenge(input);
       if (row.expires <= now || row.state !== 'reply_sent' || row.attempts >= 5) fail('challenge_invalid');
-      if (!/^\d{6}$/.test(input.code || '') || !same(row.code, this.digest(row.id + ':' + input.code))) {
+      if (!(typeof input.code === 'string' && new RegExp('^\\d{' + row.digits + '}$').test(input.code)) || !same(row.code, this.digest(row.id + ':' + input.code))) {
         this.run("UPDATE challenges SET attempts=attempts+1, state=CASE WHEN attempts>=4 THEN 'locked' ELSE state END WHERE id=?", row.id);
         fail('challenge_invalid');
       }
@@ -191,7 +194,7 @@ export class WhatsAppService {
       const allowed = () => {
         const p = this.get('SELECT * FROM preferences WHERE id=1');
         const c = this.get('SELECT * FROM consent WHERE phone=?', input.phone);
-        if (!p.enabled || !c?.granted || (input.type === 'preparing' && !p.preparing)) return false;
+        if (!p.enabled || (c && !c.granted) || (input.type === 'preparing' && !p.preparing)) return false;
         return true;
       };
       if (!allowed()) return { state: 'cancelled' };

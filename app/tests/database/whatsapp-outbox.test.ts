@@ -172,20 +172,23 @@ it("phone replacement preserves old revocation before new grant and survives use
     granted: false,
   });
 });
-it("stale grants expire without blocking revocations or refreshing consent", async () => {
+it("legacy stale grants no longer disable automatic transaction notifications", async () => {
   await prisma.whatsAppConsent.upsert({
     where: { userId },
     create: { userId, phone, granted: true, changedAt: new Date(0) },
     update: { phone, granted: true, changedAt: new Date(0), deliveredAt: null },
   });
-  expect((await drainWhatsAppOutbox()).state).toBe("consent_expired");
+  expect((await drainWhatsAppOutbox()).state).toBe("legacy_grant_skipped");
   expect(relay).not.toHaveBeenCalled();
-  expect(
-    (await prisma.whatsAppConsent.findUniqueOrThrow({ where: { userId } }))
-      .granted,
-  ).toBe(false);
-  await drainWhatsAppOutbox();
-  expect(relay.mock.calls[0][1].granted).toBe(false);
+  expect((await prisma.whatsAppConsent.findUniqueOrThrow({ where: { userId } })).granted).toBe(true);
+});
+it("order recipient receives notifications without a verified identity or consent record", async () => {
+  const o = await order();
+  await prisma.whatsAppConsent.deleteMany({ where: { userId } });
+  await prisma.whatsAppConsentEvent.updateMany({ where: { userId }, data: { state: "fixture_skipped" } });
+  relay.mockClear();
+  expect((await drainWhatsAppOutbox()).state).toBe("queued");
+  expect(relay).toHaveBeenCalledWith("notifications/event", expect.objectContaining({ phone, orderId: o.orderNumber }));
 });
 it("disabling preferences remains queued through outage then cancels central queue before more events", async () => {
   await prisma.whatsAppPreference.update({
