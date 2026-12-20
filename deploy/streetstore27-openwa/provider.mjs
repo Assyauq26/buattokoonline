@@ -1,4 +1,4 @@
-import { readFile, writeFile, rm } from 'node:fs/promises';
+import { readFile, writeFile, rm, mkdir } from 'node:fs/promises';
 import { ServiceError } from './service.mjs';
 
 async function launchSDK(options) {
@@ -12,6 +12,30 @@ async function encodeQR(value) {
   return (await import('qrcode')).default.toDataURL(value, { width: 280, margin: 2 });
 }
 
+const failures = {
+  session_storage_unavailable: 'Penyimpanan sesi WhatsApp tidak dapat ditulis. Periksa volume layanan OpenWA.',
+  browser_missing: 'Chromium belum tersedia pada layanan OpenWA. Perbarui image layanan.',
+  browser_launch_failed: 'Chromium gagal dimulai. Periksa kapasitas RAM dan konfigurasi layanan OpenWA.',
+  pairing_timed_out: 'Waktu menunggu sambungan habis. Klik Hubungkan WhatsApp untuk mencoba lagi.',
+  network_unavailable: 'Layanan OpenWA belum dapat menghubungi WhatsApp. Periksa koneksi internet VPS.',
+  paired_number_mismatch: 'Nomor yang dipindai berbeda dari nomor pengirim tersimpan. Simpan nomor yang benar lalu pindai ulang.',
+  runtime_incompatible: 'Komponen OpenWA gagal dimuat. Perbarui image layanan menggunakan dependensi yang sesuai.',
+  connection_failed: 'Koneksi WhatsApp gagal dimulai. Periksa diagnostik layanan OpenWA lalu coba lagi.',
+};
+export function classifyFailure(error) {
+  // Inspect only to choose a fixed message. Never expose the raw exception,
+  // browser output, QR content, session bytes, phone, or provider credentials.
+  const value = String(error?.code || '') + ' ' + String(error?.message || '');
+  if (/EACCES|EROFS|PORTABLE_SESSION_(STORE|CONFIG|LOCK)|permission denied/i.test(value)) return 'session_storage_unavailable';
+  if (/ENOENT|executable.*(missing|not found)|could not find.*chrome|chromium.*not found/i.test(value)) return 'browser_missing';
+  if (/paired_number_mismatch/.test(value)) return 'paired_number_mismatch';
+  if (/Cannot find|ERR_MODULE_NOT_FOUND|is not a function|unsupported.*runtime/i.test(value)) return 'runtime_incompatible';
+  if (/ERR_NAME_NOT_RESOLVED|ENOTFOUND|ECONNREFUSED|ERR_INTERNET_DISCONNECTED/i.test(value)) return 'network_unavailable';
+  if (/timeout|timed out/i.test(value)) return 'pairing_timed_out';
+  if (/launch.*browser|browser.*launch|sandbox|out of memory|ENOMEM/i.test(value)) return 'browser_launch_failed';
+  return 'connection_failed';
+}
+
 export class OpenWAProvider {
   constructor({ directory, expectedPhone, launch = launchSDK, encode = encodeQR }) {
     Object.assign(this, { directory, expectedPhone });
@@ -20,6 +44,7 @@ export class OpenWAProvider {
     this.starting = null; this.qrCode = null; this.qrExpires = 0;
     this.incoming = () => {}; this.generation = 0;
     this.qrVersion = 0;
+    this.errorCode = null;
   }
   async restore() {
     try {
@@ -29,22 +54,31 @@ export class OpenWAProvider {
   async connect() {
     if (this.disconnecting) throw new ServiceError('session_busy');
     if (this.starting || this.client && this.runtime?.getState() === 'READY') return;
+    if (!this.expectedPhone) throw new ServiceError('phone_required');
     const generation = ++this.generation;
+    this.errorCode = null;
     this.state = 'initializing'; this.qrCode = null;
     // Startup continues while the authenticated dashboard polls the private QR.
     this.starting = (async () => {
       await writeFile(this.directory + '/connect', '1', { mode: 0o600 });
       if (generation === this.generation) await this.start(generation);
-    })().catch(async () => {
+    })().catch(async error => {
       if (generation !== this.generation) return;
+      this.errorCode = classifyFailure(error);
+      console.warn('[openwa-startup]', { code: this.errorCode });
       this.state = 'failed'; this.qrCode = null;
       await this.client?.stop().catch(() => {});
       this.client = null; this.runtime = null;
     }).finally(() => { if (generation === this.generation) this.starting = null; });
   }
   async start(generation) {
+    // OpenWA 5 compact authentication ignores userDataDir for its durable
+    // capsule. Without sessionDataPath it writes relative to /service, which
+    // is root-owned in the non-root image. All session artifacts belong in /data.
+    await mkdir(this.directory + '/sessions', { recursive: true, mode: 0o700 });
     const { runtime, client } = await this.launch({
       sessionId: 'streetstore27',
+      sessionDataPath: this.directory + '/sessions',
       userDataDir: this.directory + '/browser', headless: true,
       executablePath: process.env.CHROME_PATH || '/usr/bin/chromium',
       browser: { download: 'never' },
@@ -81,13 +115,15 @@ export class OpenWAProvider {
       this.state = 'failed';
       await client.stop();
       await rm(this.directory + '/browser', { recursive: true, force: true });
+      await rm(this.directory + '/sessions', { recursive: true, force: true });
       throw Error('paired_number_mismatch');
     }
     this.state = 'ready'; this.qrCode = null;
   }
   async status() {
     if (!this.client || this.runtime?.getState() !== 'READY')
-      return { status: this.state === 'ready' ? 'disconnected' : this.state, phone: null };
+      return { status: this.state === 'ready' ? 'disconnected' : this.state, phone: null,
+        ...(this.errorCode ? { errorCode: this.errorCode, errorMessage: failures[this.errorCode] } : {}) };
     try {
       const number = String(await this.client.getHostNumber()).replace(/@c\.us$/, '').replace(/^\+/, '');
       // getConnectionState is explicitly unsupported in the pinned SDK. Use the
@@ -109,13 +145,15 @@ export class OpenWAProvider {
     try { await this.disconnecting; } finally { this.disconnecting = null; }
   }
   async clearSession() {
-    await writeFile(this.directory + '/connect', '0', { mode: 0o600 });
     ++this.generation; this.qrCode = null; this.state = 'disconnected';
+    this.errorCode = null;
     const client = this.client, starting = this.starting;
     this.client = null; this.runtime = null; this.starting = null;
-    await client?.stop().catch(() => {});
+    await writeFile(this.directory + '/connect', '0', { mode: 0o600 });
+    await client?.stop();
     await starting;
     await rm(this.directory + '/browser', { recursive: true, force: true });
+    await rm(this.directory + '/sessions', { recursive: true, force: true });
   }
   async stop() { ++this.generation; await this.client?.stop(); }
 }

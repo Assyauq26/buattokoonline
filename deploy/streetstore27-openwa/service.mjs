@@ -23,7 +23,7 @@ const states = {
 export class WhatsAppService {
   constructor({ filename, token, tenant, audience, expectedPhone, provider, now = Date.now }) {
     const origin = new URL(audience);
-    if (!secret(token) || !uuid(tenant) || !phone(expectedPhone) || origin.protocol !== 'https:' || origin.origin !== audience)
+    if (!secret(token) || !uuid(tenant) || (expectedPhone && !phone(expectedPhone)) || origin.protocol !== 'https:' || origin.origin !== audience)
       throw Error('Invalid private WhatsApp configuration');
     Object.assign(this, { token, tenant, audience, expectedPhone, provider, now });
     this.db = new DatabaseSync(filename);
@@ -34,6 +34,7 @@ export class WhatsAppService {
         created INTEGER NOT NULL, expires INTEGER NOT NULL, exchange TEXT UNIQUE
       );
       CREATE INDEX IF NOT EXISTS challenge_phone ON challenges(phone,created);
+      CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK(id=1), phone TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL, preparing INTEGER NOT NULL);
       INSERT OR IGNORE INTO preferences VALUES(1,0,0);
       CREATE TABLE IF NOT EXISTS consent (phone TEXT PRIMARY KEY, granted INTEGER NOT NULL, changed INTEGER NOT NULL);
@@ -45,11 +46,18 @@ export class WhatsAppService {
       CREATE INDEX IF NOT EXISTS event_order ON events(order_id,revision);
       UPDATE events SET state='unknown' WHERE state='sending';
       UPDATE challenges SET state='failed' WHERE state='sending';`);
+    // OPENWA_PHONE is only a legacy bootstrap value. Once saved, the persisted
+    // admin setting wins across rebuilds/restarts and never rewrites itself.
+    this.run('INSERT OR IGNORE INTO settings VALUES(1,?)', expectedPhone || '');
+    this.expectedPhone = this.get('SELECT phone FROM settings WHERE id=1').phone;
+    this.provider.expectedPhone = this.expectedPhone;
+    this.reconfiguring = false;
   }
   digest(value) { return createHmac('sha256', this.token).update(value).digest('hex'); }
   get(sql, ...args) { return this.db.prepare(sql).get(...args); }
   run(sql, ...args) { return this.db.prepare(sql).run(...args); }
   async ready() {
+    if (this.reconfiguring) fail('session_busy');
     const state = await this.provider.status();
     if (state.status !== 'ready') fail('central_disconnected', 503);
     if (state.phone !== this.expectedPhone) fail('paired_number_mismatch');
@@ -64,17 +72,35 @@ export class WhatsAppService {
   async call(path, input) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) fail('invalid_request', 400);
     const now = this.now();
+    if (this.reconfiguring && path !== 'session/status') fail('session_busy');
     // Keep OTP material briefly; retain dedup tombstones for the full lifetime
     // of the app outbox (one hour), with additional retention for audit/restarts.
     this.run('DELETE FROM challenges WHERE expires<?', now - 86400000);
     this.run('DELETE FROM events WHERE created<?', now - 90 * 86400000);
     if (path === 'session/status') {
+      if (this.reconfiguring) return { status: 'disconnecting', phone: null, expectedPhone: this.expectedPhone, senderEditable: true };
       const state = await this.provider.status();
       if (state.status === 'ready' && state.phone !== this.expectedPhone)
-        return { status: 'failed', phone: null, expectedPhone: this.expectedPhone };
-      return { ...state, expectedPhone: this.expectedPhone };
+        return { status: 'failed', phone: null, expectedPhone: this.expectedPhone, senderEditable: true };
+      return { ...state, expectedPhone: this.expectedPhone, senderEditable: true };
     }
-    if (path === 'session/connect') { await this.provider.connect(); return { state: 'initializing' }; }
+    if (path === 'session/connect') {
+      if (!this.expectedPhone) fail('phone_required');
+      await this.provider.connect(); return { state: 'initializing' };
+    }
+    if (path === 'session/number') {
+      if (!phone(input.phone)) fail('invalid_phone', 400);
+      this.reconfiguring = true;
+      try {
+        this.run('UPDATE preferences SET enabled=0 WHERE id=1');
+        this.run("UPDATE challenges SET state='failed' WHERE state IN ('sending','reply_sent','exchanging')");
+        this.run('UPDATE settings SET phone=? WHERE id=1', input.phone);
+        this.expectedPhone = input.phone;
+        this.provider.expectedPhone = input.phone;
+        await this.provider.disconnect();
+        return { saved: true, expectedPhone: input.phone, reconnectRequired: true };
+      } finally { this.reconfiguring = false; }
+    }
     if (path === 'session/disconnect') {
       this.run('UPDATE preferences SET enabled=0 WHERE id=1');
       this.run("UPDATE challenges SET state='failed' WHERE state IN ('sending','reply_sent','exchanging')");

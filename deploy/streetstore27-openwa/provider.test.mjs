@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { OpenWAProvider } from './provider.mjs';
+import { OpenWAProvider, classifyFailure } from './provider.mjs';
 
 async function fixture() {
   const directory = await mkdtemp(join(tmpdir(), 'openwa-browser-'));
@@ -79,4 +79,41 @@ test('old runtime events cannot change a disconnected/new connection', async () 
     assert.equal((await f.provider.status()).status, 'disconnected');
     assert.equal(f.provider.qrCode, null);
   } finally { await f.cleanup(); }
+});
+
+test('SDK durable storage is explicitly placed under the private volume', async () => {
+  const f = await fixture();
+  const launch = f.provider.launch;
+  let received;
+  f.provider.launch = async options => { received = options; return launch(options); };
+  try {
+    await f.provider.connect(); await f.provider.starting;
+    assert.equal(received.sessionDataPath, join(f.directory, 'sessions'));
+    assert.equal(received.sessionId, 'streetstore27');
+    await f.provider.disconnect();
+    await assert.rejects(readFile(join(f.directory, 'sessions', 'streetstore27.data.json')), { code: 'ENOENT' });
+  } finally { await f.cleanup(); }
+});
+test('startup failure becomes actionable status without raw provider details', async () => {
+  const f = await fixture();
+  f.provider.launch = async () => { throw Object.assign(Error('permission denied private-session-token'), { code: 'EACCES' }); };
+  try {
+    await f.provider.connect(); await f.provider.starting;
+    const status = await f.provider.status();
+    assert.equal(status.status, 'failed');
+    assert.equal(status.errorCode, 'session_storage_unavailable');
+    assert.match(status.errorMessage, /Penyimpanan sesi/);
+    assert.doesNotMatch(JSON.stringify(status), /private-session-token/);
+    const launch = async () => ({ runtime: { getState: () => 'READY', events: new EventEmitter() }, client: f.client });
+    f.provider.launch = launch;
+    await f.provider.connect(); await f.provider.starting;
+    assert.equal((await f.provider.status()).errorCode, undefined);
+  } finally { await f.cleanup(); }
+});
+test('known startup failures map to fixed, safe diagnostic codes', () => {
+  assert.equal(classifyFailure(Error('Could not find Chrome')), 'browser_missing');
+  assert.equal(classifyFailure(Error('Failed to launch the browser process')), 'browser_launch_failed');
+  assert.equal(classifyFailure(Error('net::ERR_NAME_NOT_RESOLVED')), 'network_unavailable');
+  assert.equal(classifyFailure(Error('QR timeout')), 'pairing_timed_out');
+  assert.equal(classifyFailure(Error('secret unknown response')), 'connection_failed');
 });

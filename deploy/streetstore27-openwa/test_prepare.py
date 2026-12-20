@@ -72,6 +72,11 @@ class PreparationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.prepare()
 
+    def test_new_installation_does_not_require_a_fixed_sender_phone(self):
+        module.prepare(self.root)
+        self.assertIn('OPENWA_PHONE=\n', (self.root / 'openwa/service.env').read_text())
+        module.prepare(self.root)
+
 
 if __name__ == '__main__':
     unittest.main()

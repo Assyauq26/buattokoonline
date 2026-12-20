@@ -42,8 +42,8 @@ def private_file(path, value, uid=0):
         candidate.unlink(missing_ok=True)
 
 
-def prepare(root, phone, uid=1000):
-    if not re.fullmatch(r'\+[1-9]\d{7,14}', phone):
+def prepare(root, phone=None, uid=1000):
+    if phone and not re.fullmatch(r'\+[1-9]\d{7,14}', phone):
         raise ValueError('Use international phone format, for example +6281234567890')
     runtime = read_env(root / 'runtime.env')
     origin = runtime.get('APP_ORIGIN', '')
@@ -69,8 +69,9 @@ def prepare(root, phone, uid=1000):
         raise ValueError('Unsafe service path')
     existing = read_env(service_file) if service_file.exists() else {}
     # A paired installation cannot silently switch its expected phone or origin.
-    if existing and (existing.get('OPENWA_PHONE') != phone or existing.get('APP_ORIGIN') != origin):
+    if existing and ((phone and existing.get('OPENWA_PHONE') != phone) or existing.get('APP_ORIGIN') != origin):
         raise ValueError('Disconnect and review the existing OpenWA configuration before changing its phone/origin')
+    phone = existing.get('OPENWA_PHONE', '') if existing else (phone or '')
     tenant = str(uuid.UUID(existing['STORE_WHATSAPP_TENANT_ID'])) if existing else str(uuid.uuid4())
     private_file(token_file, token + '\n', uid)
     private_file(directory / 'cron-secret', cron + '\n', uid)
@@ -87,7 +88,7 @@ def prepare(root, phone, uid=1000):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--phone', required=True)
+    parser.add_argument('--phone', help='Optional initial phone; future changes are saved in the admin dashboard')
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise SystemExit('Run this preparation with sudo')
