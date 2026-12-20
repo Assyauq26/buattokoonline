@@ -13,6 +13,7 @@ async function encodeQR(value) {
 }
 
 const failures = {
+  runtime_dependency_missing: 'Dependensi zstd belum tersedia. Perbarui image layanan OpenWA di VPS.',
   session_storage_unavailable: 'Penyimpanan sesi WhatsApp tidak dapat ditulis. Periksa volume layanan OpenWA.',
   browser_missing: 'Chromium belum tersedia pada layanan OpenWA. Perbarui image layanan.',
   browser_launch_failed: 'Chromium gagal dimulai. Periksa kapasitas RAM dan konfigurasi layanan OpenWA.',
@@ -26,6 +27,7 @@ export function classifyFailure(error) {
   // Inspect only to choose a fixed message. Never expose the raw exception,
   // browser output, QR content, session bytes, phone, or provider credentials.
   const value = String(error?.code || '') + ' ' + String(error?.message || '');
+  if (/can not access zstd|zstd.*(?:not found|not installed|ENOENT)/i.test(value)) return 'runtime_dependency_missing';
   if (/EACCES|EROFS|PORTABLE_SESSION_(STORE|CONFIG|LOCK)|permission denied/i.test(value)) return 'session_storage_unavailable';
   if (/ENOENT|executable.*(missing|not found)|could not find.*chrome|chromium.*not found/i.test(value)) return 'browser_missing';
   if (/paired_number_mismatch/.test(value)) return 'paired_number_mismatch';

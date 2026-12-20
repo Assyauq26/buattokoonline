@@ -111,6 +111,7 @@ test('startup failure becomes actionable status without raw provider details', a
   } finally { await f.cleanup(); }
 });
 test('known startup failures map to fixed, safe diagnostic codes', () => {
+  assert.equal(classifyFailure(Error('Can not access zstd! Is it installed?')), 'runtime_dependency_missing');
   assert.equal(classifyFailure(Error('Could not find Chrome')), 'browser_missing');
   assert.equal(classifyFailure(Error('Failed to launch the browser process')), 'browser_launch_failed');
   assert.equal(classifyFailure(Error('net::ERR_NAME_NOT_RESOLVED')), 'network_unavailable');
