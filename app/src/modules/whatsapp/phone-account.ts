@@ -12,6 +12,7 @@ import { hashPassword, verifyPassword, DUMMY_PASSWORD_HASH } from "@/lib/auth/pa
 import { assertRegistrationIdentityAvailable } from "@/modules/auth/auth.service";
 import { normalizeRegistrationPhone } from "@/modules/auth/registration-otp";
 import { whatsappEnabled, whatsappRelay } from "./relay";
+import { whatsappInstallationScope } from "./customer";
 
 const COOKIE = "__Host-store-wa-register";
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -78,7 +79,7 @@ export async function verifyPhoneRegistration(code: string) {
     else await prisma.pendingRegistration.deleteMany({ where: { id: row.id, codeHash: "verifying:" + row.codeHash } });
     throw error;
   }
-  if (verified.phone !== row.phone || verified.transaction !== marker[2] || verified.tenant !== process.env.STORE_WHATSAPP_TENANT_ID || verified.audience !== storeOrigin()) {
+  if (verified.phone !== row.phone || verified.transaction !== marker[2] || verified.tenant !== whatsappInstallationScope() || verified.audience !== storeOrigin()) {
     await prisma.pendingRegistration.deleteMany({ where: { id: row.id } }); throw denied();
   }
   const user = await prisma.$transaction(async tx => {

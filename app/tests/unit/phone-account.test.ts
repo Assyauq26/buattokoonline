@@ -16,6 +16,7 @@ vi.mock("@/lib/auth/rate-limit", () => ({ enforceAuthRateLimit: vi.fn(), enforce
 vi.mock("@/lib/auth/password", () => ({ hashPassword: mocks.hash, verifyPassword: mocks.verify, DUMMY_PASSWORD_HASH: "dummy-hash" }));
 vi.mock("@/modules/auth/auth.service", () => ({ assertRegistrationIdentityAvailable: mocks.available }));
 vi.mock("@/modules/whatsapp/relay", () => ({ whatsappEnabled: () => true, whatsappRelay: mocks.relay }));
+vi.mock("@/modules/whatsapp/customer", () => ({ whatsappInstallationScope: () => process.env.STORE_WHATSAPP_TENANT_ID }));
 import { startPhoneRegistration, verifyPhoneRegistration, loginPhone, completePhoneProfile } from "@/modules/whatsapp/phone-account";
 import { HttpError } from "@/lib/response";
 
