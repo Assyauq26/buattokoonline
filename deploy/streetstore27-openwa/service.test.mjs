@@ -92,14 +92,25 @@ test('parallel completion yields one exchange, not two', async () => {
   const r = await Promise.allSettled([check(c.id, code), check(c.id, code)]);
   assert.equal(r.filter(r => r.status === 'fulfilled').length, 1);
 });
-test('notifications require both preference and current recipient consent', async () => {
+test('transaction notifications require store activation but no initial customer consent', async () => {
   const e = event();
   assert.equal((await service.call('notifications/event', e)).state, 'cancelled');
   await service.call('notifications/preferences', { enabled: true, preparing: true });
-  assert.equal((await service.call('notifications/event', e)).state, 'cancelled');
-  assert.equal(sent.length, 0); await enable();
+  assert.equal((await service.call('notifications/event', e)).state, 'submitted');
+  assert.equal(sent.length, 1);
   assert.equal((await service.call('notifications/event', e)).state, 'submitted');
   assert.equal(sent.length, 1); assert.match(sent[0].text, /Pembayaran diterima/);
+});
+test('registration uses exactly four digits and cannot be completed by a six digit code', async () => {
+  const c = await service.call('auth/start', { phone: number, browserProof: proof, purpose: 'register' });
+  const code = sent[0].text.match(/: (\d{4})\n/)[1];
+  assert.equal(code.length, 4);
+  assert.equal(service.get('SELECT digits FROM challenges WHERE id=?', c.id).digits, 4);
+  await assert.rejects(check(c.id, '12' + code), /challenge_invalid/);
+  const { exchange } = await check(c.id, code);
+  const result = await service.call('auth/exchange', { exchange, browserProof: proof });
+  assert.equal(result.purpose, 'register');
+  await assert.rejects(check(c.id, code), /challenge_invalid/);
 });
 test('same event is not resubmitted after concurrency or restart; payload changes fail', async () => {
   await enable(); const e = event();

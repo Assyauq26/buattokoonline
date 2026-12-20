@@ -298,8 +298,8 @@ export function WhatsAppSettings() {
           />
         </label>
         <p className="text-sm text-muted-foreground">
-          Dikirim dari nomor toko kepada pelanggan yang menyetujui notifikasi.
-          Kode login WhatsApp juga dikirim dari nomor toko.
+          Pembaruan pesanan otomatis dikirim ke nomor WhatsApp pada pesanan tanpa perlu aktivasi dari pelanggan.
+          Kode verifikasi pendaftaran juga dikirim dari nomor toko.
         </p>
         <Button disabled={busy} onClick={save}>
           Simpan preferensi

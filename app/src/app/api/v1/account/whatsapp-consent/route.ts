@@ -35,31 +35,6 @@ export async function POST(req: Request) {
       )
         throw new HttpError("Masuk sebagai customer.", 403);
       const phone = normalizeRegistrationPhone(currentUser.phone);
-      // Notifications require a verified number as well as explicit, separate consent.
-      if (input.granted) {
-        const identity = await tx.whatsAppIdentity.findFirst({
-          where: {
-            userId: user.id,
-            phone,
-            verifiedAt: { gt: new Date(Date.now() - 30 * 86400000) },
-          },
-          include: {
-            user: {
-              select: { sessionVersion: true, isActive: true, deletedAt: true },
-            },
-          },
-        });
-        if (
-          !identity ||
-          identity.sessionVersion !== identity.user.sessionVersion ||
-          !identity.user.isActive ||
-          identity.user.deletedAt
-        )
-          throw new HttpError(
-            "Verifikasi nomor WhatsApp terlebih dahulu.",
-            409,
-          );
-      }
       const now = new Date();
       await tx.whatsAppConsent.upsert({
         where: { userId: user.id },
