@@ -45,6 +45,22 @@ export async function POST(req: Request) {
       ? "notifications/" +
         (input.action === "save" ? "preferences" : input.action)
       : "session/" + input.action;
+    if (input.action === "disconnect") {
+      // Persist the stop locally before contacting a potentially unavailable
+      // browser. Otherwise the dashboard and app outbox could remain enabled.
+      const values = {
+        enabled: false,
+        desiredEnabled: false,
+        changedAt: new Date(),
+        syncedAt: null,
+      };
+      await prisma.whatsAppPreference.upsert({
+        where: { id: 1 },
+        create: { id: 1, preparing: false, ...values },
+        update: values,
+      });
+      return ok(await whatsappRelay(path, {}));
+    }
     if (input.action === "save") {
       const values = {
         enabled: false,

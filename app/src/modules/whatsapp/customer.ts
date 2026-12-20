@@ -90,6 +90,7 @@ export async function startWhatsApp(input: {
       id: z.string().uuid(),
       expiresAt: z.coerce.date(),
       whatsappUrl: z.string().url(),
+      mode: z.enum(["otp", "link"]).optional(),
     })
     .parse(
       await whatsappRelay("auth/start", {
@@ -126,6 +127,7 @@ export async function startWhatsApp(input: {
   });
   return {
     whatsappUrl: challenge.whatsappUrl,
+    mode: challenge.mode ?? "link",
     expiresAt: challenge.expiresAt,
     phone: "••••" + phone.slice(-4),
   };

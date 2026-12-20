@@ -1,0 +1,38 @@
+name: streetstore27-openwa
+services:
+  streetstore-openwa:
+    build: .
+    image: streetstore27-openwa:local
+    restart: unless-stopped
+    init: true
+    env_file: /etc/single-store/openwa/service.env
+    volumes:
+      - openwa_data:/data
+      - /etc/single-store/openwa/token:/run/store-whatsapp-token:ro
+    networks: [store]
+    mem_limit: 1g
+    shm_size: 256mb
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8091/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  whatsapp-worker:
+    image: streetstore27-openwa:local
+    command: [node, worker.mjs]
+    restart: unless-stopped
+    init: true
+    volumes:
+      - /etc/single-store/openwa/cron-secret:/run/cron-secret:ro
+    networks: [store]
+    mem_limit: 128m
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+volumes:
+  openwa_data: {}
+networks:
+  store:
+    external: true
+    name: single-store_web

@@ -23,7 +23,18 @@ const paths = new Set([
   "notifications/retry",
   "notifications/preferences",
 ]);
-// Only a scoped tenant credential is mounted. Never distribute OpenWA master keys.
+// Private OpenWA service on this installation. Never fall back to the central
+// relay or accept a browser-supplied provider URL/credential.
+export function localWhatsAppUrl(path: string) {
+  const url = new URL(process.env.STORE_WHATSAPP_URL || "http://streetstore-openwa:8091/");
+  if (
+    url.protocol !== "http:" ||
+    !["streetstore-openwa", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+    url.port !== "8091" || url.username || url.password ||
+    url.pathname !== "/" || url.search || url.hash
+  ) throw new HttpError("Konfigurasi WhatsApp lokal tidak valid.", 503);
+  return new URL(path, url).href;
+}
 export async function whatsappRelay<T>(
   path: string,
   input: object,
@@ -34,7 +45,7 @@ export async function whatsappRelay<T>(
     const token = (await readFile("/run/store-whatsapp-token", "utf8")).trim();
     if (!/^[a-f0-9]{64}$/.test(token)) throw Error("configuration");
     const response = await fetch(
-      "https://buattokosendiri.web.id/api/platform/whatsapp/" + path,
+      localWhatsAppUrl(path),
       {
         method: "POST",
         redirect: "error",
@@ -73,8 +84,12 @@ export async function whatsappRelay<T>(
         challenge_invalid: "Kode salah, sudah digunakan, atau kedaluwarsa.",
         central_disconnected:
           "WhatsApp sedang tidak tersedia. Gunakan email untuk masuk.",
+        delivery_uncertain:
+          "Pengiriman kode belum dapat dipastikan. Tunggu satu menit lalu mulai kembali.",
+        self_login_unavailable:
+          "Gunakan nomor pelanggan yang berbeda dari nomor WhatsApp pengirim toko.",
         pilot_recipient_required:
-          "Nomor ini belum termasuk dalam uji terbatas WhatsApp.",
+          "Nomor ini belum diizinkan menerima pesan WhatsApp.",
         paired_number_mismatch:
           "Nomor yang dipasangkan berbeda dari nomor toko. Sambungan dihentikan.",
         session_not_provisioned:
