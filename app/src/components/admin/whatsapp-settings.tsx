@@ -75,6 +75,7 @@ export function WhatsAppSettings() {
       setMessage("");
       try {
         await api(action, values);
+        if (action === "disconnect" && mounted.current) setEnabled(false);
         await refresh();
         const nextHistory = await api<Entry[]>("history");
         if (mounted.current) setHistory(nextHistory);

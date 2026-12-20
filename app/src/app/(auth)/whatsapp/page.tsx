@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { WhatsAppAuth } from "@/components/auth/whatsapp-auth";
 import { whatsappEnabled } from "@/modules/whatsapp/relay";
+export const dynamic = "force-dynamic";
 export const metadata = {
   title: "Verifikasi WhatsApp",
   robots: { index: false },

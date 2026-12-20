@@ -16,6 +16,9 @@ existing account-link/password, email verification, role scope and session
 revocation rules still apply. A WhatsApp code alone does not take over an
 existing unlinked account or create an administrator. The sender cannot send
 an OTP to itself; test with a different customer phone.
+The WhatsApp login entry is independent of the temporary email-OTP pause;
+turning off email recovery does not hide an enabled WhatsApp login. Disconnect
+persists disabled notification preferences in both the app and the local service.
 
 Order notifications require both the store preference and customer consent.
 Events include creation, payment, preparation (optional), AWB, shipment,
@@ -115,6 +118,8 @@ OTP, replay, cooldown, consent, dedup, restart and HTTP authorization tests.
 `python3 -m unittest discover -s . -p 'test_*.py'` checks safe preparation.
 The application unit suite invokes these without installing the SDK or launching
 a real WhatsApp browser; SDK dependencies are pinned in the service lockfile.
+Local verification passed 24 service/adapter tests, five configuration tests,
+and 11 focused application tests (the latter include the service/config wrappers).
 Live WhatsApp and a Docker image build require separate verification on a
 disposable host before production activation.
 
