@@ -164,7 +164,7 @@ export function WhatsAppSettings() {
         <h1 className="text-2xl font-bold">
           Integrasi WhatsApp{" "}
           <span className="text-xs font-normal bg-surface rounded px-2 py-1">
-            Uji terbatas
+            OpenWA VPS
           </span>
         </h1>
         <p className="mt-2 text-muted-foreground">
@@ -263,8 +263,8 @@ export function WhatsAppSettings() {
           />
         </label>
         <p className="text-sm text-muted-foreground">
-          Hanya dikirim kepada penerima uji yang menyetujui notifikasi. Login
-          WhatsApp menggunakan nomor pusat Buattokosendiri.
+          Dikirim dari nomor toko kepada pelanggan yang menyetujui notifikasi.
+          Kode login WhatsApp juga dikirim dari nomor toko.
         </p>
         <Button disabled={busy} onClick={save}>
           Simpan preferensi

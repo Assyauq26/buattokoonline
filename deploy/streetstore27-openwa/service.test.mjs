@@ -1,0 +1,189 @@
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { WhatsAppService } from './service.mjs';
+import { createPrivateServer } from './server.mjs';
+
+let service, provider, sent, clock, config, directory;
+const number = '+6281111111111', sender = '+6282222222222', proof = 'b'.repeat(64);
+const start = (phone = number) => service.call('auth/start', { phone, browserProof: proof, purpose: 'login' });
+const otp = () => sent.at(-1).text.match(/: (\d{6})\n/)[1];
+const check = (id, code = otp(), browserProof = proof) => service.call('auth/finish', { id, code, browserProof });
+const event = () => ({ id: randomUUID(), phone: number, orderId: 'ORD-TEST-001', revision: 1, type: 'paid', occurredAt: new Date(clock).toISOString() });
+async function enable() {
+  await service.call('notifications/preferences', { enabled: true, preparing: true });
+  await service.call('notifications/consent', { phone: number, granted: true, occurredAt: new Date(clock).toISOString() });
+}
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), 'openwa-private-'));
+  clock = Date.now(); sent = [];
+  provider = {
+    status: async () => ({ status: 'ready', phone: sender }),
+    send: async (phone, text) => { sent.push({ phone, text }); return 'message-' + sent.length; },
+    connect: async () => {}, disconnect: async () => {}, qr: async () => 'data:image/png;base64,fixture',
+  };
+  config = { filename: join(directory, 'ledger.sqlite'), token: 'a'.repeat(64), tenant: randomUUID(),
+    audience: 'https://store.example.test', expectedPhone: sender, provider, now: () => clock };
+  service = new WhatsAppService(config);
+});
+afterEach(() => { service.close(); rmSync(directory, { recursive: true, force: true }); });
+
+test('OTP is sent to requested phone, stored only as a keyed digest, and exchange is single use', async () => {
+  const challenge = await start(), code = otp();
+  assert.equal(challenge.mode, 'otp'); assert.equal(sent[0].phone, number);
+  assert.equal(challenge.code, undefined);
+  assert.notEqual(service.get('SELECT code FROM challenges WHERE id=?', challenge.id).code, code);
+  const { exchange } = await check(challenge.id, code);
+  const result = await service.call('auth/exchange', { exchange, browserProof: proof });
+  assert.deepEqual(result, { phone: number, purpose: 'login', transaction: challenge.id, tenant: config.tenant, audience: config.audience });
+  await assert.rejects(check(challenge.id, code), /challenge_invalid/);
+  await assert.rejects(service.call('auth/exchange', { exchange, browserProof: proof }), /challenge_invalid/);
+});
+test('another browser cannot check, finish, or exchange a challenge', async () => {
+  const c = await start();
+  await assert.rejects(service.call('auth/status', { id: c.id, browserProof: 'c'.repeat(64) }), /challenge_invalid/);
+  await assert.rejects(check(c.id, otp(), 'c'.repeat(64)), /challenge_invalid/);
+  const { exchange } = await check(c.id);
+  await assert.rejects(service.call('auth/exchange', { exchange, browserProof: 'c'.repeat(64) }), /challenge_invalid/);
+  assert.equal((await service.call('auth/exchange', { exchange, browserProof: proof })).phone, number);
+});
+test('five wrong attempts lock the OTP and expiry rejects a correct code', async () => {
+  const c = await start(), correct = otp(), wrong = correct === '000000' ? '000001' : '000000';
+  for (let i = 0; i < 5; i++) await assert.rejects(check(c.id, wrong), /challenge_invalid/);
+  await assert.rejects(check(c.id, correct), /challenge_invalid/);
+  assert.equal((await service.call('auth/status', { id: c.id, browserProof: proof })).state, 'locked');
+  clock += 61000;
+  const next = await start(), nextCode = otp(); clock += 181000;
+  await assert.rejects(check(next.id, nextCode), /challenge_invalid/);
+});
+test('cooldown and per-phone rolling limit survive a service restart', async () => {
+  await start();
+  service.close(); service = new WhatsAppService(config);
+  await assert.rejects(start(), /cooldown/);
+  clock += 61000; await start(); clock += 61000; await start(); clock += 61000;
+  await assert.rejects(start(), /rate_limited/);
+});
+test('parallel starts for the same phone submit only one OTP', async () => {
+  const results = await Promise.allSettled(Array.from({ length: 8 }, () => start()));
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+  assert.equal(sent.length, 1);
+});
+test('disconnected or mismatched provider and sender phone cannot issue OTP', async () => {
+  provider.status = async () => ({ status: 'disconnected', phone: null });
+  await assert.rejects(start(), /central_disconnected/);
+  provider.status = async () => ({ status: 'ready', phone: '+6283333333333' });
+  await assert.rejects(start(), /paired_number_mismatch/);
+  await assert.rejects(start(sender), /self_login_unavailable/);
+  assert.equal(sent.length, 0);
+});
+test('provider rejection or missing receipt cannot create a usable OTP challenge', async () => {
+  provider.send = async () => { throw Error('private upstream details'); };
+  await assert.rejects(start(), /delivery_uncertain/);
+  assert.equal(service.get('SELECT state FROM challenges').state, 'failed');
+  clock += 61000; provider.send = async () => undefined;
+  await assert.rejects(start(), /delivery_uncertain/);
+});
+test('parallel completion yields one exchange, not two', async () => {
+  const c = await start(), code = otp();
+  const r = await Promise.allSettled([check(c.id, code), check(c.id, code)]);
+  assert.equal(r.filter(r => r.status === 'fulfilled').length, 1);
+});
+test('notifications require both preference and current recipient consent', async () => {
+  const e = event();
+  assert.equal((await service.call('notifications/event', e)).state, 'cancelled');
+  await service.call('notifications/preferences', { enabled: true, preparing: true });
+  assert.equal((await service.call('notifications/event', e)).state, 'cancelled');
+  assert.equal(sent.length, 0); await enable();
+  assert.equal((await service.call('notifications/event', e)).state, 'submitted');
+  assert.equal(sent.length, 1); assert.match(sent[0].text, /Pembayaran diterima/);
+});
+test('same event is not resubmitted after concurrency or restart; payload changes fail', async () => {
+  await enable(); const e = event();
+  await Promise.all([service.call('notifications/event', e), service.call('notifications/event', e)]);
+  assert.equal(sent.length, 1);
+  service.close(); service = new WhatsAppService(config);
+  assert.equal((await service.call('notifications/event', e)).state, 'submitted');
+  assert.equal(sent.length, 1);
+  await assert.rejects(service.call('notifications/event', { ...e, phone: '+6284444444444' }), /event_conflict/);
+});
+test('uncertain sends stay unknown and cannot be retried manually', async () => {
+  await enable(); const e = event(); let attempts = 0;
+  provider.send = async () => { attempts++; throw Error('timeout after submission'); };
+  assert.equal((await service.call('notifications/event', e)).state, 'unknown');
+  assert.equal((await service.call('notifications/event', e)).state, 'unknown');
+  await assert.rejects(service.call('notifications/retry', { id: e.id }), /retry_not_safe/);
+  assert.equal(attempts, 1);
+});
+test('restart with an interrupted send preserves uncertainty', async () => {
+  await enable(); const e = event(); await service.call('notifications/event', e);
+  service.run("UPDATE events SET state='sending' WHERE id=?", e.id);
+  service.close(); service = new WhatsAppService(config);
+  assert.equal((await service.call('notifications/event', e)).state, 'unknown');
+  assert.equal(sent.length, 1);
+});
+test('newer order revision suppresses older events, and expired events do not send', async () => {
+  await enable(); const e = event();
+  await service.call('notifications/event', { ...e, revision: 3 });
+  assert.equal((await service.call('notifications/event', { ...e, id: randomUUID(), revision: 2 })).state, 'superseded');
+  clock += 3600001;
+  await assert.rejects(service.call('notifications/event', { ...e, id: randomUUID(), revision: 4 }), /expired_event/);
+  assert.equal(sent.length, 1);
+});
+test('old grant cannot override STOP, and LID is never interpreted as a phone', async () => {
+  await enable(); clock += 1;
+  service.incoming({ from: number.slice(1) + '@c.us', body: 'STOP' });
+  assert.equal(service.get('SELECT granted FROM consent WHERE phone=?', number).granted, 0);
+  const saved = await service.call('notifications/consent', { phone: number, granted: true, occurredAt: new Date(clock - 1).toISOString() });
+  assert.equal(saved.saved, false);
+  service.incoming({ from: '999999999999@lid', body: 'STOP' });
+  assert.equal(service.get('SELECT COUNT(*) AS n FROM consent').n, 1);
+});
+test('STOP uses engine-resolved sender for LID and ignores own/group messages', async () => {
+  await enable();
+  service.incoming({ from: number.slice(1) + '@c.us', body: 'STOP', fromMe: true });
+  service.incoming({ from: number.slice(1) + '@c.us', body: 'STOP', isGroupMsg: true });
+  assert.equal(service.get('SELECT granted FROM consent WHERE phone=?', number).granted, 1);
+  service.incoming({ from: '123456789@lid', sender: { id: number.slice(1) + '@c.us' }, body: 'BERHENTI' });
+  assert.equal(service.get('SELECT granted FROM consent WHERE phone=?', number).granted, 0);
+});
+test('revocation while checking readiness prevents a pending send', async () => {
+  await enable(); const e = event();
+  provider.status = async () => {
+    service.incoming({ from: number.slice(1) + '@c.us', body: 'STOP' });
+    return { status: 'ready', phone: sender };
+  };
+  assert.equal((await service.call('notifications/event', e)).state, 'cancelled');
+  assert.equal(sent.length, 0);
+});
+test('history masks phone and exposes submission without claiming delivery', async () => {
+  await enable(); await service.call('notifications/event', event());
+  const h = await service.call('notifications/history', {});
+  assert.equal(h[0].state, 'submitted'); assert.equal(h[0].retryable, false);
+  assert.equal(h[0].phone, undefined); assert.equal(h[0].recipient_suffix, number.slice(-4));
+});
+test('disconnect disables notifications and invalidates issued login codes', async () => {
+  await enable(); const c = await start(), code = otp();
+  await service.call('session/disconnect', {});
+  await assert.rejects(check(c.id, code), /challenge_invalid/);
+  assert.equal((await service.call('notifications/preferences', {})).enabled, false);
+});
+test('HTTP denies missing/wrong token and oversized/invalid bodies without leaking secrets', async () => {
+  const server = createPrivateServer(service, config.token);
+  server.listen(0, '127.0.0.1'); await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port;
+  try {
+    assert.equal((await fetch(base + '/session/status', { method: 'POST' })).status, 401);
+    const headers = { authorization: 'Bearer ' + config.token, 'content-type': 'application/json' };
+    assert.equal((await fetch(base + '/session/status', { method: 'POST', headers, body: '{' })).status, 400);
+    assert.equal((await fetch(base + '/session/status', { method: 'POST', headers, body: JSON.stringify({ x: 'a'.repeat(17000) }) })).status, 413);
+    assert.equal((await fetch(base + '/session/status', { method: 'POST', headers, body: '{}' })).status, 200);
+    assert.equal((await fetch(base + '/admin/send', { method: 'POST', headers, body: '{}' })).status, 404);
+    provider.status = async () => { throw Error('private-token-and-payload'); };
+    const response = await fetch(base + '/session/status', { method: 'POST', headers, body: '{}' });
+    assert.equal(response.status, 500); assert.deepEqual(await response.json(), { error: 'service_error' });
+  } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+});
