@@ -32,3 +32,18 @@ it("unauthorized callers cannot change preferences or disconnect", async () => {
   expect((await disconnect()).status).toBe(403);
   expect(mocks.preference).not.toHaveBeenCalled(); expect(mocks.relay).not.toHaveBeenCalled();
 });
+const changeNumber = (phone: string) => POST(new Request("https://store.example.test/api/v1/admin/whatsapp", {
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "number", phone }),
+}));
+it("normalizes an editable sender and disables notifications before switching the service", async () => {
+  expect((await changeNumber("0822 1170 0060")).status).toBe(200);
+  expect(mocks.relay).toHaveBeenCalledWith("session/number", { phone: "+6282211700060" });
+  expect(mocks.preference.mock.invocationCallOrder[0]).toBeLessThan(mocks.relay.mock.invocationCallOrder[0]);
+});
+it("invalid or unauthorized sender changes do not mutate settings", async () => {
+  expect((await changeNumber("not-a-phone")).status).toBe(400);
+  expect(mocks.preference).not.toHaveBeenCalled(); expect(mocks.relay).not.toHaveBeenCalled();
+  mocks.current = { roles: ["Customer"] };
+  expect((await changeNumber("082211700060")).status).toBe(403);
+  expect(mocks.preference).not.toHaveBeenCalled();
+});

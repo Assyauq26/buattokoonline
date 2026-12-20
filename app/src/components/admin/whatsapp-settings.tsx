@@ -5,7 +5,10 @@ import { Button } from "@/components/ui/button";
 type Connection = {
   status: string;
   phone: string | null;
-  expectedPhone: string;
+  expectedPhone: string | null;
+  errorCode?: string;
+  errorMessage?: string;
+  senderEditable?: boolean;
 };
 type Entry = {
   id: string;
@@ -22,6 +25,7 @@ const labels: Record<string, string> = {
   qr_ready: "Pindai kode QR",
   authenticating: "Memverifikasi sambungan",
   initializing: "Menyiapkan sambungan",
+  disconnecting: "Memperbarui sambungan",
   failed: "Perlu dihubungkan ulang",
   action_required: "Periksa WhatsApp Anda",
   queued: "Dalam antrean",
@@ -52,12 +56,18 @@ export function WhatsAppSettings() {
     [preparing, setPreparing] = useState(false),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
+  const [phoneDraft, setPhoneDraft] = useState("");
+  const previousPhone = useRef<string | null | undefined>(undefined);
   const active = useRef(false),
     mounted = useRef(true);
   const refresh = useCallback(async () => {
     const state = await api<Connection>("status");
     if (!mounted.current) return;
     setConnection(state);
+    if (previousPhone.current !== state.expectedPhone) {
+      previousPhone.current = state.expectedPhone;
+      setPhoneDraft(state.expectedPhone || "");
+    }
     if (state.status === "qr_ready") {
       const next = await api<{ qrCode: string }>("qr");
       if (
@@ -72,13 +82,15 @@ export function WhatsAppSettings() {
       if (active.current) return;
       active.current = true;
       setBusy(true);
-      setMessage("");
+      setMessage(action === "connect" ? "Menyiapkan WhatsApp. Kode QR akan muncul di halaman ini." : "");
       try {
         await api(action, values);
-        if (action === "disconnect" && mounted.current) setEnabled(false);
+        if (["disconnect", "number"].includes(action) && mounted.current) setEnabled(false);
         await refresh();
         const nextHistory = await api<Entry[]>("history");
         if (mounted.current) setHistory(nextHistory);
+        if (action === "number" && mounted.current)
+          setMessage("Nomor pengirim tersimpan. Klik Hubungkan WhatsApp lalu pindai QR dari nomor tersebut.");
       } catch (e) {
         setQr(null);
         setMessage(e instanceof Error ? e.message : "Koneksi belum tersedia.");
@@ -113,7 +125,7 @@ export function WhatsAppSettings() {
   useEffect(() => {
     if (
       !connection ||
-      !["qr_ready", "authenticating", "initializing"].includes(
+      !["qr_ready", "authenticating", "initializing", "disconnecting"].includes(
         connection.status,
       )
     )
@@ -123,11 +135,14 @@ export function WhatsAppSettings() {
       if (running || document.hidden) return;
       running = true;
       void refresh()
-        .catch(() => setQr(null))
+        .catch(() => {
+          setQr(null);
+          setMessage("Status sambungan belum dapat diperiksa. Klik Periksa status untuk mencoba lagi.");
+        })
         .finally(() => {
           running = false;
         });
-    }, 5000);
+    }, 2000);
     const hide = () => {
       if (document.hidden) setQr(null);
     };
@@ -149,7 +164,7 @@ export function WhatsAppSettings() {
       });
       setMessage(
         result.pending
-          ? "Pilihan tersimpan. Menunggu sinkronisasi; pesan yang sudah antre di pusat belum tentu berhenti sampai tersambung kembali."
+          ? "Pilihan tersimpan. Menunggu sinkronisasi dengan layanan WhatsApp toko."
           : "Preferensi tersimpan.",
       );
     } catch (e) {
@@ -173,6 +188,22 @@ export function WhatsAppSettings() {
         </p>
       </header>
       <section className="rounded-xl border border-line p-5 space-y-4">
+        <form className="space-y-3" onSubmit={(event) => {
+          event.preventDefault();
+          if (connection?.expectedPhone && !window.confirm("Ganti nomor pengirim? Sambungan lama akan diputus dan notifikasi dinonaktifkan sampai Anda memasangkan nomor baru.")) return;
+          void run("number", { phone: phoneDraft });
+        }}>
+          <label htmlFor="whatsapp-sender" className="block font-semibold">Nomor WhatsApp pengirim</label>
+          <input id="whatsapp-sender" type="tel" autoComplete="tel" inputMode="tel"
+            value={phoneDraft} onChange={(event) => setPhoneDraft(event.target.value)}
+            placeholder="Contoh: 0812 3456 7890" maxLength={24} required
+            disabled={busy || !connection?.senderEditable} className="w-full rounded-lg border border-line bg-surface px-3 py-2 text-foreground" />
+          <p className="text-sm text-muted-foreground">Anda dapat mengganti nomor di sini. Setiap pergantian memerlukan pemindaian QR dari nomor yang baru.</p>
+          <Button type="submit" variant="outline" disabled={busy || !connection?.senderEditable || phoneDraft.trim().length < 8 || phoneDraft.trim() === connection.expectedPhone}>
+            Simpan nomor
+          </Button>
+        </form>
+        {connection && !connection.senderEditable && <p role="alert" className="text-sm text-red-600">Layanan WhatsApp di VPS perlu diperbarui sebelum koneksi dan penggantian nomor dapat digunakan.</p>}
         <div className="flex items-center gap-3">
           <MessageCircle aria-hidden />
           <div>
@@ -188,6 +219,7 @@ export function WhatsAppSettings() {
             </p>
           </div>
         </div>
+        {connection?.errorMessage && <p role="alert" className="text-sm text-red-600">{connection.errorMessage}</p>}
         {qr && (
           <div className="space-y-3">
             <img
@@ -205,11 +237,13 @@ export function WhatsAppSettings() {
         )}
         <div className="flex flex-wrap gap-2">
           <Button
-            disabled={busy || connection?.status === "ready"}
+            disabled={busy || !connection?.senderEditable || !connection.expectedPhone || ["ready", "initializing", "authenticating", "qr_ready", "disconnecting"].includes(connection.status)}
             onClick={() => run("connect")}
           >
             {connection?.status === "ready"
               ? "Terhubung"
+              : ["initializing", "authenticating", "qr_ready", "disconnecting"].includes(connection?.status || "")
+                ? labels[connection!.status]
               : "Hubungkan WhatsApp"}
           </Button>
           <Button

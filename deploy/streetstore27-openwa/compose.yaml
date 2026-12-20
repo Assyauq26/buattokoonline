@@ -21,7 +21,7 @@ services:
       retries: 5
   whatsapp-worker:
     image: streetstore27-openwa:local
-    command: [node, worker.mjs]
+    command: [node, /service/worker.mjs]
     restart: unless-stopped
     init: true
     volumes:

@@ -17,6 +17,7 @@ const paths = new Set([
   "session/connect",
   "session/disconnect",
   "session/qr",
+  "session/number",
   "notifications/consent",
   "notifications/event",
   "notifications/history",
@@ -79,6 +80,9 @@ export async function whatsappRelay<T>(
     const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
     if (!response.ok) {
       const messages: Record<string, string> = {
+        phone_required: "Simpan nomor WhatsApp pengirim sebelum menghubungkan.",
+        invalid_phone: "Nomor WhatsApp tidak valid. Gunakan format 08 atau +62.",
+        session_busy: "Sambungan sedang diperbarui. Tunggu sebentar lalu periksa status.",
         cooldown: "Tunggu satu menit sebelum meminta kode baru.",
         rate_limited: "Terlalu banyak percobaan. Coba lagi nanti.",
         challenge_invalid: "Kode salah, sudah digunakan, atau kedaluwarsa.",

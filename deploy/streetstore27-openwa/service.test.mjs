@@ -187,3 +187,49 @@ test('HTTP denies missing/wrong token and oversized/invalid bodies without leaki
     assert.equal(response.status, 500); assert.deepEqual(await response.json(), { error: 'service_error' });
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
 });
+
+test('changing sender persists across restart and legacy env cannot override it', async () => {
+  await enable(); const c = await start(), code = otp();
+  let disconnects = 0;
+  provider.disconnect = async () => { disconnects++; };
+  const next = '+6285555555555';
+  const result = await service.call('session/number', { phone: next });
+  assert.equal(result.expectedPhone, next); assert.equal(result.reconnectRequired, true);
+  assert.equal(disconnects, 1); assert.equal(provider.expectedPhone, next);
+  await assert.rejects(check(c.id, code), /challenge_invalid/);
+  assert.equal((await service.call('notifications/preferences', {})).enabled, false);
+  service.close(); service = new WhatsAppService(config);
+  assert.equal(service.expectedPhone, next); assert.equal(provider.expectedPhone, next);
+  provider.status = async () => ({ status: 'ready', phone: sender });
+  await assert.rejects(start('+6286666666666'), /paired_number_mismatch/);
+});
+test('installation can start with no phone and requires admin configuration before connecting', async () => {
+  service.close(); config.filename = join(directory, 'empty.sqlite'); config.expectedPhone = undefined;
+  service = new WhatsAppService(config);
+  assert.equal(service.expectedPhone, '');
+  await assert.rejects(service.call('session/connect', {}), /phone_required/);
+  await service.call('session/number', { phone: sender });
+  assert.equal((await service.call('session/connect', {})).state, 'initializing');
+});
+test('invalid sender does not disconnect the previous sender or disable preferences', async () => {
+  await enable();
+  await assert.rejects(service.call('session/number', { phone: '082211700060' }), /invalid_phone/);
+  assert.equal(service.expectedPhone, sender);
+  assert.equal((await service.call('notifications/preferences', {})).enabled, true);
+});
+test('concurrent number replacement and login are blocked during session cleanup', async () => {
+  let release;
+  provider.disconnect = () => new Promise(resolve => { release = resolve; });
+  const changing = service.call('session/number', { phone: '+6285555555555' });
+  await assert.rejects(start(), /session_busy/);
+  await assert.rejects(service.call('session/number', { phone: '+6287777777777' }), /session_busy/);
+  assert.equal((await service.call('session/status', {})).status, 'disconnecting');
+  release(); await changing;
+});
+test('history and customer opt-out survive sender replacement', async () => {
+  await enable(); await service.call('notifications/event', event());
+  service.incoming({ from: number.slice(1) + '@c.us', body: 'STOP' });
+  await service.call('session/number', { phone: '+6285555555555' });
+  assert.equal((await service.call('notifications/history', {})).length, 1);
+  assert.equal(service.get('SELECT granted FROM consent WHERE phone=?', number).granted, 0);
+});
