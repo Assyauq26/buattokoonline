@@ -100,10 +100,8 @@ function Field({
           className={password ? "auth-input auth-input-password" : "auth-input"}
         />
         {password && (
-          <Button
+          <button
             type="button"
-            variant="ghost"
-            size="icon"
             className="auth-password-toggle"
             aria-label={visible ? "Sembunyikan password" : "Tampilkan password"}
             aria-pressed={visible}
@@ -111,7 +109,7 @@ function Field({
             onClick={() => setVisible(!visible)}
           >
             <Icon name={visible ? "eye-off" : "eye"} />
-          </Button>
+          </button>
         )}
       </div>
     </div>
