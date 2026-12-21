@@ -71,7 +71,7 @@ try {
   await accountPage.route('**/api/v1/auth/phone', async route => {
     const input = route.request().postDataJSON();
     const data = input.action === 'register' ? {
-      state: 'awaiting_message', phone: '••••7890',
+      state: 'awaiting_message', registrationId: '11111111-1111-4111-8111-111111111111', phone: '••••7890',
       expiresAt: new Date(Date.now()+600000).toISOString(),
       whatsappUrl: 'https://wa.me/6281111111111?text=fixture',
       message: 'Halo Street.id, Saya ingin daftar akun menggunakan WhatsApp. Berikut kode aktivasinya "A1B2C3D4"',

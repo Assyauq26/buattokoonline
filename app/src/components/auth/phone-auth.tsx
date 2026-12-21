@@ -9,11 +9,11 @@ import { PasswordField } from "./password-field";
 import "./phone-auth.css";
 
 const STORAGE = "store.phone.inbound.v1";
-type Challenge = { whatsappUrl: string; message: string; expiresAt: string; phone: string };
+type Challenge = { registrationId: string; whatsappUrl: string; message: string; expiresAt: string; phone: string };
 function challengeValue(value: unknown): Challenge | null {
   if (!value || typeof value !== "object") return null;
   const v = value as Partial<Challenge>;
-  if (typeof v.whatsappUrl !== "string" || !/^https:\/\/wa\.me\/\d{8,15}\?text=/.test(v.whatsappUrl) ||
+  if (typeof v.registrationId !== "string" || !/^[a-f0-9-]{36}$/.test(v.registrationId) || typeof v.whatsappUrl !== "string" || !/^https:\/\/wa\.me\/\d{8,15}\?text=/.test(v.whatsappUrl) ||
       typeof v.message !== "string" || v.message.length > 512 || typeof v.phone !== "string" ||
       typeof v.expiresAt !== "string" || !Number.isFinite(Date.parse(v.expiresAt))) return null;
   return v as Challenge;
@@ -55,7 +55,7 @@ export function PhoneAuth({ mode = "login", redirectTo = "/" }: { mode?: "login"
       if (document.hidden) { timer = setTimeout(poll, 4000); return; }
       polling = true;
       try {
-        const response = await fetch("/api/v1/auth/phone", { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", signal: controller.signal, body: JSON.stringify({ action: "status" }) });
+        const response = await fetch("/api/v1/auth/phone", { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", signal: controller.signal, body: JSON.stringify({ action: "status", registrationId: challenge!.registrationId }) });
         const result = await response.json();
         if (!active) return;
         if (!response.ok) {
@@ -85,7 +85,7 @@ export function PhoneAuth({ mode = "login", redirectTo = "/" }: { mode?: "login"
     try {
       const compact = phone.replace(/[\s().-]/g, "");
       const number = /^[1-9]/.test(compact) && !compact.startsWith("62") ? "+62" + compact : compact;
-      const values = action === "register" ? { phone: number, password, confirmPassword } : action === "profile" ? { name } : action === "login" ? { phone: number, password } : {};
+      const values = action === "register" ? { phone: number, password, confirmPassword } : action === "profile" ? { name } : action === "login" ? { phone: number, password } : { registrationId: challenge?.registrationId };
       const response = await fetch("/api/v1/auth/phone", { method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store", body: JSON.stringify({ action, ...values }) });
       const result = await response.json();
       if (!response.ok) {

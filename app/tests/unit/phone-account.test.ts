@@ -62,6 +62,13 @@ it("waiting never creates a user or session and cannot be replaced by a browser-
   expect(mocks.db.user.create).not.toHaveBeenCalled(); expect(mocks.session).not.toHaveBeenCalled();
   expect(mocks.relay).not.toHaveBeenCalledWith("auth/finish", expect.anything());
 });
+it("a stale tab cannot redeem another registration after the browser cookie changes", async () => {
+  await start();
+  const calls = mocks.relay.mock.calls.length;
+  await expect(verifyPhoneRegistration("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")).rejects.toThrow();
+  expect(mocks.relay.mock.calls).toHaveLength(calls);
+  expect(mocks.session).not.toHaveBeenCalled();
+});
 it("a different confirmed phone or transaction cannot create a customer", async () => {
   for (const override of [{ phone: "+6283333333333" }, { transaction: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }]) {
     await start();

@@ -52,15 +52,15 @@ export async function startPhoneRegistration(input: unknown) {
   });
   (await cookies()).set(COOKIE, pending.id + "." + proof, { secure: true, httpOnly: true, sameSite: "strict", path: "/", maxAge: 600 });
   const message = `Halo Street.id, Saya ingin daftar akun menggunakan WhatsApp. Berikut kode aktivasinya "${challenge.activationCode}"`;
-  return { state: "awaiting_message", expiresAt: pending.expiresAt.toISOString(), phone: "••••" + phone.slice(-4), message,
+  return { state: "awaiting_message", registrationId: pending.id, expiresAt: pending.expiresAt.toISOString(), phone: "••••" + phone.slice(-4), message,
     whatsappUrl: "https://wa.me/" + challenge.recipient.slice(1) + "?text=" + encodeURIComponent(message) };
 }
 
-async function pendingPhoneRegistration() {
+async function pendingPhoneRegistration(registrationId?: string) {
   gate();
   const jar = await cookies();
   const cookie = /^([a-f0-9-]{36})\.([a-f0-9]{64})$/.exec(jar.get(COOKIE)?.value || "");
-  if (!cookie) throw denied();
+  if (!cookie || (registrationId !== undefined && cookie[1] !== registrationId)) throw denied();
   const row = await prisma.pendingRegistration.findUnique({ where: { id: cookie[1] } });
   const proof = cookie[2];
   const marker = /^wain:([a-f0-9]{64}):([a-f0-9-]{36})$/.exec(row?.codeHash || "");
@@ -68,16 +68,16 @@ async function pendingPhoneRegistration() {
   return { jar, row, proof, marker };
 }
 
-export async function cancelPhoneRegistration() {
-  const { jar, row, proof, marker } = await pendingPhoneRegistration();
+export async function cancelPhoneRegistration(registrationId: string) {
+  const { jar, row, proof, marker } = await pendingPhoneRegistration(registrationId);
   await whatsappRelay("auth/cancel", { id: marker[2], browserProof: proof });
   await prisma.pendingRegistration.deleteMany({ where: { id: row.id, codeHash: row.codeHash } });
   jar.set(COOKIE, "", { secure: true, httpOnly: true, sameSite: "strict", path: "/", maxAge: 0 });
   return { cancelled: true };
 }
 
-export async function verifyPhoneRegistration() {
-  const { jar, row, proof, marker } = await pendingPhoneRegistration();
+export async function verifyPhoneRegistration(registrationId?: string) {
+  const { jar, row, proof, marker } = await pendingPhoneRegistration(registrationId);
   await enforceAuthRateLimit("waRegisterStatus", "wa-register:" + row.id);
   const status = z.object({ state: z.string() }).parse(await whatsappRelay("auth/status", { id: marker[2], browserProof: proof }));
   if (status.state === "awaiting_inbound") return { state: "awaiting_message" };

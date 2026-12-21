@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { PhoneAuth } from "@/components/auth/phone-auth";
-const challenge = () => ({ state: "awaiting_message", phone: "••••1111", message: 'Halo Street.id, Saya ingin daftar akun menggunakan WhatsApp. Berikut kode aktivasinya "A1B2C3D4"', whatsappUrl: "https://wa.me/6282222222222?text=activation", expiresAt: new Date(Date.now() + 600000).toISOString() });
+const challenge = () => ({ state: "awaiting_message", registrationId: "11111111-1111-4111-8111-111111111111", phone: "••••1111", message: 'Halo Street.id, Saya ingin daftar akun menggunakan WhatsApp. Berikut kode aktivasinya "A1B2C3D4"', whatsappUrl: "https://wa.me/6282222222222?text=activation", expiresAt: new Date(Date.now() + 600000).toISOString() });
 beforeEach(() => { sessionStorage.clear(); vi.spyOn(window, "open").mockReturnValue(null); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 function account() {
@@ -26,7 +26,7 @@ it("opens a prefilled message and waits for server confirmation before showing t
   expect(await screen.findByRole("dialog")).toBeTruthy();
   expect(screen.getByLabelText("Nama lengkap")).toBeTruthy();
   expect(screen.queryByLabelText("Email")).toBeNull();
-  expect(fetcher.mock.calls.filter(c => JSON.parse(c[1].body).action === "status").every(c => JSON.stringify(JSON.parse(c[1].body)) === '{"action":"status"}')).toBe(true);
+  expect(fetcher.mock.calls.filter(c => JSON.parse(c[1].body).action === "status").every(c => JSON.stringify(JSON.parse(c[1].body)) === JSON.stringify({ action: 'status', registrationId: challenge().registrationId }))).toBe(true);
   expect(JSON.parse(fetcher.mock.calls[0][1].body).phone).toBe("+6281111111111");
 });
 it("does not submit mismatched passwords or open WhatsApp", async () => {
