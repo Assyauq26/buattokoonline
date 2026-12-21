@@ -23,7 +23,8 @@ beforeEach(() => {
   phone = "+628" + BigInt("0x" + randomBytes(5).toString("hex")).toString().slice(0, 10); phones.push(phone);
   central = randomUUID(); mocks.jar.clear(); mocks.current = null; mocks.session.mockReset();
   mocks.relay.mockReset().mockImplementation(async (path: string) => {
-    if (path === "auth/start") return { id: central, expiresAt: new Date(Date.now() + 180000) };
+    if (path === "auth/activate") return { id: central, expiresAt: new Date(Date.now() + 600000), activationCode: "A1B2C3D4", recipient: "+6282222222222", mode: "inbound" };
+    if (path === "auth/status") return { state: "confirmed" };
     if (path === "auth/finish") return { exchange: "e".repeat(64) };
     return { phone, purpose: "register", transaction: central, tenant: process.env.STORE_WHATSAPP_TENANT_ID, audience: process.env.APP_ORIGIN };
   });
@@ -34,10 +35,10 @@ afterAll(async () => {
   vi.unstubAllEnvs(); await prisma.$disconnect();
 });
 const start = () => startPhoneRegistration({ phone, password: "synthetic-password", confirmPassword: "synthetic-password" });
-it("creates no account before OTP and atomically completes only one concurrent verification", async () => {
+it("creates no account before matching message and atomically completes only one concurrent verification", async () => {
   await start();
   expect(await prisma.user.findUnique({ where: { phone } })).toBeNull();
-  const outcomes = await Promise.allSettled([verifyPhoneRegistration("1234"), verifyPhoneRegistration("1234")]);
+  const outcomes = await Promise.allSettled([verifyPhoneRegistration(), verifyPhoneRegistration()]);
   expect(outcomes.filter(r => r.status === "fulfilled")).toHaveLength(1);
   const user = await prisma.user.findUniqueOrThrow({ where: { phone }, include: { customer: true, whatsappIdentity: true } });
   users.push(user.id); expect(user.emailVerifiedAt).toBeNull(); expect(user.name).toBe("");

@@ -2,10 +2,11 @@ import { z } from "zod";
 import { handle, ok } from "@/lib/response";
 import { assertSameOrigin } from "@/lib/mutation-origin";
 import { readJntJson } from "@/infrastructure/shipping/jnt/request-body";
-import { startPhoneRegistration, verifyPhoneRegistration, loginPhone, completePhoneProfile } from "@/modules/whatsapp/phone-account";
+import { startPhoneRegistration, verifyPhoneRegistration, cancelPhoneRegistration, loginPhone, completePhoneProfile } from "@/modules/whatsapp/phone-account";
 const schema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("register"), phone: z.string().min(8).max(24), password: z.string().max(128), confirmPassword: z.string().max(128) }).strict(),
-  z.object({ action: z.literal("verify"), code: z.string().regex(/^\d{4}$/) }).strict(),
+  z.object({ action: z.literal("status"), registrationId: z.string().uuid() }).strict(),
+  z.object({ action: z.literal("cancel"), registrationId: z.string().uuid() }).strict(),
   z.object({ action: z.literal("login"), phone: z.string().min(8).max(24), password: z.string().min(1).max(128) }).strict(),
   z.object({ action: z.literal("profile"), name: z.string().max(100) }).strict(),
 ]);
@@ -18,7 +19,8 @@ export async function POST(req: Request) {
       const { action: _, ...values } = input;
       return ok(await startPhoneRegistration(values));
     }
-    if (input.action === "verify") return ok(await verifyPhoneRegistration(input.code));
+    if (input.action === "status") return ok(await verifyPhoneRegistration(input.registrationId));
+    if (input.action === "cancel") return ok(await cancelPhoneRegistration(input.registrationId));
     if (input.action === "login") return ok(await loginPhone(input.phone, input.password));
     return ok(await completePhoneProfile(input.name));
   });

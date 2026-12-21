@@ -40,36 +40,54 @@ export async function startPhoneRegistration(input: unknown) {
   await assertRegistrationIdentityAvailable(prisma, reservationEmail, phone);
   const proof = randomBytes(32).toString("hex");
   const passwordHash = await hashPassword(data.password);
-  const challenge = z.object({ id: z.string().uuid(), expiresAt: z.coerce.date() }).parse(
-    await whatsappRelay("auth/start", { phone, browserProof: proof, purpose: "register" }),
+  const challenge = z.object({ id: z.string().uuid(), expiresAt: z.coerce.date(), activationCode: z.string().regex(/^[A-F0-9]{8}$/), recipient: z.string().regex(/^\+[1-9]\d{7,14}$/), mode: z.literal("inbound") }).parse(
+    await whatsappRelay("auth/activate", { phone, browserProof: proof, purpose: "register" }),
   );
-  if (challenge.expiresAt <= new Date() || challenge.expiresAt.getTime() > Date.now() + 190000) throw denied();
-  const marker = "wa4:" + digest(proof) + ":" + challenge.id;
+  if (challenge.expiresAt <= new Date() || challenge.expiresAt.getTime() > Date.now() + 610000 || challenge.recipient === phone) throw denied();
+  const marker = "wain:" + digest(proof) + ":" + challenge.id;
   const pending = await prisma.pendingRegistration.upsert({
     where: { email: reservationEmail },
     create: { email: reservationEmail, name: "", phone, passwordHash, codeHash: marker, expiresAt: challenge.expiresAt },
     update: { id: randomUUID(), name: "", phone, passwordHash, codeHash: marker, attempts: 0, expiresAt: challenge.expiresAt, sentAt: new Date() },
   });
-  (await cookies()).set(COOKIE, pending.id + "." + proof, { secure: true, httpOnly: true, sameSite: "strict", path: "/", maxAge: 180 });
-  return { expiresAt: pending.expiresAt.toISOString(), resendAt: new Date(Date.now() + 60000).toISOString(), phone: "••••" + phone.slice(-4) };
+  (await cookies()).set(COOKIE, pending.id + "." + proof, { secure: true, httpOnly: true, sameSite: "strict", path: "/", maxAge: 600 });
+  const message = `Halo Street.id, Saya ingin daftar akun menggunakan WhatsApp. Berikut kode aktivasinya "${challenge.activationCode}"`;
+  return { state: "awaiting_message", registrationId: pending.id, expiresAt: pending.expiresAt.toISOString(), phone: "••••" + phone.slice(-4), message,
+    whatsappUrl: "https://wa.me/" + challenge.recipient.slice(1) + "?text=" + encodeURIComponent(message) };
 }
 
-export async function verifyPhoneRegistration(code: string) {
+async function pendingPhoneRegistration(registrationId?: string) {
   gate();
-  if (!/^\d{4}$/.test(code)) throw denied();
   const jar = await cookies();
   const cookie = /^([a-f0-9-]{36})\.([a-f0-9]{64})$/.exec(jar.get(COOKIE)?.value || "");
-  if (!cookie) throw denied();
+  if (!cookie || (registrationId !== undefined && cookie[1] !== registrationId)) throw denied();
   const row = await prisma.pendingRegistration.findUnique({ where: { id: cookie[1] } });
   const proof = cookie[2];
-  const marker = /^wa4:([a-f0-9]{64}):([a-f0-9-]{36})$/.exec(row?.codeHash || "");
+  const marker = /^wain:([a-f0-9]{64}):([a-f0-9-]{36})$/.exec(row?.codeHash || "");
   if (!row || !marker || marker[1] !== digest(proof) || row.expiresAt <= new Date()) throw denied();
+  return { jar, row, proof, marker };
+}
+
+export async function cancelPhoneRegistration(registrationId: string) {
+  const { jar, row, proof, marker } = await pendingPhoneRegistration(registrationId);
+  await whatsappRelay("auth/cancel", { id: marker[2], browserProof: proof });
+  await prisma.pendingRegistration.deleteMany({ where: { id: row.id, codeHash: row.codeHash } });
+  jar.set(COOKIE, "", { secure: true, httpOnly: true, sameSite: "strict", path: "/", maxAge: 0 });
+  return { cancelled: true };
+}
+
+export async function verifyPhoneRegistration(registrationId?: string) {
+  const { jar, row, proof, marker } = await pendingPhoneRegistration(registrationId);
+  await enforceAuthRateLimit("waRegisterStatus", "wa-register:" + row.id);
+  const status = z.object({ state: z.string() }).parse(await whatsappRelay("auth/status", { id: marker[2], browserProof: proof }));
+  if (status.state === "awaiting_inbound") return { state: "awaiting_message" };
+  if (status.state !== "confirmed") throw denied();
   await enforceAuthRateLimit("registerConfirm", "wa-register:" + row.id);
   const claimed = await prisma.pendingRegistration.updateMany({ where: { id: row.id, codeHash: row.codeHash, expiresAt: { gt: new Date() } }, data: { codeHash: "verifying:" + row.codeHash } });
   if (claimed.count !== 1) throw denied();
   let verified;
   try {
-    const result = z.object({ exchange: z.string().regex(/^[a-f0-9]{64}$/) }).parse(await whatsappRelay("auth/finish", { id: marker[2], browserProof: proof, code }));
+    const result = z.object({ exchange: z.string().regex(/^[a-f0-9]{64}$/) }).parse(await whatsappRelay("auth/finish", { id: marker[2], browserProof: proof }));
     verified = z.object({ phone: z.string(), purpose: z.literal("register"), transaction: z.string().uuid(), tenant: z.string().uuid(), audience: z.string() }).parse(
       await whatsappRelay("auth/exchange", { exchange: result.exchange, browserProof: proof }),
     );

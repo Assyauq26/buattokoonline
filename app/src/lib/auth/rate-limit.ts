@@ -8,12 +8,14 @@ type AuthOperation =
   | "register"
   | "registerConfirm"
   | "registerStatus"
+  | "waRegisterStatus"
   | "reset"
   | "sellerResetRequest"
   | "mailTest"
   | "accountSecurity"
   | "resetConfirm";
 const policies = {
+  waRegisterStatus: { perIdentity: 240, windowMs: 10 * 60_000, global: 600 },
   accountSecurity: { perIdentity: 5, windowMs: 15 * 60_000, global: 60 },
   login: { perIdentity: 10, windowMs: 15 * 60_000, global: 300 },
   register: { perIdentity: 3, windowMs: 60 * 60_000, global: 30 },
@@ -121,3 +123,4 @@ export async function enforceRegistrationPhoneLimit(phone: string) {
     new Date((window + 1) * policy.windowMs),
   );
 }
+
