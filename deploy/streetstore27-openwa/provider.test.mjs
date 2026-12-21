@@ -46,6 +46,17 @@ test('wrong paired number fails closed without reporting ready', async () => {
     assert.equal(f.counts().sendCount, 0);
   } finally { await f.cleanup(); }
 });
+test('incoming messages are accepted only from the verified ready session', async () => {
+  const f = await fixture(); let received = 0;
+  f.provider.incoming = () => { received++; };
+  try {
+    await f.provider.connect(); await f.provider.starting;
+    f.client.incoming({ body: 'fixture' }); assert.equal(received, 1);
+    f.setState('DISCONNECTED'); f.client.incoming({ body: 'fixture' }); assert.equal(received, 1);
+    f.setState('READY'); await f.provider.disconnect();
+    f.client.incoming({ body: 'fixture' }); assert.equal(received, 1);
+  } finally { await f.cleanup(); }
+});
 test('disconnect persists disabled state and a new process does not restore connection', async () => {
   const f = await fixture();
   try {

@@ -108,7 +108,9 @@ export class OpenWAProvider {
     });
     runtime.events.on('session.connection.reconnected', () => { if (generation === this.generation) this.state = 'ready'; });
     runtime.events.on('session.logout', () => { if (generation === this.generation) this.state = 'disconnected'; });
-    client.onMessage(message => { if (generation === this.generation) this.incoming(message); });
+    client.onMessage(message => {
+      if (generation === this.generation && this.state === 'ready' && this.runtime?.getState() === 'READY') this.incoming(message);
+    });
     await client.start();
     if (generation !== this.generation) { await client.stop(); return; }
     if (runtime.getState() !== 'READY') throw Error('not_ready');
