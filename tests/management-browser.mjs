@@ -17,6 +17,24 @@ const appearance = makeDefault();
 const out = resolve(process.env.MANAGEMENT_EVIDENCE || 'management-evidence'); mkdirSync(out, { recursive: true });
 let browser, child;
 const checks = [];
+async function assertAuthFieldGeometry(page) {
+  const rows = await page.locator('.auth-input-wrap,.auth-phone-wrap').evaluateAll(elements => elements.map(el => {
+    const box=el.getBoundingClientRect();
+    const input=el.querySelector(':scope > input');
+    return {height:box.height, inputBorder:input ? getComputedStyle(input).borderTopWidth : null,
+      controls:[...el.children].map(child => {const r=child.getBoundingClientRect(); return {
+        centered:Math.abs(r.y+r.height/2-(box.y+box.height/2))<2,
+        contained:r.x>=box.x && r.right<=box.right+1 && r.y>=box.y && r.bottom<=box.bottom+1,
+      };})};
+  }));
+  assert.ok(rows.length>0);
+  for(const row of rows){
+    assert.equal(row.height,54,'auth field stays one 54px row');
+    assert.equal(row.inputBorder,'0px','input has no duplicate border');
+    assert.ok(row.controls.every(c=>c.centered && c.contained),'field icons, input and toggle stay centered inside the field');
+  }
+}
+
 try {
   const adminRole = await db.role.upsert({ where: { name: 'Admin' }, update: {}, create: { name:'Admin',label:'Admin' } });
   const permissionKeys = ['product.read','product.create','product.update','product.delete','inventory.read','order.read','customer.read','customer.update','customer.delete','bank.manage','store.customize.read','store.customize.update','store.customize.publish'];
@@ -58,6 +76,7 @@ try {
       await page.setViewportSize({ width, height: 900 });
       const response = await page.goto(origin + path); assert.equal(response.status(), 200, `${name} HTTP`); await page.waitForLoadState('networkidle');
       if(path!=='/login') assert.ok(!page.url().includes('/login'), `Session on ${path}`);
+      else await assertAuthFieldGeometry(page);
       await page.screenshot({ path: resolve(out, `${name}-${width}.png`), fullPage: true });
       const overflows = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
       if (overflows) writeFileSync(resolve(out, `${name}-${width}-overflow.json`), JSON.stringify(await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth, elements: [...document.querySelectorAll('body *')].filter(e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().right > innerWidth + 1).map(e => ({ tag: e.tagName, class: e.className, right: e.getBoundingClientRect().right, width: e.getBoundingClientRect().width, scroll: e.scrollWidth })).slice(-30) })), null, 2));
@@ -89,9 +108,12 @@ try {
     assert.equal(await accountPage.getByText('atau masuk dengan',{exact:true}).count(),1);
     await accountPage.getByRole('link',{name:'Lanjut dengan WhatsApp',exact:true}).click();
     await accountPage.getByLabel('Nomor WhatsApp',{exact:true}).waitFor();
+    await assertAuthFieldGeometry(accountPage);
     await accountPage.screenshot({path:resolve(out,`phone-login-${width}.png`),fullPage:true});
     activationConfirmed=false;
     await accountPage.goto(origin+'/register');
+    await assertAuthFieldGeometry(accountPage);
+    await accountPage.screenshot({path:resolve(out,`phone-registration-${width}.png`),fullPage:true});
     await accountPage.getByLabel('Nomor WhatsApp',{exact:true}).fill('81234567890');
     await accountPage.getByLabel('Password',{exact:true}).fill('fixture-password');
     await accountPage.getByLabel('Konfirmasi password',{exact:true}).fill('fixture-password');
