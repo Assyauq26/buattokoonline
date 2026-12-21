@@ -55,6 +55,8 @@ jobs:
     name: Verify exact source and CI
     if: github.event_name == 'workflow_dispatch' && github.repository == 'Assyauq26/buattokoonline' && github.ref == 'refs/heads/main'
     needs: validate
+    outputs:
+      gateway_changed: ${{ steps.source.outputs.gateway_changed }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -67,6 +69,7 @@ jobs:
       CONFIRM: ${{ inputs.confirmation }}
     steps:
       - name: Check exact SHAs, ancestry and CI
+        id: source
         shell: bash
         run: |
           set -euo pipefail
@@ -89,19 +92,74 @@ jobs:
               <<< "$result" >/dev/null
           }
           check_ci management.yml || { echo 'BLOCKED: exact-SHA application CI did not pass.'; exit 1; }
+          echo 'gateway_changed=false' >> "$GITHUB_OUTPUT"
           if jq -e 'any(.files[]; (.filename | startswith("deploy/streetstore27-gopay/backend/")) or ((.previous_filename // "") | startswith("deploy/streetstore27-gopay/backend/")))' <<< "$compare" >/dev/null; then
             check_ci streetstore-gopay-gateway.yml || { echo 'BLOCKED: exact-SHA gateway CI did not pass.'; exit 1; }
+            echo 'gateway_changed=true' >> "$GITHUB_OUTPUT"
           fi
+
+  build:
+    name: Build pinned runtime images on GitHub
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'deploy' && github.repository == 'Assyauq26/buattokoonline' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      app_digest: ${{ steps.app.outputs.digest }}
+      gateway_digest: ${{ steps.gateway.outputs.digest || '-' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+      - name: Confirm exact build checkout
+        env:
+          TARGET: ${{ inputs.target_sha }}
+        run: test "$(git rev-parse HEAD)" = "$TARGET"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Build and publish application runtime
+        id: app
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app
+          target: runtime
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/assyauq26/streetstore27-app:run-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.revision=${{ inputs.target_sha }}
+            org.opencontainers.image.source=https://github.com/Assyauq26/buattokoonline
+      - name: Build and publish changed gateway runtime
+        if: needs.verify.outputs.gateway_changed == 'true'
+        id: gateway
+        uses: docker/build-push-action@v6
+        with:
+          context: ./deploy/streetstore27-gopay/backend
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/assyauq26/streetstore27-gopay:run-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.revision=${{ inputs.target_sha }}
+            org.opencontainers.image.source=https://github.com/Assyauq26/buattokoonline
 
   deploy:
     name: Approved StreetStore27 VPS operation
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'Assyauq26/buattokoonline' && github.ref == 'refs/heads/main'
-    needs: verify
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && github.repository == 'Assyauq26/buattokoonline' && github.ref == 'refs/heads/main' && needs.verify.result == 'success' && (inputs.mode == 'preflight' || needs.build.result == 'success') }}
+    needs: [verify, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 100
     environment: streetstore27-production
     permissions:
       id-token: write
+      packages: read
     steps:
       - name: Run restricted operation via pinned SSH and GitHub OIDC
         env:
@@ -111,12 +169,17 @@ jobs:
           ENABLED: ${{ vars.STREETSTORE27_DEPLOYMENT_ENABLED }}
           KEY: ${{ secrets.STREETSTORE27_SSH_PRIVATE_KEY }}
           HOST_KEYS: ${{ secrets.STREETSTORE27_SSH_KNOWN_HOSTS }}
+          APP_DIGEST: ${{ needs.build.outputs.app_digest }}
+          GATEWAY_DIGEST: ${{ needs.build.outputs.gateway_digest }}
+          REGISTRY_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           if [[ "$MODE" == 'deploy' ]]; then
             [[ "$ENABLED" == 'true' ]] || { echo 'BLOCKED: deployment switch is off.'; exit 1; }
             command="deploy $TARGET $CURRENT"
+            [[ "$APP_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+            [[ "$GATEWAY_DIGEST" == '-' || "$GATEWAY_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           else
             [[ "$MODE" == 'preflight' ]]
             command="check $CURRENT"
@@ -131,11 +194,19 @@ jobs:
           grep -Eq '^43[.]173[.]20[.]10 ssh-ed25519 [A-Za-z0-9+/=]+$' "$session/known_hosts"
           unset KEY HOST_KEYS
           run_remote() {
-            local remote="$1" access
-            access="$(curl -fsSG --max-time 15 --retry 1 --data-urlencode "audience=streetstore27-production:${remote// /:}" \
+            local remote="$1" access audience="streetstore27-production:${1// /:}"
+            if [[ "$remote" == deploy\ * ]]; then
+              audience="$audience:$APP_DIGEST:$GATEWAY_DIGEST"
+            fi
+            access="$(curl -fsSG --max-time 15 --retry 1 --data-urlencode "audience=$audience" \
               -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -er '.value')" || return 1
             echo "::add-mask::$access"
-            printf '%s\n' "$access" | ssh -T -i "$session/key" -o IdentitiesOnly=yes \
+            {
+              printf '%s\n' "$access"
+              if [[ "$remote" == deploy\ * ]]; then
+                printf '%s\n' "$APP_DIGEST" "$GATEWAY_DIGEST" "$REGISTRY_TOKEN"
+              fi
+            } | ssh -T -i "$session/key" -o IdentitiesOnly=yes \
               -o StrictHostKeyChecking=yes -o BatchMode=yes \
               -o UserKnownHostsFile="$session/known_hosts" \
               -o GlobalKnownHostsFile=/dev/null -o HostKeyAlgorithms=ssh-ed25519 \
@@ -146,8 +217,13 @@ jobs:
           run_remote "check $CURRENT"
           rc=$?
           if [[ "$rc" == '0' && "$MODE" == 'deploy' ]]; then
-            run_remote "$command"
-            rc=$?
+            if grep -qxF 'STREETSTORE27_IMAGE_TRANSPORT digest-v1' "$session/diagnostics.log"; then
+              run_remote "$command"
+              rc=$?
+            else
+              echo 'BLOCKED: install the reviewed image-pull helper before deployment.'
+              rc=1
+            fi
           fi
           set -e
           case "$rc" in
@@ -163,12 +239,13 @@ jobs:
               # Only allow known fixed markers and strictly numeric aggregate diagnostics.
               grep -E \
                 -e '^STREETSTORE27_(DIAGNOSTICS_VERSION 1)$' \
-                -e '^STREETSTORE27_(PHASE (TARGET_VALIDATION|RUNTIME_CONFIGURATION|APP_HEALTH|PUBLIC_HEALTH|PAYMENT_RUNTIME|GATEWAY_HEALTH|DISK_CHECK|DOCKER_USAGE|SOURCE_CHECKOUT|MIGRATION_VERSION_CHECK|ROLLBACK_IMAGE_CHECK|GATEWAY_LEDGER_CHECK|GATEWAY_BUILD|APP_BUILD|SOURCE_INTEGRITY|BACKUP_RESTORE_VERIFICATION|PRE_CUTOVER_CHECK|CUTOVER|POST_CUTOVER_CHECK|ROLLBACK))$' \
+                -e '^STREETSTORE27_IMAGE_TRANSPORT digest-v1$' \
+                -e '^STREETSTORE27_(PHASE (TARGET_VALIDATION|RUNTIME_CONFIGURATION|APP_HEALTH|PUBLIC_HEALTH|PAYMENT_RUNTIME|GATEWAY_HEALTH|DISK_CHECK|DOCKER_USAGE|SOURCE_CHECKOUT|MIGRATION_VERSION_CHECK|ROLLBACK_IMAGE_CHECK|GATEWAY_LEDGER_CHECK|GATEWAY_BUILD|APP_BUILD|GATEWAY_IMAGE_PULL|APP_IMAGE_PULL|SOURCE_INTEGRITY|BACKUP_RESTORE_VERIFICATION|PRE_CUTOVER_CHECK|CUTOVER|POST_CUTOVER_CHECK|ROLLBACK))$' \
                 -e '^STREETSTORE27_(DISK free_mib=[0-9]+ total_mib=[0-9]+ required_mib=[0-9]+ ready=(yes|no))$' \
                 -e '^STREETSTORE27_(DOCKER_USAGE (IMAGES|CONTAINERS|VOLUMES|BUILD_CACHE) size=[0-9]+(\.[0-9]+)?(B|kB|KB|MB|GB|TB) reclaimable=[0-9]+(\.[0-9]+)?(B|kB|KB|MB|GB|TB)(\([0-9]+%\))?)$' \
                 -e '^STREETSTORE27_(DOCKER_USAGE_UNAVAILABLE|HEALTH (app|public|payment_runtime|gateway)=ok|CHECKOUT_PRESERVED (live|off))$' \
                 -e '^STREETSTORE27_(PREFLIGHT_SUCCESS [0-9a-f]{40}|DEPLOY_SUCCESS [0-9a-f]{40})$' \
-                -e '^STREETSTORE27_((DEPLOY_REASON|CUTOVER_REASON) (CHECKOUT_MODE_INVALID|GATEWAY_MAINTENANCE_REQUIRED|RUNTIME_FINGERPRINT_INVALID|RUNTIME_FINGERPRINT_CHANGED|COMPOSE_DRIFT|RUNTIME_ENV_DRIFT|GATEWAY_REPLACED|HOST_IDENTITY_MISMATCH|STORE_INSTALLATION_INVALID|TENANT_IDENTITY_MISMATCH|APP_ORIGIN_MISMATCH|CURRENT_SHA_MISMATCH|MIGRATION_INVENTORY_INVALID|SOURCE_DIRECTORY_INVALID|SOURCE_ORIGIN_MISMATCH|CANDIDATE_SHA_MISMATCH|NO_SOURCE_CHANGES|RESTRICTED_PATH_CHANGED|GATEWAY_CONTAINER_MISSING|GATEWAY_UNHEALTHY|LEDGER_MOUNT_INVALID|LEDGER_DATABASE_MISSING|LEDGER_BACKUP_INVALID|MANAGER_DIRECTORY_INVALID|DISK_FREE_BELOW_MINIMUM|MIGRATION_INVENTORY_CHANGED|PRODUCT_VERSION_CHANGED|APP_SERVICE_MISSING|APP_ROLLBACK_IMAGE_MISSING|NO_DEPLOYABLE_CHANGES|APP_ENV_LAYOUT_INVALID|CHECKOUT_MODE_CHANGED|SOURCE_ARCHIVE_HASH_FAILED|UNCLASSIFIED))$' \
+                -e '^STREETSTORE27_((DEPLOY_REASON|CUTOVER_REASON) (CHECKOUT_MODE_INVALID|GATEWAY_MAINTENANCE_REQUIRED|RUNTIME_FINGERPRINT_INVALID|RUNTIME_FINGERPRINT_CHANGED|COMPOSE_DRIFT|RUNTIME_ENV_DRIFT|GATEWAY_REPLACED|HOST_IDENTITY_MISMATCH|STORE_INSTALLATION_INVALID|TENANT_IDENTITY_MISMATCH|APP_ORIGIN_MISMATCH|CURRENT_SHA_MISMATCH|MIGRATION_INVENTORY_INVALID|SOURCE_DIRECTORY_INVALID|SOURCE_ORIGIN_MISMATCH|CANDIDATE_SHA_MISMATCH|NO_SOURCE_CHANGES|RESTRICTED_PATH_CHANGED|GATEWAY_CONTAINER_MISSING|GATEWAY_UNHEALTHY|LEDGER_MOUNT_INVALID|LEDGER_DATABASE_MISSING|LEDGER_BACKUP_INVALID|MANAGER_DIRECTORY_INVALID|DISK_FREE_BELOW_MINIMUM|MIGRATION_INVENTORY_CHANGED|PRODUCT_VERSION_CHANGED|APP_SERVICE_MISSING|APP_ROLLBACK_IMAGE_MISSING|NO_DEPLOYABLE_CHANGES|APP_ENV_LAYOUT_INVALID|CHECKOUT_MODE_CHANGED|SOURCE_ARCHIVE_HASH_FAILED|IMAGE_INPUT_INVALID|IMAGE_AUTH_FAILED|IMAGE_PULL_FAILED|IMAGE_REVISION_MISMATCH|UNCLASSIFIED))$' \
                 -e '^STREETSTORE27_(DEPLOY_ROLLED_BACK|DEPLOY_FAILED: rollback requires operator)$' \
                 "$session/diagnostics.log" || true
               printf '```\n'

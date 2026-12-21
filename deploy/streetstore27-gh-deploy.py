@@ -19,6 +19,7 @@ import socket
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 from urllib.request import urlopen
 
@@ -37,6 +38,11 @@ WORKFLOW = "Assyauq26/buattokoonline/.github/workflows/deploy-streetstore27.yml@
 CHECK = re.compile(r"check ([0-9a-f]{40})\Z")
 MINIMUM_FREE_BYTES = 6 * 1024**3
 MIB = 1024**2
+IMAGE_REPOSITORIES = {
+    "app": "ghcr.io/assyauq26/streetstore27-app",
+    "gateway": "ghcr.io/assyauq26/streetstore27-gopay",
+}
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}\Z")
 
 
 class DeploymentBlocked(RuntimeError):
@@ -55,6 +61,10 @@ def failure_code(exc):
 
 
 SAFE_GUARD_CODES = frozenset({
+    "IMAGE_INPUT_INVALID",
+    "IMAGE_AUTH_FAILED",
+    "IMAGE_PULL_FAILED",
+    "IMAGE_REVISION_MISMATCH",
     "CHECKOUT_MODE_INVALID",
     "GATEWAY_MAINTENANCE_REQUIRED",
     "RUNTIME_FINGERPRINT_INVALID",
@@ -394,13 +404,52 @@ def backup_gateway_ledger(mount, backup_dir):
     return str(destination)
 
 
+def image_audience(raw, app_digest, gateway_digest):
+    if not DIGEST.fullmatch(app_digest) or (gateway_digest != "-" and not DIGEST.fullmatch(gateway_digest)):
+        raise DeploymentBlocked("IMAGE_INPUT_INVALID", "Exact image digests required; local builds are disabled")
+    return raw.replace(" ", ":") + ":" + app_digest + ":" + gateway_digest
+
+
+def pull_image(core, kind, digest, sha, credential):
+    """Pull only from the fixed registry, with an ephemeral root-only login."""
+    if kind not in IMAGE_REPOSITORIES or not DIGEST.fullmatch(digest):
+        raise DeploymentBlocked("IMAGE_INPUT_INVALID", "Invalid image identity")
+    if not credential or len(credential) > 4096 or any(c.isspace() for c in credential):
+        raise DeploymentBlocked("IMAGE_INPUT_INVALID", "Invalid temporary registry credential")
+    reference = IMAGE_REPOSITORIES[kind] + "@" + digest
+    with tempfile.TemporaryDirectory(prefix="streetstore-registry-") as directory:
+        docker = ["docker", "--config", directory]
+        result = subprocess.run(docker + ["login", "ghcr.io", "-u", "Assyauq26", "--password-stdin"],
+                                input=credential.encode(), stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=30)
+        if result.returncode:
+            raise DeploymentBlocked("IMAGE_AUTH_FAILED", "Registry login failed")
+        try:
+            core.run(docker + ["pull", "--platform", "linux/amd64", reference], timeout=900)
+        except Exception:
+            raise DeploymentBlocked("IMAGE_PULL_FAILED", "Pinned image pull failed") from None
+    metadata = json.loads(core.run(["docker", "image", "inspect", reference], timeout=30))[0]
+    if (metadata.get("Os") != "linux" or metadata.get("Architecture") != "amd64" or
+            metadata.get("Config", {}).get("Labels", {}).get("org.opencontainers.image.revision") != sha):
+        raise DeploymentBlocked("IMAGE_REVISION_MISMATCH", "Image does not match approved source/platform")
+    return image_id(core, reference)
+
+
 def main():
     raw = sys.stdin.readline(160).rstrip("\n")
     check = CHECK.fullmatch(raw)
     sha, expected = (None, check[1]) if check else parse_command(raw)
     token = sys.stdin.readline(12002).removesuffix("\n")
-    verify_workflow_token(token, raw.replace(" ", ":"))
+    app_digest = gateway_digest = credential = None
+    audience = raw.replace(" ", ":")
+    if not check:
+        app_digest = sys.stdin.readline(80).removesuffix("\n")
+        gateway_digest = sys.stdin.readline(80).removesuffix("\n")
+        audience = image_audience(raw, app_digest, gateway_digest)
+        credential = sys.stdin.readline(4098).removesuffix("\n")
+    verify_workflow_token(token, audience)
     print("STREETSTORE27_DIAGNOSTICS_VERSION 1", flush=True)
+    print("STREETSTORE27_IMAGE_TRANSPORT digest-v1", flush=True)
     phase("TARGET_VALIDATION")
     if (ROOT / "manager").is_symlink():
         raise DeploymentBlocked("MANAGER_DIRECTORY_INVALID", "Invalid manager directory")
@@ -479,24 +528,21 @@ def main():
         rollback_override = stage / "compose.gateway.rollback.json"
         candidate_override = stage / "compose.gateway.next.json"
         if changed_gateway:
-            phase("GATEWAY_BUILD")
+            phase("GATEWAY_IMAGE_PULL")
+            gateway_image = pull_image(core, "gateway", gateway_digest, sha, credential)
             core.run(["docker", "image", "tag", old_gateway_image, rollback_gateway], timeout=30)
+            core.run(["docker", "image", "tag", gateway_image, next_gateway], timeout=30)
             core.atomic_json(rollback_override, {"services": {GATEWAY_SERVICE: {"image": rollback_gateway}}})
             core.atomic_json(candidate_override, {"services": {GATEWAY_SERVICE: {"image": next_gateway}}})
-            core.run(["docker", "compose", *gateway_args(stage, candidate_override),
-                      "build", GATEWAY_SERVICE], timeout=2400)
 
         next_app = copy.deepcopy(before)
         next_app_id = old_app_id
         if changed_app:
-            phase("APP_BUILD")
+            phase("APP_IMAGE_PULL")
             app_tag = "single-store-app:streetstore-gh-" + sha[:12]
-            core.run(["env", "DOCKER_BUILDKIT=0", "docker", "build", "--force-rm",
-                      "--memory", "1792m", "--memory-swap", "3072m",
-                      "--cpu-period", "100000", "--cpu-quota", "100000",
-                      "--target", "runtime", "-t", app_tag, stage / "app"], timeout=2700)
-            next_app_id = image_id(core, app_tag)
-            next_app["services"]["app"]["build"] = {"context": str(stage / "app"), "target": "runtime"}
+            next_app_id = pull_image(core, "app", app_digest, sha, credential)
+            core.run(["docker", "image", "tag", next_app_id, app_tag], timeout=30)
+            next_app["services"]["app"].pop("build", None)
             next_app["services"]["app"]["image"] = next_app_id
         runtime = next_app["services"]["app"].setdefault("environment", {})
         if not isinstance(runtime, dict):

@@ -215,6 +215,77 @@ class DeployGuardTests(unittest.TestCase):
                     deploy.required_target(Core, NEW)
 
 
+class PrebuiltImageTests(unittest.TestCase):
+    def test_exact_digests_are_bound_to_the_operation(self):
+        digest = "sha256:" + "a" * 64
+        raw = f"deploy {NEW} {OLD}"
+        self.assertEqual(deploy.image_audience(raw, digest, "-"),
+                         raw.replace(" ", ":") + ":" + digest + ":-")
+        self.assertNotEqual(deploy.image_audience(raw, digest, "-"),
+                            deploy.image_audience(raw, "sha256:" + "b" * 64, "-"))
+        for bad in ["", "latest", "sha256:" + "A" * 64, digest + "\n", "evil.io/image@" + digest]:
+            with self.subTest(bad=bad), self.assertRaises(deploy.DeploymentBlocked):
+                deploy.image_audience(raw, bad, "-")
+            with self.subTest(gateway=bad), self.assertRaises(deploy.DeploymentBlocked):
+                deploy.image_audience(raw, digest, bad)
+
+    def metadata(self, revision=NEW, architecture="amd64"):
+        return json.dumps([{"Os": "linux", "Architecture": architecture,
+            "Config": {"Labels": {"org.opencontainers.image.revision": revision}}}])
+
+    def test_pull_pins_registry_digest_and_removes_temporary_credentials(self):
+        core = mock.Mock()
+        core.run.side_effect = ["pulled", self.metadata(), "sha256:" + "c" * 64]
+        digest = "sha256:" + "a" * 64
+        with mock.patch.object(deploy.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as login:
+            result = deploy.pull_image(core, "app", digest, NEW, "synthetic-token")
+        self.assertEqual(result, "sha256:" + "c" * 64)
+        args = login.call_args.args[0]
+        config = Path(args[2])
+        self.assertFalse(config.exists())
+        self.assertNotIn("synthetic-token", " ".join(args))
+        self.assertEqual(login.call_args.kwargs["input"], b"synthetic-token")
+        self.assertEqual(login.call_args.kwargs["stderr"], subprocess.DEVNULL)
+        self.assertEqual(core.run.call_args_list[0].args[0],
+            ["docker", "--config", str(config), "pull", "--platform", "linux/amd64",
+             deploy.IMAGE_REPOSITORIES["app"] + "@" + digest])
+
+    def test_pull_rejects_wrong_revision_or_platform(self):
+        for metadata in [self.metadata(OLD), self.metadata(architecture="arm64")]:
+            core = mock.Mock()
+            core.run.side_effect = ["pulled", metadata]
+            with mock.patch.object(deploy.subprocess, "run", return_value=SimpleNamespace(returncode=0)):
+                with self.assertRaises(deploy.DeploymentBlocked) as error:
+                    deploy.pull_image(core, "app", "sha256:" + "a" * 64, NEW, "synthetic-token")
+            self.assertEqual(error.exception.code, "IMAGE_REVISION_MISMATCH")
+            self.assertEqual(core.run.call_count, 2)
+
+    def test_auth_failure_or_pull_failure_never_falls_back_to_build(self):
+        core = mock.Mock()
+        for rc, expected in [(1, "IMAGE_AUTH_FAILED"), (0, "IMAGE_PULL_FAILED")]:
+            core.reset_mock()
+            core.run.side_effect = RuntimeError("synthetic-private-registry-detail")
+            with mock.patch.object(deploy.subprocess, "run", return_value=SimpleNamespace(returncode=rc)) as login:
+                with self.assertRaises(deploy.DeploymentBlocked) as error:
+                    deploy.pull_image(core, "app", "sha256:" + "a" * 64, NEW, "synthetic-token")
+            self.assertEqual(error.exception.code, expected)
+            self.assertNotIn("synthetic-private", str(error.exception))
+            self.assertFalse(Path(login.call_args.args[0][2]).exists())
+            if rc:
+                core.run.assert_not_called()
+            else:
+                self.assertEqual(core.run.call_count, 1)
+
+    def test_bad_input_cannot_start_docker(self):
+        for kind, digest, credential in [("other", "sha256:" + "a" * 64, "token"),
+            ("app", "latest", "token"), ("app", "sha256:" + "a" * 64, ""),
+            ("app", "sha256:" + "a" * 64, "token\nextra")]:
+            with mock.patch.object(deploy.subprocess, "run") as run:
+                with self.assertRaises(deploy.DeploymentBlocked):
+                    deploy.pull_image(mock.Mock(), kind, digest, NEW, credential)
+                run.assert_not_called()
+
+
 class DeployDiagnosticsTests(unittest.TestCase):
     def test_disk_reports_exact_threshold_without_mutations(self):
         for free, expected in [(deploy.MINIMUM_FREE_BYTES - 1, "no"),
