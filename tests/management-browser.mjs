@@ -35,7 +35,7 @@ try {
   const media = process.platform === 'win32' ? '/Users/HYPE AI/Documents/ChatGPT/Buat Toko Online/audit-tools/management-v130-media' : resolve(out, 'media');
   mkdirSync(media, { recursive: true });
   const log = createWriteStream(resolve(out, 'preview.log'));
-  child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', '3102'], { cwd: resolve('app'), windowsHide: true, stdio: ['ignore','pipe','pipe'], env: { ...process.env, APP_ORIGIN: origin, STORAGE_LOCAL_ROOT: media, MAINTENANCE_MODE: '0', JWT_SECRET: secret, STORE_MAIL_RELAY_TOKEN: '', RESEND_API_KEY: '', STORE_MAIL_MODE: '', REGISTRATION_OTP_TEST_SINK: '', NODE_ENV: 'production' } });
+  child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', '3102'], { cwd: resolve('app'), windowsHide: true, stdio: ['ignore','pipe','pipe'], env: { ...process.env, APP_ORIGIN: origin, STORAGE_LOCAL_ROOT: media, MAINTENANCE_MODE: '0', JWT_SECRET: secret, STORE_MAIL_RELAY_TOKEN: '', RESEND_API_KEY: '', STORE_MAIL_MODE: '', REGISTRATION_OTP_TEST_SINK: '', NODE_ENV: 'production', STORE_WHATSAPP_AUTH_ENABLED: '1' } });
   child.stdout.pipe(log); child.stderr.pipe(log);
   for (let i = 0; i < 90; i++) { try { if ((await fetch(origin + '/api/v1/ready')).ok) break; } catch {} if (i === 89) throw Error('Preview failed'); await new Promise(r => setTimeout(r, 1000)); }
   browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'chrome' } : {}) });
@@ -65,6 +65,50 @@ try {
       checks.push(`${name} ${width}: no overflow`);
     }
   }
+  // Auth surface evidence is isolated: no external WhatsApp or account creation.
+  await accountPage.addInitScript(() => { window.open = () => null; });
+  let activationConfirmed = false;
+  await accountPage.route('**/api/v1/auth/phone', async route => {
+    const input = route.request().postDataJSON();
+    const data = input.action === 'register' ? {
+      state: 'awaiting_message', phone: '••••7890',
+      expiresAt: new Date(Date.now()+600000).toISOString(),
+      whatsappUrl: 'https://wa.me/6281111111111?text=fixture',
+      message: 'Halo Street.id, Saya ingin daftar akun menggunakan WhatsApp. Berikut kode aktivasinya "A1B2C3D4"',
+    } : {state: activationConfirmed ? 'profile_required' : 'awaiting_message'};
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data})});
+  });
+  for (const width of [390,1280]) {
+    await accountPage.setViewportSize({width,height:844});
+    await accountPage.goto(origin+'/login');
+    const buttons = await accountPage.locator('.auth-social').evaluate(el => [...el.children].map(child => {
+      const r=child.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width};
+    }));
+    assert.equal(buttons.length,2);assert.ok(Math.abs(buttons[0].y-buttons[1].y)<1);
+    assert.ok(Math.abs(buttons[0].width-buttons[1].width)<1);
+    assert.equal(await accountPage.getByText('atau masuk dengan',{exact:true}).count(),1);
+    await accountPage.getByRole('link',{name:'Lanjut dengan WhatsApp',exact:true}).click();
+    await accountPage.getByLabel('Nomor WhatsApp',{exact:true}).waitFor();
+    await accountPage.screenshot({path:resolve(out,`phone-login-${width}.png`),fullPage:true});
+    activationConfirmed=false;
+    await accountPage.goto(origin+'/register');
+    await accountPage.getByLabel('Nomor WhatsApp',{exact:true}).fill('81234567890');
+    await accountPage.getByLabel('Password',{exact:true}).fill('fixture-password');
+    await accountPage.getByLabel('Konfirmasi password',{exact:true}).fill('fixture-password');
+    await accountPage.getByRole('button',{name:'Lanjut',exact:true}).click();
+    await accountPage.getByRole('link',{name:'Buka WhatsApp',exact:true}).waitFor();
+    assert.equal(await accountPage.getByRole('dialog').count(),0);
+    await accountPage.screenshot({path:resolve(out,`phone-activation-wait-${width}.png`),fullPage:true});
+    activationConfirmed=true;
+    await accountPage.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await accountPage.getByRole('dialog').waitFor();
+    await accountPage.screenshot({path:resolve(out,`phone-profile-${width}.png`),fullPage:true});
+    assert.equal(await accountPage.getByRole('dialog').getByLabel('Nama lengkap').count(),1);
+    assert.equal(await accountPage.getByRole('dialog').locator('input').count(),1);
+    assert.equal(await accountPage.evaluate(() => document.documentElement.scrollWidth>innerWidth+1),false);
+  }
+  await accountPage.unroute('**/api/v1/auth/phone');
+  checks.push('Auth icon row, phone login, inbound waiting and name-only popup at mobile/desktop');
   await staffPage.goto(origin+'/admin/orders'); await staffPage.getByRole('button',{name:'Filter pesanan',exact:true}).click();
   await staffPage.getByRole('dialog').waitFor();await staffPage.keyboard.press('Escape');await staffPage.getByRole('dialog').waitFor({state:'hidden'});checks.push('Order filter Escape dismissal');
   await accountPage.goto(origin+'/login');assert.equal(await accountPage.getByText('Lupa password akun seller?',{exact:true}).count(),0);checks.push('No seller recovery on customer login');

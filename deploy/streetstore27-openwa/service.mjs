@@ -48,6 +48,8 @@ export class WhatsAppService {
       UPDATE challenges SET state='failed' WHERE state='sending';`);
     if (!this.db.prepare('PRAGMA table_info(challenges)').all().some(c => c.name === 'digits'))
       this.db.exec('ALTER TABLE challenges ADD COLUMN digits INTEGER NOT NULL DEFAULT 6');
+    if (!this.db.prepare('PRAGMA table_info(challenges)').all().some(c => c.name === 'transport'))
+      this.db.exec("ALTER TABLE challenges ADD COLUMN transport TEXT NOT NULL DEFAULT 'otp'");
     // OPENWA_PHONE is only a legacy bootstrap value. Once saved, the persisted
     // admin setting wins across rebuilds/restarts and never rewrites itself.
     this.run('INSERT OR IGNORE INTO settings VALUES(1,?)', expectedPhone || '');
@@ -95,7 +97,7 @@ export class WhatsAppService {
       this.reconfiguring = true;
       try {
         this.run('UPDATE preferences SET enabled=0 WHERE id=1');
-        this.run("UPDATE challenges SET state='failed' WHERE state IN ('sending','reply_sent','exchanging')");
+        this.run("UPDATE challenges SET state='failed' WHERE state IN ('sending','reply_sent','exchanging','awaiting_inbound','confirmed')");
         this.run('UPDATE settings SET phone=? WHERE id=1', input.phone);
         this.expectedPhone = input.phone;
         this.provider.expectedPhone = input.phone;
@@ -105,13 +107,15 @@ export class WhatsAppService {
     }
     if (path === 'session/disconnect') {
       this.run('UPDATE preferences SET enabled=0 WHERE id=1');
-      this.run("UPDATE challenges SET state='failed' WHERE state IN ('sending','reply_sent','exchanging')");
+      this.run("UPDATE challenges SET state='failed' WHERE state IN ('sending','reply_sent','exchanging','awaiting_inbound','confirmed')");
       await this.provider.disconnect();
       return { state: 'disconnected' };
     }
     if (path === 'session/qr') return { qrCode: await this.provider.qr() };
-    if (path === 'auth/start') {
+    if (path === 'auth/start' || path === 'auth/activate') {
+      const inbound = path === 'auth/activate';
       if (!phone(input.phone) || !secret(input.browserProof) || !['login','link','register'].includes(input.purpose)) fail('invalid_request', 400);
+      if (inbound && input.purpose !== 'register') fail('invalid_request', 400);
       if (input.phone === this.expectedPhone) fail('self_login_unavailable');
       if (this.get('SELECT id FROM challenges WHERE phone=? AND created>?', input.phone, now - 60000)) fail('cooldown', 429);
       if (this.get('SELECT COUNT(*) AS n FROM challenges WHERE phone=? AND created>?', input.phone, now - 600000).n >= 3 ||
@@ -120,6 +124,13 @@ export class WhatsAppService {
       // Recheck after async provider status so concurrent starts cannot bypass cooldown.
       if (this.get('SELECT id FROM challenges WHERE phone=? AND created>?', input.phone, this.now() - 60000)) fail('cooldown', 429);
       if (this.get('SELECT COUNT(*) AS n FROM challenges WHERE created>?', this.now() - 60000).n >= 10) fail('rate_limited', 429);
+      if (inbound) {
+        const id = randomUUID(), activationCode = randomBytes(4).toString('hex').toUpperCase(), expires = this.now() + 600000;
+        this.run("UPDATE challenges SET state='failed',code='' WHERE phone=? AND transport='inbound' AND state IN ('awaiting_inbound','confirmed')", input.phone);
+        this.run("INSERT INTO challenges(id,phone,proof,purpose,code,state,created,expires,digits,transport) VALUES(?,?,?,?,?,'awaiting_inbound',?,?,8,'inbound')",
+          id, input.phone, hash(input.browserProof), 'register', this.digest(id + ':' + activationCode), this.now(), expires);
+        return { id, expiresAt: new Date(expires).toISOString(), activationCode, recipient: this.expectedPhone, mode: 'inbound' };
+      }
       const digits = input.purpose === 'register' ? 4 : 6;
       const id = randomUUID(), code = String(randomInt(0, 10 ** digits)).padStart(digits, '0'), expires = this.now() + 180000;
       this.run('INSERT INTO challenges(id,phone,proof,purpose,code,state,created,expires,digits) VALUES(?,?,?,?,?,?,?,?,?)',
@@ -140,8 +151,21 @@ export class WhatsAppService {
       return { state: row.expires <= now ? 'expired' : row.state === 'failed' ? 'locked' : row.state,
         expiresAt: new Date(row.expires).toISOString() };
     }
+    if (path === 'auth/cancel') {
+      const row = this.challenge(input);
+      if (row.transport !== 'inbound') fail('challenge_invalid');
+      this.run("UPDATE challenges SET state='failed',code='',exchange=NULL WHERE id=? AND state!='consumed'", row.id);
+      return { cancelled: true };
+    }
     if (path === 'auth/finish') {
       const row = this.challenge(input);
+      if (row.transport === 'inbound') {
+        if (row.purpose !== 'register' || row.expires <= now || row.state !== 'confirmed') fail('challenge_invalid');
+        const exchange = randomBytes(32).toString('hex');
+        const changed = this.run("UPDATE challenges SET state='exchanging',exchange=?,code='' WHERE id=? AND state='confirmed'", hash(exchange), row.id);
+        if (changed.changes !== 1) fail('challenge_invalid');
+        return { exchange };
+      }
       if (row.expires <= now || row.state !== 'reply_sent' || row.attempts >= 5) fail('challenge_invalid');
       if (!(typeof input.code === 'string' && new RegExp('^\\d{' + row.digits + '}$').test(input.code)) || !same(row.code, this.digest(row.id + ':' + input.code))) {
         this.run("UPDATE challenges SET attempts=attempts+1, state=CASE WHEN attempts>=4 THEN 'locked' ELSE state END WHERE id=?", row.id);
@@ -226,10 +250,25 @@ export class WhatsAppService {
   incoming(message) {
     const resolved = /^\d{8,15}@c\.us$/.test(message.from || '') ? message.from :
       /^\d+@lid$/.test(message.from || '') && /^\d{8,15}@c\.us$/.test(message.sender?.id || '') ? message.sender.id : null;
-    if (message.fromMe || message.isGroupMsg || !resolved ||
-        !/^(stop|berhenti)$/i.test((message.body || '').trim())) return;
-    this.run(`INSERT INTO consent VALUES(?,0,?) ON CONFLICT(phone) DO UPDATE SET granted=0,changed=excluded.changed`,
-      '+' + resolved.split('@')[0], this.now());
+    if (message.fromMe || message.isGroupMsg || !resolved || this.reconfiguring || typeof message.body !== 'string') return;
+    const sender = '+' + resolved.split('@')[0], body = message.body.trim();
+    if (/^(stop|berhenti)$/i.test(body)) {
+      this.run(`INSERT INTO consent VALUES(?,0,?) ON CONFLICT(phone) DO UPDATE SET granted=0,changed=excluded.changed`, sender, this.now());
+      return;
+    }
+    if (message.isForwarded || message.forwardingScore > 0 || body.length > 512 || sender === this.expectedPhone) return;
+    // The active SDK session already pins the receiving account. A canonical
+    // recipient PN, when supplied, must agree; an opaque recipient LID is not a PN.
+    if (/^\d{8,15}@c\.us$/.test(message.to || '') && message.to !== this.expectedPhone.slice(1) + '@c.us') return;
+    const match = /^Halo Street\.id,\s*Saya ingin daftar akun menggunakan WhatsApp\.\s*Berikut kode aktivasinya ["“]([A-F0-9]{8})["”]$/i.exec(body);
+    if (!match) return;
+    const row = this.get("SELECT * FROM challenges WHERE phone=? AND purpose='register' AND transport='inbound' AND state='awaiting_inbound' AND expires>? ORDER BY created DESC LIMIT 1", sender, this.now());
+    if (!row || row.attempts >= 5) return;
+    if (!same(row.code, this.digest(row.id + ':' + match[1].toUpperCase()))) {
+      this.run("UPDATE challenges SET attempts=attempts+1,state=CASE WHEN attempts>=4 THEN 'locked' ELSE state END WHERE id=? AND state='awaiting_inbound'", row.id);
+      return;
+    }
+    this.run("UPDATE challenges SET state='confirmed',code='' WHERE id=? AND state='awaiting_inbound' AND expires>?", row.id, this.now());
   }
   close() { this.db.close(); }
 }

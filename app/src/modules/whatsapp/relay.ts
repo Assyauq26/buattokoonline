@@ -10,6 +10,8 @@ export function notificationsEnabled() {
 }
 const paths = new Set([
   "auth/start",
+  "auth/activate",
+  "auth/cancel",
   "auth/status",
   "auth/finish",
   "auth/exchange",

@@ -14,6 +14,8 @@ const start = (phone = number) => service.call('auth/start', { phone, browserPro
 const otp = () => sent.at(-1).text.match(/: (\d{6})\n/)[1];
 const check = (id, code = otp(), browserProof = proof) => service.call('auth/finish', { id, code, browserProof });
 const event = () => ({ id: randomUUID(), phone: number, orderId: 'ORD-TEST-001', revision: 1, type: 'paid', occurredAt: new Date(clock).toISOString() });
+const activation = (phone = number) => service.call('auth/activate', { phone, browserProof: proof, purpose: 'register' });
+const incomingActivation = (code, from = number) => ({ from: from.slice(1) + '@c.us', to: sender.slice(1) + '@c.us', body: `Halo Street.id, Saya ingin daftar akun menggunakan WhatsApp. Berikut kode aktivasinya "${code}"` });
 async function enable() {
   await service.call('notifications/preferences', { enabled: true, preparing: true });
   await service.call('notifications/consent', { phone: number, granted: true, occurredAt: new Date(clock).toISOString() });
@@ -32,6 +34,68 @@ beforeEach(() => {
 });
 afterEach(() => { service.close(); rmSync(directory, { recursive: true, force: true }); });
 
+test('inbound registration sends no OTP and only confirms a matching direct sender and code', async () => {
+  const c = await activation();
+  assert.equal(sent.length, 0);
+  assert.equal(c.recipient, sender); assert.match(c.activationCode, /^[A-F0-9]{8}$/);
+  assert.notEqual(service.get('SELECT code FROM challenges WHERE id=?', c.id).code, c.activationCode);
+  assert.equal((await service.call('auth/status', { id: c.id, browserProof: proof })).state, 'awaiting_inbound');
+  await assert.rejects(service.call('auth/finish', { id: c.id, browserProof: proof, code: c.activationCode }), /challenge_invalid/);
+  service.incoming(incomingActivation(c.activationCode, '+6283333333333'));
+  assert.equal((await service.call('auth/status', { id: c.id, browserProof: proof })).state, 'awaiting_inbound');
+  service.incoming(incomingActivation(c.activationCode));
+  assert.equal((await service.call('auth/status', { id: c.id, browserProof: proof })).state, 'confirmed');
+  assert.equal(service.get('SELECT code FROM challenges WHERE id=?', c.id).code, '');
+  await assert.rejects(service.call('auth/finish', { id: c.id, browserProof: 'c'.repeat(64) }), /challenge_invalid/);
+  const { exchange } = await service.call('auth/finish', { id: c.id, browserProof: proof });
+  const result = await service.call('auth/exchange', { exchange, browserProof: proof });
+  assert.equal(result.phone, number); assert.equal(result.purpose, 'register');
+  service.incoming(incomingActivation(c.activationCode));
+  await assert.rejects(service.call('auth/finish', { id: c.id, browserProof: proof }), /challenge_invalid/);
+  await assert.rejects(service.call('auth/exchange', { exchange, browserProof: proof }), /challenge_invalid/);
+});
+test('group, forwarded, own, unresolved LID and wrong-recipient messages cannot confirm registration', async () => {
+  const c = await activation(), m = incomingActivation(c.activationCode);
+  for (const changes of [{ isGroupMsg: true }, { fromMe: true }, { isForwarded: true }, { forwardingScore: 1 },
+    { from: '12345678@lid' }, { from: '12345678@g.us' }, { to: '6283333333333@c.us' }, { body: c.activationCode }]) {
+    service.incoming({ ...m, ...changes });
+    assert.equal((await service.call('auth/status', { id: c.id, browserProof: proof })).state, 'awaiting_inbound');
+  }
+  service.incoming({ ...m, from: '12345678@lid', sender: { id: m.from } });
+  assert.equal((await service.call('auth/status', { id: c.id, browserProof: proof })).state, 'confirmed');
+});
+test('five incorrect inbound codes lock the challenge; expiry and cancellation never confirm', async () => {
+  const c = await activation(), wrong = c.activationCode === '00000000' ? '00000001' : '00000000';
+  for (let i = 0; i < 5; i++) service.incoming(incomingActivation(wrong));
+  service.incoming(incomingActivation(c.activationCode));
+  assert.equal((await service.call('auth/status', { id: c.id, browserProof: proof })).state, 'locked');
+  clock += 61000;
+  const next = await activation();
+  await service.call('auth/cancel', { id: next.id, browserProof: proof });
+  service.incoming(incomingActivation(next.activationCode));
+  await assert.rejects(service.call('auth/finish', { id: next.id, browserProof: proof }), /challenge_invalid/);
+  clock += 61000;
+  const expired = await activation(); clock += 600001;
+  service.incoming(incomingActivation(expired.activationCode));
+  await assert.rejects(service.call('auth/finish', { id: expired.id, browserProof: proof }), /challenge_invalid/);
+});
+test('a new challenge or sender change invalidates the previous inbound proof', async () => {
+  const first = await activation(); clock += 61000;
+  const second = await activation();
+  service.incoming(incomingActivation(first.activationCode));
+  assert.equal(service.get('SELECT state FROM challenges WHERE id=?', first.id).state, 'failed');
+  service.incoming(incomingActivation(second.activationCode));
+  await service.call('session/number', { phone: '+6284444444444' });
+  await assert.rejects(service.call('auth/finish', { id: second.id, browserProof: proof }), /challenge_invalid/);
+});
+test('inbound waiting state survives restart, remains browser-bound, and accepts one completion', async () => {
+  const c = await activation(); service.close(); service = new WhatsAppService(config);
+  await assert.rejects(service.call('auth/status', { id: c.id, browserProof: 'c'.repeat(64) }), /challenge_invalid/);
+  service.incoming(incomingActivation(c.activationCode));
+  const results = await Promise.allSettled(Array.from({ length: 3 }, () => service.call('auth/finish', { id: c.id, browserProof: proof })));
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
+  assert.equal(sent.length, 0);
+});
 test('OTP is sent to requested phone, stored only as a keyed digest, and exchange is single use', async () => {
   const challenge = await start(), code = otp();
   assert.equal(challenge.mode, 'otp'); assert.equal(sent[0].phone, number);

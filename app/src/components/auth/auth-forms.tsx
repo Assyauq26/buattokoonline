@@ -10,6 +10,8 @@ import {
 import { useFormState, useFormStatus } from "react-dom";
 import Link from "next/link";
 import { Button, Checkbox, Icon, Input, Label } from "./lumen";
+import { WhatsAppIcon, GoogleIcon } from "./brand-icons";
+import { useAuthBrand } from "./brand-context";
 import {
   loginAction,
   registerAction,
@@ -67,18 +69,20 @@ function Field({
   label,
   icon,
   password,
+  visibleLabel = false,
   ...props
 }: ComponentPropsWithoutRef<"input"> & {
   id: string;
   label: string;
   icon: "user-round" | "mail" | "phone" | "lock-keyhole";
   password?: boolean;
+  visibleLabel?: boolean;
 }) {
   const [visible, setVisible] = useState(false);
   const [value, setValue] = useState(String(props.defaultValue ?? ""));
   return (
     <div className="auth-field">
-      <Label htmlFor={id} className="auth-sr-only">
+      <Label htmlFor={id} className={visibleLabel ? "auth-visible-label" : "auth-sr-only"}>
         {label}
       </Label>
       <div className="auth-input-wrap">
@@ -133,9 +137,10 @@ function SocialButtons({whatsapp=false,redirectTo="/account"}:{whatsapp?:boolean
   return (
     <div className="auth-social-block">
       <div className="auth-divider">
-        <span>atau</span>
+        <span>atau masuk dengan</span>
       </div>
       <div className="auth-social">
+        {whatsapp?<Link aria-label="Lanjut dengan WhatsApp" className="auth-wa-link" href={/^\/admin(?:[/?]|$)/.test(redirectTo) ? "/whatsapp?account=seller&redirectTo="+encodeURIComponent(redirectTo) : "/login?method=whatsapp&redirectTo="+encodeURIComponent(redirectTo)}><WhatsAppIcon /></Link>:<Button type="button" variant="outline" disabled title="Segera hadir" aria-label="Lanjut dengan WhatsApp" aria-describedby="social-coming-soon" data-testid="whatsapp-login"><WhatsAppIcon /></Button>}
         <Button
           type="button"
           variant="outline"
@@ -143,21 +148,12 @@ function SocialButtons({whatsapp=false,redirectTo="/account"}:{whatsapp?:boolean
           aria-describedby="social-coming-soon"
           title="Segera hadir"
           data-testid="google-login"
+          aria-label="Lanjut dengan Google — segera hadir"
         >
-          Lanjut dengan Google
+          <GoogleIcon />
         </Button>
-        {whatsapp?<Link className="auth-wa-link" href={/^\/admin(?:[/?]|$)/.test(redirectTo) ? "/whatsapp?account=seller&redirectTo="+encodeURIComponent(redirectTo) : "/login?method=whatsapp&redirectTo="+encodeURIComponent(redirectTo)}>Lanjut dengan WhatsApp</Link>:<Button
-          type="button"
-          variant="outline"
-          disabled
-          aria-describedby="social-coming-soon"
-          title="Segera hadir"
-          data-testid="whatsapp-login"
-        >
-          Lanjut dengan WhatsApp
-        </Button>}
       </div>
-      <p className="auth-social-note" id="social-coming-soon">
+      <p className="auth-sr-only" id="social-coming-soon">
         {whatsapp?"Google · Segera hadir":"Google dan WhatsApp · Segera hadir"}
       </p>
     </div>
@@ -178,13 +174,14 @@ function Heading({
   );
 }
 export function LoginForm({ redirectTo, passwordReset, whatsapp=false }: { redirectTo?: string; passwordReset?: boolean;whatsapp?:boolean }) {
+  const brand = useAuthBrand();
   const [state, action] = useFormState<FormState, FormData>(
     loginAction,
     initialState,
   );
   return (
     <div className="auth-content">
-      <Heading title={/^\/admin(?:[/?]|$)/.test(redirectTo ?? "") ? "Masuk Seller" : "Masuk"}>Selamat datang kembali di toko ini.</Heading>
+      <Heading title={/^\/admin(?:[/?]|$)/.test(redirectTo ?? "") ? "Masuk Seller" : "Masuk ke " + brand}>Gaya pilihanmu, dalam satu akun.</Heading>
       <form
         action={action}
         className="auth-form"
@@ -195,9 +192,11 @@ export function LoginForm({ redirectTo, passwordReset, whatsapp=false }: { redir
         <input type="hidden" name="redirectTo" value={redirectTo ?? ""} />
         <Field
           id="login-identifier"
-          label="Email atau No. HP"
+          label="Email"
           name="identifier"
-          icon="user-round"
+          icon="mail"
+          placeholder="nama@email.com"
+          visibleLabel
           required
           autoComplete="username"
           autoCapitalize="none"
@@ -209,6 +208,8 @@ export function LoginForm({ redirectTo, passwordReset, whatsapp=false }: { redir
           name="password"
           icon="lock-keyhole"
           password
+          visibleLabel
+          placeholder="Masukkan password"
           required
           autoComplete="current-password"
           data-testid="login-password"
