@@ -9,7 +9,7 @@ This is a **manually approved, SHA-pinned deployment**, not an automatic push-to
 - The workflow is OFF by default: environment variable STREETSTORE27_DEPLOYMENT_ENABLED must be set to true only after configuring required reviewers and VPS access.
 - Dedicated ed25519 SSH key, pinned host key, forced-command account, root-owned executable. The VPS also checks a signed GitHub OIDC token bound to the exact operation, SHAs, repository, protected environment and workflow on main.
 - Check VPS hostname, domain, APP_ORIGIN, source SHA, and single-store operation lock.
-- Build images before cutover; back up PostgreSQL, media, and configuration; verify scratch restore; health-check and restore old images on failure.
+- Build runtime images on GitHub-hosted runners, pull by approved digest on the VPS; back up PostgreSQL, media, and configuration; verify scratch restore; health-check and restore old images on failure.
 - App-only deployments preserve explicit existing checkout mode (live or off) during build, backup, cutover and rollback. A brief interruption during app container replacement and resource-related latency remain possible; no zero-downtime guarantee.
 - Live mode requires the current stored merchant/QR confirmation from the authenticated owner onboarding flow, a fresh matching ready provider and verified amount unit. Per-QR operator environment approvals are no longer required. Runtime payment environment and the confirmed pair are fingerprinted before/after cutover; configuration drift blocks deployment.
 - Gateway backend changes still require checkout off and maintenance. App-only deployments require the same gateway container. Persistent ledger and encryption keys remain intact. Code rollback never restores backups over live transactional data.
@@ -62,7 +62,7 @@ Set AuthorizedKeysFile to /etc/ssh/streetstore27-keys/%u in a per-user sshd Matc
 
 Make the authorized key file root-owned and readable by sshd. Set ForceCommand to the wrapper. Require publickey and disable password, keyboard-interactive authentication, forwarding, and TTY for this user. Validate sshd configuration before reloading. The Ubuntu host needs the Python cryptography library for JWT signature verification.
 
-The sudoers rule permits only the no-argument root helper; the wrapper feeds SSH_ORIGINAL_COMMAND via stdin. The helper accepts check <current-sha> or deploy <new-sha> <current-sha>, followed by an OIDC token from the approved production job on stdin.
+The sudoers rule permits only the no-argument root helper; the wrapper feeds SSH_ORIGINAL_COMMAND via stdin. The helper accepts check <current-sha> or deploy <new-sha> <current-sha>, followed by an OIDC token from the approved production job on stdin. Deploy additionally reads the app digest, gateway digest (or -), and temporary registry token, one per line. The OIDC audience binds both digests in addition to the exact operation and SHAs.
 
 Negative test: send an invalid command and verify nothing changes. Never trigger a real deployment merely to test connectivity.
 
@@ -136,3 +136,52 @@ Both environment and confirmed-pair drift remain blocked during build/cutover.
 Required deployment approval, GitHub OIDC, SSH restrictions, source SHA checks,
 backup/restore verification, gateway identity and ledger protections remain.
 Routine QR replacements after rollout need no helper install or operator pin.
+
+
+## GitHub-built images (digest-v1)
+
+The controller builds the exact CI-green target on a GitHub-hosted Linux amd64
+runner and publishes to `ghcr.io/assyauq26/streetstore27-app`. Changed gateway
+backends are built separately to `ghcr.io/assyauq26/streetstore27-gopay` and still
+require checkout off before any gateway replacement. An app-only deployment
+never replaces the gateway. Preflight does not build or publish images.
+
+Registry publication uses the build job's `GITHUB_TOKEN` with packages:write.
+Images are linked to this repository with the OCI source label. The production
+job has packages:read and sends its short-lived token through pinned SSH stdin,
+never a command-line argument. The root helper authenticates in a temporary
+Docker configuration directory removed on success or failure; it never changes
+the host's normal Docker credentials. No permanent PAT is required. If a package
+with the same name already exists, its Manage Actions access must grant this
+repository access; a registry denial fails before cutover. Package visibility
+is not changed by this workflow. GitHub package storage/bandwidth quotas apply.
+
+The production OIDC audience includes the two exact digests. The helper accepts
+only fixed registry repositories and full lowercase sha256 digests, verifies the
+pulled image's source revision and Linux/amd64 platform, then records its local
+immutable image ID. Mutable run tags are only publication labels, never pull
+inputs. There is no local build or fallback, including for gateway changes.
+The next app Compose removes its build entry. No Prisma migration is introduced.
+
+Rollout order:
+
+1. Review the controller PR and its deployment guard CI, then merge only this
+   controller change into main. Keep application PR #77 on its application branch.
+2. Under `/run/single-store-operation.lock`, download the helper from the exact
+   reviewed controller commit, verify its SHA-256, retain a dated backup of
+   `/usr/local/sbin/streetstore27-gh-deploy`, and replace the helper atomically
+   with root ownership and mode 0755. This is a one-time operator step; the
+   workflow cannot replace its own root executor or SSH restrictions.
+3. Run preflight for the actual installed application SHA. Require the marker
+   `STREETSTORE27_IMAGE_TRANSPORT digest-v1`, healthy services and sufficient disk.
+4. Dispatch deploy with the original exact application target/current SHAs.
+   The build job must succeed before production approval and the VPS operation.
+   The workflow rejects an old helper; never rerun an older workflow attempt
+   that still has the local-build controller definition.
+5. Require `STREETSTORE27_DEPLOY_SUCCESS` and verify the user-facing change.
+
+Existing 6 GiB disk checks, source ancestry, exact-SHA CI, runtime fingerprint,
+backup/scratch restore verification, ledger protection and rollback remain.
+Pull/unpack still consumes disk and some memory; this removes compilation from
+the VPS, not all resource use. Do not claim a real registry pull or production
+cutover was tested until the first approved run succeeds.
