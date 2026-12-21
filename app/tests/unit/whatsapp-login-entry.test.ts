@@ -10,13 +10,27 @@ beforeEach(() => {
   vi.stubEnv("STREETSTORE_CUSTOMER_OTP_PAUSED", "1");
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
-it("keeps WhatsApp login visible while email OTP is paused", async () => {
+it("defaults to email login and keeps the WhatsApp button available while email OTP is paused", async () => {
   mocks.enabled.mockReturnValue(true);
   const page = await LoginPage({ searchParams: Promise.resolve({}) });
-  expect(page.props.mode).toBe("login");
+  expect(page.props.whatsapp).toBe(true);
+  expect(page.props.mode).toBeUndefined();
 });
 it("hides WhatsApp login when the WhatsApp feature itself is disabled", async () => {
   mocks.enabled.mockReturnValue(false);
   const page = await LoginPage({ searchParams: Promise.resolve({}) });
   expect(page.props.whatsapp).toBe(false);
+});
+
+it("opens phone login only when explicitly selected and preserves the destination", async () => {
+  mocks.enabled.mockReturnValue(true);
+  const page = await LoginPage({ searchParams: Promise.resolve({ method: "whatsapp", redirectTo: "/account" }) });
+  expect(page.props.mode).toBe("login");
+  expect(page.props.redirectTo).toBe("/account");
+});
+it("keeps seller login on the existing form even with the phone method selected", async () => {
+  mocks.enabled.mockReturnValue(true);
+  const page = await LoginPage({ searchParams: Promise.resolve({ method: "whatsapp", redirectTo: "/admin" }) });
+  expect(page.props.mode).toBeUndefined();
+  expect(page.props.redirectTo).toBe("/admin");
 });

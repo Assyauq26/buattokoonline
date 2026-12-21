@@ -146,7 +146,7 @@ function SocialButtons({whatsapp=false,redirectTo="/account"}:{whatsapp?:boolean
         >
           Lanjut dengan Google
         </Button>
-        {whatsapp?<Link className="auth-wa-link" href={"/whatsapp?account="+(/^\/admin(?:[/?]|$)/.test(redirectTo)?"seller":"customer")+"&redirectTo="+encodeURIComponent(redirectTo)}>Lanjut dengan WhatsApp</Link>:<Button
+        {whatsapp?<Link className="auth-wa-link" href={/^\/admin(?:[/?]|$)/.test(redirectTo) ? "/whatsapp?account=seller&redirectTo="+encodeURIComponent(redirectTo) : "/login?method=whatsapp&redirectTo="+encodeURIComponent(redirectTo)}>Lanjut dengan WhatsApp</Link>:<Button
           type="button"
           variant="outline"
           disabled

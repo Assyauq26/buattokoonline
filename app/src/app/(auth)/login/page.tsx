@@ -13,6 +13,6 @@ type LoginPageProps = {
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const params = await searchParams;
   const seller = /^\/admin(?:[/?]|$)/.test(params.redirectTo || "");
-  if (!seller && params.method !== "email" && params.passwordReset !== "success" && whatsappEnabled()) return <PhoneAuth mode="login" redirectTo={params.redirectTo || "/"} />;
+  if (!seller && params.method === "whatsapp" && params.passwordReset !== "success" && whatsappEnabled()) return <PhoneAuth mode="login" redirectTo={params.redirectTo || "/"} />;
   return <LoginForm redirectTo={params.redirectTo} passwordReset={params.passwordReset === "success"} whatsapp={whatsappEnabled()} />;
 }
