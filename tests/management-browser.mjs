@@ -196,7 +196,8 @@ try {
   const orderNumber='ORD-'+confirmationId.replaceAll('-','').toUpperCase();
   await db.storeVerification.create({data:{id:confirmationId,purpose:'checkout',browserHash:createHash('sha256').update(confirmationProof).digest('hex'),
     userId:customer.id,phone:'+628111111111',expiresAt:new Date(Date.now()+600000),payload:{input:{},orderNumber,message:'Halo Street.id, Saya ingin mengonfirmasi pesanan "'+orderNumber+'". Kode verifikasi "AABBCCDD".',whatsappUrl:'https://wa.me/6282222222222?text=synthetic-checkout'}}});
-  await accountPage.context().addCookies([{url:origin,name:'__Host-store-checkout',value:confirmationId+'.'+confirmationProof,httpOnly:true,secure:true,sameSite:'Lax'}]);
+  // Seed a Secure host cookie with an HTTPS source; Chromium permits its use on trusted loopback.
+  await accountPage.context().addCookies([{url:origin.replace('http:', 'https:')+'/',name:'__Host-store-checkout',value:confirmationId+'.'+confirmationProof,httpOnly:true,secure:true,sameSite:'Lax'}]);
   await accountPage.route('**/api/v1/checkout/whatsapp',route=>route.fulfill({json:{success:true,data:{state:'pending'}}}));
   for(const width of [390,1280]){
     await accountPage.setViewportSize({width,height:844});await accountPage.goto(origin+'/checkout/confirm/'+confirmationId);
