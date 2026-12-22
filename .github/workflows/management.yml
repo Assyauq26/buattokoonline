@@ -51,6 +51,10 @@ jobs:
         with: {node-version: '22'}
       - name: Source boundary and template branding
         run: node tests/repository-boundary.mjs
+      - name: Validate WA rehearsal isolation
+        run: |
+          python3 -m py_compile deploy/streetstore27-wa-rehearsal.py
+          python3 -m unittest discover -s tests -p test_streetstore27_wa_rehearsal.py
       - name: Install pinned dependencies
         working-directory: app
         run: |
