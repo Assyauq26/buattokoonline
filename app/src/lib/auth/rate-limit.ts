@@ -100,6 +100,13 @@ export async function enforceAuthRateLimit(
     await prisma.pendingRegistration.deleteMany({
       where: { expiresAt: { lt: new Date(now - REGISTRATION_RECOVERY_MS) } },
     });
+    if (process.env.STORE_WHATSAPP_RECOVERY_CHECKOUT_ENABLED === "1") {
+      // Bounded retention for private drafts/proofs only; orders/users are retained.
+      await prisma.$executeRaw`DELETE FROM "StoreVerification" WHERE id IN (
+        SELECT id FROM "StoreVerification" WHERE "expiresAt" < ${new Date(now - 86400_000)}
+        ORDER BY "expiresAt", id LIMIT 500 FOR UPDATE SKIP LOCKED
+      )`;
+    }
   }
   const identity = createHash("sha256")
     .update(identifier.toLowerCase().trim())
@@ -123,4 +130,3 @@ export async function enforceRegistrationPhoneLimit(phone: string) {
     new Date((window + 1) * policy.windowMs),
   );
 }
-

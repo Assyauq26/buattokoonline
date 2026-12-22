@@ -1,4 +1,6 @@
 "use server";
+import { requirePaymentActor } from "@/modules/checkout/guest-session";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
@@ -24,7 +26,7 @@ export async function submitProofAction(_prev: unknown, formData: FormData) {
   if (!(file instanceof File) || !file.size) return { ok: false as const, error: "Bukti transfer wajib diunggah" };
   if (file.size > MAX_PROOF_BYTES) return { ok: false as const, error: "Ukuran file maksimal 4MB" };
   return runAction(async () => {
-    const user = await requireUser();
+    const user = await (waOperationsEnabled() ? requirePaymentActor() : requireUser());
     await uploadPaymentProof(user.id, parsed.data, new Uint8Array(await file.arrayBuffer()), file.type);
     revalidatePath("/orders");
     revalidatePath("/admin/orders");

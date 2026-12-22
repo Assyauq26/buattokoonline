@@ -1,3 +1,5 @@
+import { getCommerceActor } from "@/modules/checkout/guest-session";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
 import { checkoutAvailable as streetstoreGoPayAvailable } from "@/modules/payments/streetstore-gopay/gateway";
 import { readShippingSettings } from "@/modules/shipping/shipping-settings.service";
 import { cookies } from "next/headers";
@@ -26,7 +28,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   if (intent !== undefined && !checkoutIntentId.safeParse(intent).success) {
     return <p role="alert">Checkout tidak valid. Silakan pilih produk kembali.</p>;
   }
-  const user = await getCurrentUser();
+  const user = waOperationsEnabled() ? await getCommerceActor() : await getCurrentUser();
+  if (!user && waOperationsEnabled()) redirect("/api/v1/checkout/guest?next=" + encodeURIComponent(intent ? "/checkout?intent="+intent : selectedIds ? "/checkout?items="+selectedIds.join(",") : "/checkout"));
   if (!user) redirect(`/login?redirectTo=${encodeURIComponent(intent ? `/checkout?intent=${intent}` : selectedIds ? "/checkout?items="+selectedIds.join(",") : "/checkout")}`);
   let directView: Awaited<ReturnType<typeof getIntentCheckoutView>> | undefined;
   if (intent) {
@@ -78,6 +81,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         {intent && <p className="checkout-cart-note"><ShoppingCart size={19} aria-hidden="true" /> Keranjang lainnya tetap tersimpan.</p>}
       </section>
       <CheckoutClient
+        requireWhatsApp={waOperationsEnabled()}
         key={intent || "cart"}
         selectedIds={selectedIds}
         intentId={intent}

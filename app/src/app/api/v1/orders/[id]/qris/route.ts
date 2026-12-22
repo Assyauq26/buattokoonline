@@ -1,3 +1,5 @@
+import { getPaymentActor } from "@/modules/checkout/guest-session";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
 import { getCurrentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { handle, fail } from "@/lib/response";
@@ -7,7 +9,7 @@ import { createHash } from "node:crypto";
 export const dynamic="force-dynamic";
 export async function GET(req:Request,{params}:{params:Promise<{id:string}>}){
   return handle(async()=>{
-    const user=await getCurrentUser(false);if(!user)return fail("Sesi wajib tersedia",401);
+    const user=await (waOperationsEnabled() ? getPaymentActor() : getCurrentUser(false));if(!user)return fail("Sesi wajib tersedia",401);
     const {id}=await params;if(!id || id.length>100)return fail("Pesanan tidak ditemukan",404);
     const p=await prisma.payment.findFirst({where:{order:{id,userId:user.id},method:GOPAY_CHECKOUT_METHOD},select:{evidenceAttempt:{select:{qrisId:true,qrisPayload:true}}}});
     if(!p?.evidenceAttempt?.qrisPayload || !p.evidenceAttempt.qrisId)return fail("QRIS tidak ditemukan",404);

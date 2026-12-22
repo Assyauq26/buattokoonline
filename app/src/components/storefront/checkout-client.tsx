@@ -69,7 +69,7 @@ type QuoteState =
   | { key: string; status: "error"; message: string }
   | { key: string; status: "ready"; data: CheckoutQuote };
 
-function PlaceOrderBtn({ disabled }: { disabled: boolean }) {
+function PlaceOrderBtn({ disabled, requireWhatsApp = false }: { disabled: boolean; requireWhatsApp?: boolean }) {
   const { pending } = useFormStatus();
   return (
     <Button
@@ -79,7 +79,7 @@ function PlaceOrderBtn({ disabled }: { disabled: boolean }) {
       disabled={pending || disabled}
       data-testid="place-order-btn"
     >
-      {pending ? "Memproses..." : "Buat Pesanan"}
+      {pending ? "Memproses..." : requireWhatsApp ? "Lanjut" : "Buat Pesanan"}
     </Button>
   );
 }
@@ -89,6 +89,7 @@ export function CheckoutClient({
   expectedLines,
   selectedIds,
   requestId,
+  requireWhatsApp = false,
   intentId,
   banks,
   midtransAvailable = false,
@@ -100,6 +101,7 @@ export function CheckoutClient({
   expectedLines: CheckoutLines;
   selectedIds?: string[];
   requestId: string;
+  requireWhatsApp?: boolean;
   intentId?: string;
   banks: Bank[];
   midtransAvailable?: boolean;
@@ -388,7 +390,7 @@ export function CheckoutClient({
               />
             </div>
             <div>
-              <Label htmlFor="checkout-phone">Nomor WhatsApp/HP</Label>
+              <Label htmlFor="checkout-phone">{requireWhatsApp ? "Nomor WhatsApp Anda" : "Nomor WhatsApp/HP"}</Label>
               <Input
                 name="phone"
                 id="checkout-phone"
@@ -400,6 +402,7 @@ export function CheckoutClient({
                 required
                 data-testid="input-phone"
               />
+              {requireWhatsApp && <p className="mt-2 text-xs text-ink-soft">Gunakan nomor yang akan mengirim pesan konfirmasi pesanan.</p>}
             </div>
           </div>
         </section>
@@ -802,7 +805,7 @@ export function CheckoutClient({
             {currentQuote?.shippingValid ? formatIDR(currentQuote.total) : "—"}
           </strong>
         </div>
-        <PlaceOrderBtn disabled={!canSubmit} />
+        <PlaceOrderBtn requireWhatsApp={requireWhatsApp} disabled={!canSubmit} />
       </div>
     </form>
   );

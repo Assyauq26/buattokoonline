@@ -6,12 +6,13 @@ import { forwardRef, useRef, useState, useImperativeHandle } from "react";
 export const OtpInput = forwardRef<
   HTMLInputElement,
   {
+    digits?: 4 | 6;
     value: string;
     onChange: (value: string) => void;
     disabled?: boolean;
     state: "idle" | "verifying" | "error" | "success";
   }
->(function OtpInput({ value, onChange, disabled, state }, forwardedRef) {
+>(function OtpInput({ value, onChange, disabled, state, digits = 6 }, forwardedRef) {
   const input = useRef<HTMLInputElement>(null);
   useImperativeHandle(forwardedRef, () => input.current!);
   const [focused, setFocused] = useState(false);
@@ -23,8 +24,8 @@ export const OtpInput = forwardRef<
       end: input.current?.selectionEnd ?? 0,
     });
   const accept = (raw: string) => {
-    const digits = raw.replace(/\D/g, "");
-    if (digits.length <= 6) onChange(digits);
+    const clean = raw.replace(/\D/g, "");
+    if (clean.length <= digits) onChange(clean);
   };
   return (
     <div
@@ -34,14 +35,14 @@ export const OtpInput = forwardRef<
       data-testid="otp-slots"
     >
       <label htmlFor="register-otp" className="auth-sr-only">
-        Kode OTP 6 angka
+        Kode OTP {digits} angka
       </label>
       <div className="auth-otp-slots" aria-hidden="true">
-        {Array.from({ length: 6 }, (_, index) => (
+        {Array.from({ length: digits }, (_, index) => (
           <span
             className="auth-otp-slot"
             key={index}
-            data-active={focused && index === Math.min(selection.start, 5)}
+            data-active={focused && index === Math.min(selection.start, digits - 1)}
             data-selected={
               focused && index >= selection.start && index < selection.end
             }
@@ -64,8 +65,8 @@ export const OtpInput = forwardRef<
         inputMode="numeric"
         autoFocus
         required
-        pattern="[0-9]{6}"
-        maxLength={6}
+        pattern={"[0-9]{" + digits + "}"}
+        maxLength={digits}
         disabled={disabled}
         aria-invalid={state === "error"}
         aria-describedby="register-otp-note verify-registration-error otp-expiry"
@@ -73,17 +74,17 @@ export const OtpInput = forwardRef<
         onChange={(event) => accept(event.target.value)}
         onPaste={(event) => {
           event.preventDefault();
-          const digits = event.clipboardData.getData("text").replace(/\D/g, "");
-          if (!digits || digits.length > 6) return;
+          const pasted = event.clipboardData.getData("text").replace(/\D/g, "");
+          if (!pasted || pasted.length > digits) return;
           const start = input.current?.selectionStart ?? value.length;
           const end = input.current?.selectionEnd ?? value.length;
           const next =
-            digits.length === 6
-              ? digits
-              : value.slice(0, start) + digits + value.slice(end);
-          if (next.length > 6) return;
+            pasted.length === digits
+              ? pasted
+              : value.slice(0, start) + pasted + value.slice(end);
+          if (next.length > digits) return;
           onChange(next);
-          const caret = digits.length === 6 ? 6 : start + digits.length;
+          const caret = pasted.length === digits ? digits : start + pasted.length;
           requestAnimationFrame(() => {
             input.current?.setSelectionRange(caret, caret);
             select();
@@ -110,7 +111,7 @@ export const OtpInput = forwardRef<
             0,
             Math.min(
               value.length,
-              Math.floor(((event.clientX - box.left) / box.width) * 6),
+              Math.floor(((event.clientX - box.left) / box.width) * digits),
             ),
           );
           requestAnimationFrame(() => {

@@ -1,4 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
 import { HttpError } from "@/lib/response";
 const mocks = vi.hoisted(() => ({ user: vi.fn(), create: vi.fn(), get: vi.fn(), set: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: mocks.get, set: mocks.set }) }));
