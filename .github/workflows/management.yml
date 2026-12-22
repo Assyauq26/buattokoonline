@@ -3,6 +3,11 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+    inputs:
+      build_wa_release_images:
+        description: 'Build ONLY pinned WA recovery/guest checkout images; no VPS deployment'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -10,6 +15,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   management:
+    if: github.event_name != 'workflow_dispatch' || !inputs.build_wa_release_images
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     services:
@@ -45,6 +51,10 @@ jobs:
         with: {node-version: '22'}
       - name: Source boundary and template branding
         run: node tests/repository-boundary.mjs
+      - name: Validate WA rehearsal isolation
+        run: |
+          python3 -m py_compile deploy/streetstore27-wa-rehearsal.py
+          python3 -m unittest discover -s tests -p test_streetstore27_wa_rehearsal.py
       - name: Install pinned dependencies
         working-directory: app
         run: |
@@ -125,3 +135,107 @@ jobs:
             promotion-evidence/release-upgrade-legacy/result.json
             promotion-evidence/executor-rehearsal/result.json
           if-no-files-found: ignore
+
+  wa-release-images:
+    name: Build reviewed WA migration images only
+    if: github.event_name == 'workflow_dispatch' && inputs.build_wa_release_images && github.repository == 'Assyauq26/buattokoonline'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    env:
+      TARGET: 82dffbb232b58c34cc9d910a0b4277f7c6d74fb8
+    steps:
+      - name: Require successful application CI on the fixed source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TARGET" --jq '.sha')" = "$TARGET"
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows/management.yml/runs?head_sha=$TARGET&per_page=30" \
+            --jq '.workflow_runs' > "$RUNNER_TEMP/wa-ci.json"
+          jq -e --arg sha "$TARGET" --arg repo "$GITHUB_REPOSITORY" \
+            '[.[] | select(.head_sha == $sha and .head_repository.full_name == $repo and (.event == "pull_request" or .event == "push"))] | sort_by(.id) | last | .status == "completed" and .conclusion == "success"' \
+            "$RUNNER_TEMP/wa-ci.json" >/dev/null
+      - uses: actions/checkout@v4
+        with:
+          ref: 82dffbb232b58c34cc9d910a0b4277f7c6d74fb8
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify checkout and OpenWA tests
+        run: |
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          node --test deploy/streetstore27-openwa/service.test.mjs deploy/streetstore27-openwa/provider.test.mjs
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish application runtime
+        id: app
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app
+          target: runtime
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/assyauq26/streetstore27-app:wa-release-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.revision=82dffbb232b58c34cc9d910a0b4277f7c6d74fb8
+            org.opencontainers.image.source=https://github.com/Assyauq26/buattokoonline
+          cache-from: type=gha,scope=wa-migration-app
+          cache-to: type=gha,mode=max,scope=wa-migration-app
+      - name: Publish migration tools
+        id: tools
+        uses: docker/build-push-action@v6
+        with:
+          context: ./app
+          target: tools
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/assyauq26/streetstore27-tools:wa-release-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.revision=82dffbb232b58c34cc9d910a0b4277f7c6d74fb8
+            org.opencontainers.image.source=https://github.com/Assyauq26/buattokoonline
+          cache-from: type=gha,scope=wa-migration-app
+      - name: Publish OpenWA runtime
+        id: openwa
+        uses: docker/build-push-action@v6
+        with:
+          context: ./deploy/streetstore27-openwa
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/assyauq26/streetstore27-openwa:wa-release-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.revision=82dffbb232b58c34cc9d910a0b4277f7c6d74fb8
+            org.opencontainers.image.source=https://github.com/Assyauq26/buattokoonline
+      - name: Record immutable image references
+        env:
+          APP_DIGEST: ${{ steps.app.outputs.digest }}
+          TOOLS_DIGEST: ${{ steps.tools.outputs.digest }}
+          OPENWA_DIGEST: ${{ steps.openwa.outputs.digest }}
+        run: |
+          python3 - <<'RECORD'
+          import json, os, re
+          from pathlib import Path
+          images = {}
+          for kind in ('app', 'tools', 'openwa'):
+              digest = os.environ[kind.upper() + '_DIGEST']
+              if not re.fullmatch(r'sha256:[a-f0-9]{64}', digest):
+                  raise SystemExit('Invalid image digest')
+              images[kind] = 'ghcr.io/assyauq26/streetstore27-' + kind + '@' + digest
+          record = {'source_sha': os.environ['TARGET'], 'run_id': os.environ['GITHUB_RUN_ID'], 'images': images, 'deployed': False}
+          Path('wa-release-images.json').write_text(json.dumps(record, indent=2) + '\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+              summary.write('### Images built; no production deployment\n\n```json\n' + json.dumps(record, indent=2) + '\n```\n')
+          RECORD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wa-release-images-${{ github.run_id }}
+          path: wa-release-images.json
+          if-no-files-found: error
