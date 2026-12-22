@@ -29,7 +29,7 @@ async function assertAuthFieldGeometry(page) {
   }));
   assert.ok(rows.length>0);
   for(const row of rows){
-    assert.equal(row.height,54,'auth field stays one 54px row');
+    assert.equal(row.height,48,'auth field stays one 48px row');
     assert.equal(row.inputBorder,'0px','input has no duplicate border');
     assert.ok(row.controls.every(c=>c.centered && c.contained),'field icons, input and toggle stay centered inside the field');
   }

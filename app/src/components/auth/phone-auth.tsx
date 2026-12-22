@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, Copy, LoaderCircle, Mail } from "lucide-react";
 import { Button, Input, Label } from "./lumen";
-import { WhatsAppIcon, GoogleIcon } from "./brand-icons";
+import { WhatsAppIcon } from "./brand-icons";
 import { useAuthBrand } from "./brand-context";
+import { GoogleButton } from "./google-auth";
 import { PasswordField } from "./password-field";
 import "./phone-auth.css";
 
@@ -125,7 +126,7 @@ export function PhoneAuth({ mode = "login", redirectTo = "/" }: { mode?: "login"
         {registering && <PasswordField id="phone-account-confirm" label="Konfirmasi password" value={confirmPassword} onChange={setConfirmPassword} registering disabled={busy} />}
         <Button type="submit" className="auth-submit phone-auth-primary" loading={busy} disabled={busy}>{registering ? "Lanjut" : "Masuk"}<ArrowRight size={22} aria-hidden="true" /></Button>
       </form>
-      {registering ? <><p className="phone-auth-caption">Anda akan diarahkan ke WhatsApp untuk mengirim pesan aktivasi.</p><div className="auth-social-block"><div className="auth-divider"><span>atau daftar dengan</span></div><div className="auth-social"><Link className="auth-wa-link" href="/register/email" aria-label="Daftar dengan email"><Mail size={24} /></Link><Button variant="outline" disabled aria-label="Daftar dengan Google — segera hadir" title="Segera hadir"><GoogleIcon /></Button></div></div></> : <Link className="phone-auth-email" href="/login?method=email"><ArrowLeft size={22} />Masuk dengan email</Link>}
+      {registering ? <><p className="phone-auth-caption">Anda akan diarahkan ke WhatsApp untuk mengirim pesan aktivasi.</p><div className="auth-social-block"><div className="auth-divider"><span>atau daftar dengan</span></div><div className="auth-social"><Link className="auth-wa-link" href="/register/email" aria-label="Daftar dengan email"><Mail size={24} /></Link><GoogleButton registering /></div></div></> : <Link className="phone-auth-email" href="/login?method=email"><ArrowLeft size={22} />Masuk dengan email</Link>}
       <p className="auth-switch">{registering ? "Sudah punya akun?" : "Belum punya akun?"} <Link href={registering ? "/login" : "/register"}>{registering ? "Masuk" : "Daftar"}</Link></p>
     </>}
     {stage === "waiting" && challenge && <section className="activation-wait" aria-label="Menunggu pesan WhatsApp">

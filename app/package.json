@@ -36,6 +36,7 @@
     "mailauth": "8.0.6",
     "next": "15.5.28",
     "nodemailer": "10.5.0",
+    "openid-client": "6.9.1",
     "parse5": "8.1.1",
     "pdf-lib": "1.17.1",
     "postal-mime": "4.2.1",
