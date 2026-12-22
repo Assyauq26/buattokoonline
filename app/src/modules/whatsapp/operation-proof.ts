@@ -7,12 +7,13 @@ import { whatsappEnabled, whatsappRelay } from "./relay";
 import { z } from "zod";
 import { whatsappInstallationScope } from "./customer";
 import { storeOrigin } from "@/lib/store-config";
+import { waOperationsEnabled } from "./operation-config";
 
 export const proofHash = (v: string) => createHash("sha256").update(v).digest("hex");
 export const operationCookie = (purpose: string) => "__Host-store-" + purpose;
 const cookieOptions = { secure: true, httpOnly: true, sameSite: "lax" as const, path: "/" };
 export const invalidOperation = () => new HttpError("Verifikasi tidak valid atau kedaluwarsa. Silakan mulai kembali.", 409);
-export const waOperationsEnabled = () => process.env.STORE_WHATSAPP_RECOVERY_CHECKOUT_ENABLED === "1";
+export { waOperationsEnabled } from "./operation-config";
 export function requireWaOperations() {
   if (!waOperationsEnabled()) throw new HttpError("Fitur verifikasi WhatsApp belum tersedia.", 503);
 }

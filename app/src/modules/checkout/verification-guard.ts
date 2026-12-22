@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { HttpError } from "@/lib/response";
-import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-config";
 import { checkoutPayloadHash } from "./verification-contract";
 export async function checkoutVerificationGuard(userId: string, input: unknown, verificationId?: string, db: Prisma.TransactionClient = prisma) {
   if (!waOperationsEnabled()) return null;
