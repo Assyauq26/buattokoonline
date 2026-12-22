@@ -10,7 +10,8 @@ import {
 import { useFormState, useFormStatus } from "react-dom";
 import Link from "next/link";
 import { Button, Checkbox, Icon, Input, Label } from "./lumen";
-import { WhatsAppIcon, GoogleIcon } from "./brand-icons";
+import { WhatsAppIcon } from "./brand-icons";
+import { GoogleButton } from "./google-auth";
 import { useAuthBrand } from "./brand-context";
 import {
   loginAction,
@@ -139,20 +140,10 @@ function SocialButtons({whatsapp=false,redirectTo="/account"}:{whatsapp?:boolean
       </div>
       <div className="auth-social">
         {whatsapp?<Link aria-label="Lanjut dengan WhatsApp" className="auth-wa-link" href={/^\/admin(?:[/?]|$)/.test(redirectTo) ? "/whatsapp?account=seller&redirectTo="+encodeURIComponent(redirectTo) : "/login?method=whatsapp&redirectTo="+encodeURIComponent(redirectTo)}><WhatsAppIcon /></Link>:<Button type="button" variant="outline" disabled title="Segera hadir" aria-label="Lanjut dengan WhatsApp" aria-describedby="social-coming-soon" data-testid="whatsapp-login"><WhatsAppIcon /></Button>}
-        <Button
-          type="button"
-          variant="outline"
-          disabled
-          aria-describedby="social-coming-soon"
-          title="Segera hadir"
-          data-testid="google-login"
-          aria-label="Lanjut dengan Google — segera hadir"
-        >
-          <GoogleIcon />
-        </Button>
+        <GoogleButton redirectTo={redirectTo} />
       </div>
       <p className="auth-sr-only" id="social-coming-soon">
-        {whatsapp?"Google · Segera hadir":"Google dan WhatsApp · Segera hadir"}
+        {!whatsapp && "WhatsApp · Segera hadir"}
       </p>
     </div>
   );
@@ -171,7 +162,7 @@ function Heading({
     </div>
   );
 }
-export function LoginForm({ redirectTo, passwordReset, whatsapp=false }: { redirectTo?: string; passwordReset?: boolean;whatsapp?:boolean }) {
+export function LoginForm({ redirectTo, passwordReset, whatsapp=false, googleError }: { redirectTo?: string; passwordReset?: boolean;whatsapp?:boolean; googleError?:string }) {
   const brand = useAuthBrand();
   const [state, action] = useFormState<FormState, FormData>(
     loginAction,
@@ -215,7 +206,7 @@ export function LoginForm({ redirectTo, passwordReset, whatsapp=false }: { redir
         <Link href={/^\/admin(?:[/?]|$)/.test(redirectTo ?? "") ? "/seller-password-reset" : "/forgot-password"} className="auth-forgot">
           Lupa password?
         </Link>
-        <Feedback error={state?.error} id="login-error" />
+        <Feedback error={state?.error || googleError} id="login-error" />
         <Submit label="Masuk" />
       </form>
       <SocialButtons whatsapp={whatsapp} redirectTo={redirectTo}/>
