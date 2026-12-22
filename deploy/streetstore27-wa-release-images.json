@@ -1,0 +1,10 @@
+{
+  "source_sha": "82dffbb232b58c34cc9d910a0b4277f7c6d74fb8",
+  "run_id": "51006591076",
+  "images": {
+    "app": "ghcr.io/assyauq26/streetstore27-app@sha256:1b95a3465f3e80aa43084e54e9b58c923c55c510b140d6e17fef16853c6fbc0c",
+    "tools": "ghcr.io/assyauq26/streetstore27-tools@sha256:a2c7f3ae8ef41fdc5384a1d1ffe5be0e85a86c2e436a648d76ca9db7c9f916da",
+    "openwa": "ghcr.io/assyauq26/streetstore27-openwa@sha256:fca420610e9d4247aebf1853f15267b98946c50e81e1ce2fa0d7b3038a4e9d55"
+  },
+  "deployed": false
+}
