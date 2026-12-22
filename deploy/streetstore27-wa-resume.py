@@ -55,6 +55,13 @@ def wait_paired(probe, pause, attempts=18):
         if attempt + 1 < attempts: pause(5)
     raise Blocked('WA_NOT_READY_' + str(last.get('status','unknown')).upper())
 
+def pairing_attempts(seconds):
+    require(type(seconds) is int and 90 <= seconds <= 600, 'PAIRING_WINDOW')
+    return (seconds + 4) // 5
+
+def pairing_action(status):
+    return {'qr_ready':'SCAN_QR_IN_STORE_SETTINGS', 'authenticating':'WAIT_FOR_WHATSAPP_AUTHENTICATION'}.get(status)
+
 def activation_sequence(start_wa, verify_mounts, wait_wa, switch_app, verify_app, commit):
     start_wa(); verify_mounts(); wait_wa(); switch_app(); verify_app(); commit()
 
@@ -69,14 +76,14 @@ const url=new URL(process.env.STORE_WHATSAPP_URL||'http://streetstore-openwa:809
 if(url.protocol!=='http:'||url.hostname!=='streetstore-openwa'||url.port!=='8091'||url.pathname!=='/'||url.username||url.password||url.search||url.hash)throw Error();
 const res=await fetch(new URL('session/status',url),{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:'{}',signal:AbortSignal.timeout(12000)});
 if(!res.ok)throw Error();const s=await res.json();
-const allowed=['ready','initializing','disconnected','failed','qr','connecting','starting','unpaired'];
+const allowed=['ready','initializing','disconnected','failed','qr','qr_ready','authenticating','disconnecting','connecting','starting','unpaired'];
 const fp=createHash('sha256').update(JSON.stringify([s.phone,s.expectedPhone,process.env.STORE_WHATSAPP_TENANT_ID,token])).digest('hex');
 process.stdout.write(JSON.stringify({status:allowed.includes(s.status)?s.status:'unknown',samePair:fp===expected.fingerprint,protocol:s.recoveryCheckoutVersion===1}));
 })().catch(()=>{process.stdout.write(JSON.stringify({status:'unavailable',samePair:false,protocol:false}));});
 '''],json.dumps({'fingerprint':fingerprint}).encode(),timeout=20)
         result=json.loads(raw)
         require(set(result)=={'status','samePair','protocol'},'PROBE_RESPONSE')
-        require(result['status'] in ('ready','initializing','disconnected','failed','qr','connecting','starting','unpaired','unknown','unavailable'),'PROBE_STATUS')
+        require(result['status'] in ('ready','initializing','disconnected','failed','qr','qr_ready','authenticating','disconnecting','connecting','starting','unpaired','unknown','unavailable'),'PROBE_STATUS')
         return result
     except Exception:
         return {'status':'unavailable','samePair':False,'protocol':False}
@@ -98,6 +105,7 @@ def main(args):
     os.umask(0o077)
     require(os.geteuid()==0 and socket.gethostname()=='VM-0-17-ubuntu','HOST')
     require(args.check or args.confirm=='RESUME STREETSTORE27','CONFIRMATION')
+    attempts=pairing_attempts(args.pairing_seconds)
     cutover=load_cutover()
     sys.path.insert(0,'/opt/single-store/manager')
     import core
@@ -164,10 +172,21 @@ def main(args):
             require(not changed,'WA_MOUNTS_CHANGED')
         def wait_wa():
             phase('CHECK_PAIRING')
+            samples=0
             def sample():
-                result=probe(core,old_pair);state['wa_status']=result;core.atomic_json(STATE,state)
-                print('WA_RESUME_PROBE '+json.dumps(result,sort_keys=True),flush=True);return result
-            wait_paired(sample,time.sleep)
+                nonlocal samples
+                result=probe(core,old_pair)
+                changed=result!=state.get('wa_status')
+                state['wa_status']=result;core.atomic_json(STATE,state)
+                if changed or samples%6==0:
+                    print('WA_RESUME_PROBE '+json.dumps(result,sort_keys=True),flush=True)
+                action=pairing_action(result.get('status'))
+                if action and action!=state.get('last_action'):
+                    state['last_action']=action;core.atomic_json(STATE,state)
+                    print('WA_RESUME_ACTION '+action,flush=True)
+                samples+=1
+                return result
+            wait_paired(sample,time.sleep,attempts=attempts)
         def switch_app():
             phase('SWITCH_APP');controller.assert_config_unchanged(core,before,runtime_digest)
             state['app_switched']=True;core.atomic_json(STATE,state)
@@ -207,7 +226,7 @@ def main(args):
         print('WA_CUTOVER_SUCCESS '+TARGET,flush=True)
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--check',action='store_true');parser.add_argument('--confirm')
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--check',action='store_true');parser.add_argument('--confirm');parser.add_argument('--pairing-seconds',type=int,default=300)
     try:main(parser.parse_args())
     except Exception as exc:
         print('WA_RESUME_STOP '+(str(exc) if isinstance(exc,Blocked) else type(exc).__name__),file=sys.stderr);sys.exit(1)

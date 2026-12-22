@@ -42,3 +42,16 @@ nomor telepon, token, QR atau payload pesan. Sukses tetap ditandai
 Jika koneksi terputus atau muncul `recovery_requires_operator`, pertahankan kedua
 jurnal dan gunakan recovery cutover yang sudah tersedia setelah review operator;
 jangan menjalankan kembali apply/migrasi atau memodifikasi status jurnal secara manual.
+
+## Pairing saat image baru berjalan
+
+Probe mengenali status provider `qr_ready`, `authenticating` dan `disconnecting`.
+Status tersebut tidak pernah dianggap terhubung dan tidak dapat meloloskan aktivasi.
+Saat `WA_RESUME_ACTION SCAN_QR_IN_STORE_SETTINGS` muncul, pemilik membuka Pengaturan
+→ Integrasi WhatsApp pada aplikasi yang masih hidup, menekan **Periksa status** agar
+status lama pada halaman diperbarui, lalu memindai QR dari nomor pengirim toko. QR hanya ditampilkan di dashboard pemilik, tidak di terminal/jurnal.
+
+Jendela tunggu default 300 detik; `--pairing-seconds` hanya menerima 90–600 detik.
+Pairing tetap memerlukan status ready, identitas pasangan yang sama, dan protokol 1.
+Probe dicetak saat status berubah atau setiap 30 detik agar tidak membanjiri terminal.
+Jika tidak selesai, layanan lama dipulihkan seperti sebelumnya.

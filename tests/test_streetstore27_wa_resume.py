@@ -1,4 +1,6 @@
 import copy
+import json
+from types import SimpleNamespace
 import importlib.util
 from pathlib import Path
 import unittest
@@ -34,6 +36,27 @@ class ResumeSafety(unittest.TestCase):
         m.wait_paired(lambda:next(samples),pause,attempts=2);pause.assert_called_once_with(5)
         for bad in ({'status':'ready','samePair':False,'protocol':True},{'status':'ready','samePair':True,'protocol':False},{'status':'disconnected','samePair':True,'protocol':True}):
             with self.assertRaises(m.Blocked):m.wait_paired(lambda:bad,lambda _:None,attempts=2)
+    def test_qr_and_authentication_are_waiting_states_not_ready(self):
+        for status in ('qr_ready','authenticating','disconnecting'):
+            payload={'status':status,'samePair':False,'protocol':True}
+            core=SimpleNamespace(dc=lambda *a,**k:json.dumps(payload))
+            self.assertEqual(m.probe(core,'synthetic-fingerprint'),payload)
+            with self.assertRaises(m.Blocked):m.wait_paired(lambda:payload,lambda _:None,attempts=1)
+        self.assertEqual(m.pairing_action('qr_ready'),'SCAN_QR_IN_STORE_SETTINGS')
+        self.assertEqual(m.pairing_action('authenticating'),'WAIT_FOR_WHATSAPP_AUTHENTICATION')
+        self.assertIsNone(m.pairing_action('ready'))
+    def test_manual_qr_can_complete_with_same_pair_and_protocol(self):
+        sequence=iter([{'status':'qr_ready','samePair':False,'protocol':True},
+                       {'status':'authenticating','samePair':False,'protocol':True},
+                       {'status':'ready','samePair':True,'protocol':True}])
+        pause=Mock();m.wait_paired(lambda:next(sequence),pause,attempts=3)
+        self.assertEqual(pause.call_count,2)
+    def test_pairing_window_is_bounded(self):
+        self.assertEqual(m.pairing_attempts(90),18)
+        self.assertEqual(m.pairing_attempts(300),60)
+        self.assertEqual(m.pairing_attempts(600),120)
+        for invalid in (0,89,601,3600,True,'300'):
+            with self.assertRaises(m.Blocked):m.pairing_attempts(invalid)
     def test_activation_order(self):
         trace=[]
         m.activation_sequence(*[lambda name=name:trace.append(name) for name in ('wa','mounts','pairing','app','public_payment','metadata')])
