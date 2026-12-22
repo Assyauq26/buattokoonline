@@ -1,3 +1,5 @@
+import { getPaymentActor } from "@/modules/checkout/guest-session";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
 import { getCurrentUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/prisma";
 import { handle, fail, ok } from "@/lib/response";
@@ -11,7 +13,7 @@ import { runGoPayWorker } from "@/modules/payments/evidence/gopay-worker";
 export const dynamic = "force-dynamic";
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   return handle(async () => {
-    const user = await getCurrentUser(false);
+    const user = await (waOperationsEnabled() ? getPaymentActor() : getCurrentUser(false));
     if (!user) return fail("Sesi wajib tersedia", 401);
     const { id } = await params;
     if (!id || id.length > 100) return fail("Pesanan tidak ditemukan", 404);
@@ -27,7 +29,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 export async function POST(req: Request, context: { params: Promise<{ id: string }> }) {
   return handle(async () => {
     assertSameOrigin(req);
-    const user = await getCurrentUser(false);
+    const user = await (waOperationsEnabled() ? getPaymentActor() : getCurrentUser(false));
     if (!user) return fail("Sesi wajib tersedia", 401);
     const { id } = await context.params;
     if (!id || id.length > 100) return fail("Pesanan tidak ditemukan", 404);

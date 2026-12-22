@@ -34,6 +34,74 @@ beforeEach(() => {
 });
 afterEach(() => { service.close(); rmSync(directory, { recursive: true, force: true }); });
 
+test('recovery and account-link OTPs are four digits, purpose-bound and one-use', async () => {
+  for (const purpose of ['reset','account_link']) {
+    const c = await service.call('auth/start', { phone: number, browserProof: proof, purpose });
+    const code = sent.at(-1).text.match(/: (\d{4})\n/)[1];
+    assert.match(code, /^\d{4}$/); assert.notEqual(service.get('SELECT code FROM challenges WHERE id=?', c.id).code, code);
+    await assert.rejects(check(c.id, code + '00'), /challenge_invalid/);
+    const receipt = await check(c.id, code);
+    const verified = await service.call('auth/exchange', { exchange: receipt.exchange, browserProof: proof });
+    assert.equal(verified.purpose, purpose); assert.equal(verified.phone, number);
+    await assert.rejects(check(c.id, code), /challenge_invalid/);
+    clock += 61000;
+  }
+});
+test('four-digit password recovery locks after five attempts and rejects expiry/cancellation', async () => {
+  const c = await service.call('auth/start', { phone: number, browserProof: proof, purpose: 'reset' });
+  const code = sent.at(-1).text.match(/: (\d{4})\n/)[1], wrong = code === '0000' ? '0001' : '0000';
+  for (let i=0; i<5; i++) await assert.rejects(check(c.id, wrong), /challenge_invalid/);
+  await assert.rejects(check(c.id, code), /challenge_invalid/);
+  clock += 61000;
+  const next = await service.call('auth/start', { phone: number, browserProof: proof, purpose: 'reset' });
+  const nextCode = sent.at(-1).text.match(/: (\d{4})\n/)[1];
+  await service.call('auth/cancel', { id: next.id, browserProof: proof });
+  await assert.rejects(check(next.id, nextCode), /challenge_invalid/);
+});
+const checkoutMessage = (reference, code, from = number) => ({ from: from.slice(1) + '@c.us', to: sender.slice(1) + '@c.us',
+  body: `Halo Street.id, Saya ingin mengonfirmasi pesanan "${reference}". Kode verifikasi "${code}".` });
+test('checkout confirmation requires the actual sender, order reference and matching code', async () => {
+  const reference = 'ORD-' + 'A'.repeat(32);
+  const c = await service.call('auth/activate', { phone: number, browserProof: proof, purpose: 'checkout', reference });
+  assert.equal(sent.length,0);
+  const m = checkoutMessage(reference, c.activationCode);
+  for (const change of [{ from: '6283333333333@c.us' }, { isForwarded:true }, { isGroupMsg:true }, { fromMe:true },
+    { body: checkoutMessage('ORD-'+'B'.repeat(32), c.activationCode).body },
+    { body: incomingActivation(c.activationCode).body }]) {
+    service.incoming({...m,...change});
+    assert.equal((await service.call('auth/status',{id:c.id,browserProof:proof})).state,'awaiting_inbound');
+  }
+  service.incoming(m);
+  const receipt = await service.call('auth/finish',{id:c.id,browserProof:proof});
+  const verified = await service.call('auth/exchange',{exchange:receipt.exchange,browserProof:proof});
+  assert.equal(verified.reference,reference); assert.equal(verified.purpose,'checkout');
+  await assert.rejects(service.call('auth/exchange',{exchange:receipt.exchange,browserProof:proof}), /challenge_invalid/);
+});
+test('a checkout code for another order cannot complete or lock the original order', async () => {
+  const reference = 'ORD-'+'C'.repeat(32);
+  const c = await service.call('auth/activate',{phone:number,browserProof:proof,purpose:'checkout',reference});
+  for(let i=0;i<6;i++) service.incoming(checkoutMessage('ORD-'+'D'.repeat(32),c.activationCode));
+  assert.equal(service.get('SELECT attempts FROM challenges WHERE id=?',c.id).attempts,0);
+  service.incoming(checkoutMessage(reference,c.activationCode));
+  assert.equal((await service.call('auth/status',{id:c.id,browserProof:proof})).state,'confirmed');
+});
+test('checkout reference and browser binding survive restart and cancel cleanly', async () => {
+  const reference='ORD-'+'E'.repeat(32);
+  const c=await service.call('auth/activate',{phone:number,browserProof:proof,purpose:'checkout',reference});
+  service.close(); service=new WhatsAppService(config);
+  service.incoming(checkoutMessage(reference,c.activationCode));
+  await assert.rejects(service.call('auth/finish',{id:c.id,browserProof:'c'.repeat(64)}),/challenge_invalid/);
+  await service.call('auth/cancel',{id:c.id,browserProof:proof});
+  await assert.rejects(service.call('auth/finish',{id:c.id,browserProof:proof}),/challenge_invalid/);
+});
+test('a new customer can confirm checkout immediately after registration without an OTP cooldown', async()=>{
+  const registration=await activation();service.incoming(incomingActivation(registration.activationCode));
+  const reference='ORD-'+'F'.repeat(32);
+  const checkout=await service.call('auth/activate',{phone:number,browserProof:proof,purpose:'checkout',reference});
+  service.incoming(checkoutMessage(reference,checkout.activationCode));
+  assert.equal((await service.call('auth/status',{id:checkout.id,browserProof:proof})).state,'confirmed');
+});
+
 test('inbound registration sends no OTP and only confirms a matching direct sender and code', async () => {
   const c = await activation();
   assert.equal(sent.length, 0);

@@ -53,7 +53,7 @@ try {
   const media = process.platform === 'win32' ? '/Users/HYPE AI/Documents/ChatGPT/Buat Toko Online/audit-tools/management-v130-media' : resolve(out, 'media');
   mkdirSync(media, { recursive: true });
   const log = createWriteStream(resolve(out, 'preview.log'));
-  child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', '3102'], { cwd: resolve('app'), windowsHide: true, stdio: ['ignore','pipe','pipe'], env: { ...process.env, APP_ORIGIN: origin, STORAGE_LOCAL_ROOT: media, MAINTENANCE_MODE: '0', JWT_SECRET: secret, STORE_MAIL_RELAY_TOKEN: '', RESEND_API_KEY: '', STORE_MAIL_MODE: '', REGISTRATION_OTP_TEST_SINK: '', NODE_ENV: 'production', STORE_WHATSAPP_AUTH_ENABLED: '1' } });
+  child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', '3102'], { cwd: resolve('app'), windowsHide: true, stdio: ['ignore','pipe','pipe'], env: { ...process.env, APP_ORIGIN: origin, STORAGE_LOCAL_ROOT: media, MAINTENANCE_MODE: '0', JWT_SECRET: secret, STORE_MAIL_RELAY_TOKEN: '', RESEND_API_KEY: '', STORE_MAIL_MODE: '', REGISTRATION_OTP_TEST_SINK: '', NODE_ENV: 'production', STORE_WHATSAPP_AUTH_ENABLED: '1', STORE_WHATSAPP_RECOVERY_CHECKOUT_ENABLED: '1' } });
   child.stdout.pipe(log); child.stderr.pipe(log);
   for (let i = 0; i < 90; i++) { try { if ((await fetch(origin + '/api/v1/ready')).ok) break; } catch {} if (i === 89) throw Error('Preview failed'); await new Promise(r => setTimeout(r, 1000)); }
   browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'chrome' } : {}) });
@@ -164,6 +164,49 @@ try {
   assert.equal((await db.user.findUniqueOrThrow({ where: { id: customer.id } })).name, 'Profil Browser Diperbarui'); checks.push('Customer profile through UI');
   await accountPage.goto(origin + '/account/settings?section=addresses');
   await accountPage.getByRole('button', { name: 'Jadikan Utama' }).first().click(); await accountPage.getByRole('status').filter({ hasText: 'Alamat utama diperbarui.' }).waitFor(); checks.push('Customer default address through UI');
+  // Synthetic provider replies; real DB/browser ownership is covered below and by database tests.
+  const recoveryPage = await browser.newPage();
+  await recoveryPage.route('**/api/v1/auth/wa-recovery', route => {
+    const input=route.request().postDataJSON();
+    const data=input.action==='request'?{id:'44444444-4444-4444-8444-444444444444',expiresAt:new Date(Date.now()+180000).toISOString(),resendAt:Date.now()+60000}
+      :input.action==='verify'?{state:'verified'}:{state:'completed'};
+    return route.fulfill({json:{success:true,data}});
+  });
+  for(const width of [390,1280]){
+    await recoveryPage.setViewportSize({width,height:844});await recoveryPage.goto(origin+'/forgot-password');
+    await recoveryPage.getByLabel('Email atau nomor WhatsApp').fill('fixture@example.test');
+    await assertAuthFieldGeometry(recoveryPage);
+    await recoveryPage.getByRole('button',{name:'Kirim OTP',exact:true}).click();
+    await recoveryPage.getByLabel('Kode OTP 4 angka').waitFor();
+    assert.equal(await recoveryPage.locator('.auth-otp-slot').count(),4);
+    assert(await recoveryPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await recoveryPage.screenshot({path:resolve(out,'wa-recovery-otp-'+width+'.png'),fullPage:true});
+    await recoveryPage.getByLabel('Kode OTP 4 angka').fill('1234');
+    await recoveryPage.getByRole('button',{name:'Validasi OTP',exact:true}).click();
+    await recoveryPage.getByLabel('Konfirmasi password',{exact:true}).waitFor();await assertAuthFieldGeometry(recoveryPage);
+    await recoveryPage.screenshot({path:resolve(out,'wa-recovery-password-'+width+'.png'),fullPage:true});
+    await recoveryPage.getByLabel('Password',{exact:true}).fill('synthetic-password-123');
+    await recoveryPage.getByLabel('Konfirmasi password',{exact:true}).fill('synthetic-password-123');
+    await recoveryPage.getByRole('button',{name:'Simpan password',exact:true}).click();
+    await recoveryPage.getByRole('heading',{name:'Password diperbarui',exact:true}).waitFor();
+  }
+  await recoveryPage.close();checks.push('WA recovery 4-digit OTP and compact password screens mobile/desktop');
+  const confirmationId=randomUUID(), confirmationProof=randomBytes(32).toString('hex');
+  const {createHash}=await import('node:crypto');
+  const orderNumber='ORD-'+confirmationId.replaceAll('-','').toUpperCase();
+  await db.storeVerification.create({data:{id:confirmationId,purpose:'checkout',browserHash:createHash('sha256').update(confirmationProof).digest('hex'),
+    userId:customer.id,phone:'+628111111111',expiresAt:new Date(Date.now()+600000),payload:{input:{},orderNumber,message:'Halo Street.id, Saya ingin mengonfirmasi pesanan "'+orderNumber+'". Kode verifikasi "AABBCCDD".',whatsappUrl:'https://wa.me/6282222222222?text=synthetic-checkout'}}});
+  // Seed a Secure host cookie with an HTTPS source; Chromium permits its use on trusted loopback.
+  await accountPage.context().addCookies([{url:origin.replace('http:', 'https:')+'/',name:'__Host-store-checkout',value:confirmationId+'.'+confirmationProof,httpOnly:true,secure:true,sameSite:'Lax'}]);
+  await accountPage.route('**/api/v1/checkout/whatsapp',route=>route.fulfill({json:{success:true,data:{state:'pending'}}}));
+  for(const width of [390,1280]){
+    await accountPage.setViewportSize({width,height:844});await accountPage.goto(origin+'/checkout/confirm/'+confirmationId);
+    await accountPage.getByRole('heading',{name:'Konfirmasi WhatsApp',exact:true}).waitFor();
+    await accountPage.getByRole('link',{name:'Verifikasi WhatsApp',exact:true}).waitFor();
+    assert(await accountPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await accountPage.screenshot({path:resolve(out,'wa-checkout-confirmation-'+width+'.png'),fullPage:true});
+  }
+  checks.push('Browser-bound checkout confirmation page and WhatsApp action mobile/desktop');
   writeFileSync(resolve(out, 'results.json'), JSON.stringify({ passed: checks, productionWrites: false }, null, 2));
   console.log(JSON.stringify({ passed: checks.length, evidence: out }));
 } finally {

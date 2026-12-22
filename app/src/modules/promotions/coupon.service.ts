@@ -48,7 +48,7 @@ export async function computeDiscount(
       return { discount: 0, code: null, reason: "Kuota kupon telah habis" };
   }
   if (coupon.perUserLimit != null) {
-    if (!userId)
+    if (!userId || userId.startsWith("guest_"))
       return {
         discount: 0,
         code: null,

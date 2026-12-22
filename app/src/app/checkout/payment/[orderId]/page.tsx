@@ -1,3 +1,5 @@
+import { getPaymentActor } from "@/modules/checkout/guest-session";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
 import { StreetstoreGoPayPayment } from "@/components/storefront/streetstore-gopay-payment";
 import { STREETSTORE_GOPAY_METHOD } from "@/modules/payments/streetstore-gopay/policy";
 import { invoiceView as streetstoreInvoiceView } from "@/modules/payments/streetstore-gopay/service";
@@ -31,7 +33,7 @@ type PaymentRouteProps = {
 
 export default async function PaymentPage({ params }: PaymentRouteProps) {
   const { orderId } = await params;
-  const user = await getCurrentUser();
+  const user = await (waOperationsEnabled() ? getPaymentActor() : getCurrentUser());
   if (!user) redirect(`/login?redirectTo=/checkout/payment/${orderId}`);
   const order = await getOrderForUser(user.id, orderId);
   const payment = order.payment!;

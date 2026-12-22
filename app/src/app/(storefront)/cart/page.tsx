@@ -1,3 +1,5 @@
+import { getCommerceActor } from "@/modules/checkout/guest-session";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
 import Link from "next/link";
 import { ShoppingCart } from "lucide-react";
 import { getCurrentUserBasic } from "@/lib/auth/session";
@@ -11,8 +13,8 @@ export const metadata = { title: "Keranjang" };
 
 export default async function CartPage({searchParams}: {searchParams: Promise<{changed?:string}>}) {
   const {changed}=await searchParams;
-  const user = await getCurrentUserBasic();
-  if (!user) {
+  const user = waOperationsEnabled() ? await getCommerceActor() : await getCurrentUserBasic();
+  if (!user && !waOperationsEnabled()) {
     return (
       <EmptyState
         icon={<ShoppingCart size={40} />}
@@ -23,7 +25,7 @@ export default async function CartPage({searchParams}: {searchParams: Promise<{c
     );
   }
 
-  const view = await getCartView(user.id);
+  const view = user ? await getCartView(user.id) : { cartId: null, lines: [], subtotal: 0, count: 0 };
   const shipping = view.lines.length ? await readCartShipping() : { mode: "checkout" as const };
 
   return (

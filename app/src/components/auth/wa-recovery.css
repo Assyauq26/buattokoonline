@@ -1,0 +1,23 @@
+.wa-recovery .auth-heading :is(h1,h2){font-size:22px;line-height:1.25}
+.wa-recovery .auth-otp{max-width:248px;width:100%;margin:0 auto}
+.wa-recovery .auth-otp-slots{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.wa-recovery .auth-otp-slot{height:52px;font-size:22px;border-radius:10px;background:#090909;border-color:#787771;color:#f5f3ee}
+.wa-recovery .auth-otp-input{font-size:16px}
+.auth-ui.auth-street.wa-recovery input.auth-otp-input{background:transparent!important;color:transparent!important;-webkit-text-fill-color:transparent!important;box-shadow:none!important;-webkit-box-shadow:none!important;caret-color:transparent}
+.auth-ui.auth-street.wa-recovery input.auth-otp-input:focus-visible{outline:0}
+.auth-ui.auth-street.wa-recovery .auth-otp[data-focused="true"] .auth-otp-slot[data-active="true"]{border-color:#e2b969}
+.auth-ui.auth-street.wa-recovery .auth-otp-slot[data-selected="true"]{background:#292318}
+.auth-ui.auth-street.wa-recovery .auth-otp[data-state="error"] .auth-otp-slot{background:#1d1110;border-color:#ffb2ad;color:#f5f3ee}
+.auth-ui.auth-street.wa-recovery .auth-otp[data-state="verifying"] .auth-otp-slot{background:#17140f;border-color:#d8af63;color:#f5f3ee}
+.auth-ui.auth-street.wa-recovery .auth-otp-caret{background:#e2b969}
+.wa-recovery .wa-expiry{text-align:center;font-size:13px;color:#bdbbb6;margin:0}
+.wa-recovery .phone-auth-text{display:block;min-height:44px;padding:10px;font-size:13px;color:#e2b969;text-align:center;cursor:pointer}
+.wa-recovery .phone-auth-text:disabled{color:#bdbbb6;cursor:not-allowed}
+.wa-recovery-done{color:#d8af63;text-align:center}
+.wa-recovery-done>svg{margin:0 auto 20px}
+.auth-ui.auth-street.wa-account-verification{min-height:0;max-width:400px;margin:20px auto;padding:22px;border:1px solid #787771;border-radius:14px}
+.wa-account-verification .auth-heading{margin-bottom:20px}
+.wa-recovery .auth-submit{display:flex;align-items:center;justify-content:center;gap:12px}
+.wa-recovery .auth-submit>.ui-button__content{display:flex;align-items:center;justify-content:center}
+.wa-recovery .auth-submit svg{width:18px;height:18px}
+@media(prefers-reduced-motion:reduce){.wa-recovery *{animation:none!important;transition:none!important}}

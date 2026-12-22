@@ -1,3 +1,4 @@
+import { checkoutVerificationGuard } from "./verification-guard";
 import { prepareCheckout, snapshotInvoice } from "@/modules/payments/streetstore-gopay/service";
 import { CHECKOUT_WINDOW_MS, MAX_BASE_AMOUNT, STREETSTORE_GOPAY_METHOD } from "@/modules/payments/streetstore-gopay/policy";
 import { validateJntLocation } from "@/infrastructure/shipping/jnt/mapping-regions";
@@ -141,7 +142,9 @@ export async function createOrder(
     intentId?: string;
     selectedIds?: string[];
   },
+  verificationId?: string,
 ) {
+  const verifiedOrderNumber = await checkoutVerificationGuard(userId, input, verificationId);
   if (input.intentId && input.selectedIds) throw new HttpError("Pilih satu sumber checkout.", 422);
   if (input.paymentMethod !== undefined && !["manual", "midtrans", "streetstore_gopay"].includes(input.paymentMethod))
     throw new HttpError("Metode pembayaran tidak didukung", 422);
@@ -224,10 +227,14 @@ export async function createOrder(
   if (!acceptedQuote?.success) throw new HttpError("Konfirmasi total dan ongkir diperlukan.", 409);
   const shippingCost = selectedRate.cost;
 
-  const orderNumber = genOrderNumber();
+  const orderNumber = verifiedOrderNumber || genOrderNumber();
   const expiresAt = new Date(Date.now() + (isMidtrans ? MIDTRANS_WINDOW_MS : gopay ? CHECKOUT_WINDOW_MS : 24 * 60 * 60 * 1000));
 
   const result = await prisma.$transaction(async (tx) => {
+    if (verificationId) {
+      await tx.$queryRaw`SELECT id FROM "StoreVerification" WHERE id=${verificationId} FOR UPDATE`;
+      await checkoutVerificationGuard(userId, input, verificationId, tx);
+    }
     await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR SHARE`);
     if (!await tx.user.findFirst({ where: { id: userId, isActive: true, deletedAt: null }, select: { id: true } })) throw new HttpError("Akun tidak aktif. Silakan login kembali.", 401);
     await lockCampaignPricing(tx);

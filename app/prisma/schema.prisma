@@ -169,6 +169,26 @@ model User {
   checkoutIntents CheckoutIntent[]
   whatsappIdentity WhatsAppIdentity?
   whatsappChallenges WhatsAppChallenge[]
+  storeVerifications StoreVerification[]
+}
+
+// Browser-scoped operations, never a general login credential. Payload is private
+// temporary checkout data; verified phone ownership is scoped to one purpose.
+model StoreVerification {
+  id String @id @default(uuid())
+  purpose String
+  browserHash String
+  phone String
+  centralId String? @unique
+  userId String?
+  sessionVersion Int?
+  state String @default("pending")
+  payload Json?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([expiresAt])
+  @@index([userId, purpose, state])
 }
 
 // Separate from legacy, unverified contact phone. Never infer ownership from User.phone.

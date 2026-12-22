@@ -13,6 +13,9 @@ import { BottomNav } from "@/components/storefront/bottom-nav";
 import { Truck, ShieldCheck, Headphones, Star } from "lucide-react";
 import Link from "@/components/ui/navigation";
 import { getStorefrontUserContext } from "@/lib/auth/session";
+import { getCommerceActor } from "@/modules/checkout/guest-session";
+import { getCartCount } from "@/modules/cart/cart.service";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
 import { RegistrationOtpCleanup } from "@/components/auth/registration-otp-cleanup";
 
 export async function generateMetadata() {
@@ -29,7 +32,8 @@ export default async function StorefrontLayout({
   // one request-scoped database lookup instead of user query + cart query.
   const [user, appearance,campaign] = await Promise.all([getStorefrontUserContext(), getPublishedAppearance(),publicCampaign()]);
   const theme = appearance.config;
-  const count = user?.cartCount ?? 0;
+  const guest = !user && waOperationsEnabled() ? await getCommerceActor() : null;
+  const count = user?.cartCount ?? (guest ? await getCartCount(guest.id) : 0);
 
   if (theme.themeId === "immersive-fashion") return <AppearanceProvider config={theme}><CartInteractionProvider><div className="storefront-root fashion" data-theme-active="true" style={themeStyle(theme)}><PublishedVersionSync version={appearance.version}/><CampaignSync initial={campaign}/>{user && <RegistrationOtpCleanup/>}<FashionShell count={count} signedIn={!!user}>{children}</FashionShell></div></CartInteractionProvider></AppearanceProvider>;
 
