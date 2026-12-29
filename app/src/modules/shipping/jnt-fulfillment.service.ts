@@ -1,3 +1,4 @@
+import { fulfillmentPaymentReady, codCollection, requireJntCod } from "@/modules/checkout/commerce-policy";
 import { shippingFingerprint } from "./shipping-review";
 import {
   JntCancellationRejected,
@@ -142,8 +143,7 @@ export async function createJntAwb(orderId: string, actorId: string, reviewFinge
       }
       if (
         !["PROCESSING", "PACKED"].includes(order.status) ||
-        order.paymentStatus !== "PAID" ||
-        order.payment?.status !== "PAID" ||
+        !fulfillmentPaymentReady(order) ||
         order.shippingCourier !== "J&T Express" ||
         order.shippingMode !== "official" ||
         !["EZ", "HBO", "JND", "JSD"].includes(order.shippingService || "")
@@ -164,11 +164,12 @@ export async function createJntAwb(orderId: string, actorId: string, reviewFinge
           "Shipment sudah ada; selesaikan rekonsiliasi terlebih dahulu",
           409,
         );
-      await assertNoActiveRefund(tx, order.payment.id);
+      await assertNoActiveRefund(tx, order.payment!.id);
       const { config, environment, mappingVersion } = await historicJntConfig(
         order.jntCheckoutRevisionId,
         tx,
       );
+      if (order.payment?.method === "cod") requireJntCod(environment);
       const sender = warehouse(config);
       const mapped = await getVerifiedJntDistrict(
         order.address.districtCode,
@@ -257,7 +258,7 @@ export async function createJntAwb(orderId: string, actorId: string, reviewFinge
         insurance: 0,
         orderdate: wib(requestTime),
         item_name: text(order.items[0].productName.slice(0, 50), 50),
-        cod: 0,
+        cod: codCollection(order.payment, order.total),
         sendstarttime: wib(pickupStart),
         sendendtime: wib(pickupEnd),
         expresstype: order.shippingService as "EZ" | "HBO" | "JND" | "JSD",
@@ -463,8 +464,7 @@ export async function handoverJntPackage(orderId: string, actorId: string) {
         return { ok: true, replayed: true };
       if (
         order.status !== "PACKED" ||
-        order.paymentStatus !== "PAID" ||
-        order.payment?.status !== "PAID" ||
+        !fulfillmentPaymentReady(order) ||
         order.shipment?.provider !== "jnt" ||
         order.shipment?.status !== "PENDING" ||
         !order.shipment.trackingNumber ||
@@ -472,7 +472,7 @@ export async function handoverJntPackage(orderId: string, actorId: string) {
         order.jntShipmentRequest.awb !== order.shipment.trackingNumber
       )
         throw new HttpError("Order belum layak diserahkan ke J&T", 409);
-      await assertNoActiveRefund(tx, order.payment.id);
+      await assertNoActiveRefund(tx, order.payment!.id);
       if (order.shipment.sellerHandoverAt) return { ok: true, replayed: true };
       const now = new Date();
       await tx.shipment.update({
@@ -550,12 +550,11 @@ export async function confirmJntDelivery(
       if (
         order.status !== "SHIPPED" ||
         !["SHIPPED", "IN_TRANSIT"].includes(shipment.status) ||
-        order.paymentStatus !== "PAID" ||
-        order.payment?.status !== "PAID"
+        !fulfillmentPaymentReady(order)
       ) {
         throw new HttpError("Pesanan belum dapat dikonfirmasi diterima", 409);
       }
-      await assertNoActiveRefund(tx, order.payment.id);
+      await assertNoActiveRefund(tx, order.payment!.id);
       const now = new Date();
       await transitionOrderInTransaction(
         tx,
@@ -936,15 +935,14 @@ export async function reconcileJntCreation(
       r.errorCode === "CANCELLATION_PENDING" ||
       o.shipment ||
       o.status !== "PACKED" ||
-      o.paymentStatus !== "PAID" ||
-      o.payment?.status !== "PAID" ||
+      !fulfillmentPaymentReady(o) ||
       Date.now() - r.updatedAt.getTime() < 300000
     )
       throw new HttpError(
         "Rekonsiliasi pembuatan hanya setelah 5 menit, pada pesanan lunas yang belum memiliki shipment",
         409,
       );
-    await assertNoActiveRefund(tx, o.payment.id, {
+    await assertNoActiveRefund(tx, o.payment!.id, {
       allowShipmentCancellation: true,
     });
     await tx.shipment.create({

@@ -1,3 +1,4 @@
+vi.mock("@/modules/checkout/commerce-settings", async () => { const { defaultCommercePolicy } = await import("@/modules/checkout/commerce-policy"); return { readCommercePolicy: async () => ({ ...defaultCommercePolicy }), lockCommercePolicy: vi.fn(), requireCommerceCapabilities: vi.fn() }; });
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 const db=vi.hoisted(()=>({find:vi.fn()}));
 vi.mock('server-only',()=>({}));vi.mock('@/lib/prisma',()=>({prisma:{storeVerification:{findFirst:db.find}}}));
@@ -27,4 +28,12 @@ it('preserves legacy checkout without loading session services when disabled',as
  vi.stubEnv('STORE_WHATSAPP_RECOVERY_CHECKOUT_ENABLED','0');
  expect(await checkoutVerificationGuard('user',{})).toBeNull();
  expect(db.find).not.toHaveBeenCalled();
+});
+
+it('defers only policy checks for replay lookup, never proof or payload validation',async()=>{
+ const input={total:100};
+ db.find.mockResolvedValue({payload:{method:'otp',inputHash:checkoutPayloadHash(input),orderNumber:'ORD-'+'A'.repeat(32)}});
+ await expect(checkoutVerificationGuard('user',input,'proof-id')).rejects.toThrow(/Metode verifikasi/);
+ expect(await checkoutVerificationGuard('user',input,'proof-id',undefined,{checkPolicy:false})).toMatch(/^ORD-/);
+ await expect(checkoutVerificationGuard('user',{total:101},'proof-id',undefined,{checkPolicy:false})).rejects.toThrow(/Konfirmasi pesanan/);
 });

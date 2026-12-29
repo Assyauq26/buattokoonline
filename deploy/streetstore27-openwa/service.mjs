@@ -88,7 +88,7 @@ export class WhatsAppService {
       const state = await this.provider.status();
       if (state.status === 'ready' && state.phone !== this.expectedPhone)
         return { status: 'failed', phone: null, expectedPhone: this.expectedPhone, senderEditable: true };
-      return { ...state, expectedPhone: this.expectedPhone, senderEditable: true, recoveryCheckoutVersion: 1 };
+      return { ...state, expectedPhone: this.expectedPhone, senderEditable: true, recoveryCheckoutVersion: 1, commerceVerificationVersion: 2 };
     }
     if (path === 'session/connect') {
       if (!this.expectedPhone) fail('phone_required');
@@ -117,8 +117,8 @@ export class WhatsAppService {
     if (path === 'auth/start' || path === 'auth/activate') {
       const inbound = path === 'auth/activate';
       if (!phone(input.phone) || !secret(input.browserProof) || !['login','link','register','reset','account_link','checkout'].includes(input.purpose)) fail('invalid_request', 400);
-      if (inbound && !['register','checkout'].includes(input.purpose)) fail('invalid_request', 400);
-      if (input.purpose === 'checkout' && (!inbound || !/^ORD-[A-F0-9]{32}$/.test(input.reference || ''))) fail('invalid_request', 400);
+      if (inbound && !['register','login','checkout'].includes(input.purpose)) fail('invalid_request', 400);
+      if (input.purpose === 'checkout' && (!/^ORD-[A-F0-9]{32}$/.test(input.reference || ''))) fail('invalid_request', 400);
       if (input.phone === this.expectedPhone) fail('self_login_unavailable');
       if ((inbound ? this.get("SELECT id FROM challenges WHERE phone=? AND purpose=? AND reference=? AND created>?", input.phone, input.purpose, input.reference || '', now - 60000) : this.get("SELECT id FROM challenges WHERE phone=? AND transport='otp' AND created>?", input.phone, now - 60000))) fail('cooldown', 429);
       if (this.get('SELECT COUNT(*) AS n FROM challenges WHERE phone=? AND created>?', input.phone, now - 600000).n >= 3 ||
@@ -139,6 +139,7 @@ export class WhatsAppService {
       const id = randomUUID(), code = String(randomInt(0, 10 ** digits)).padStart(digits, '0'), expires = this.now() + 180000;
       this.run('INSERT INTO challenges(id,phone,proof,purpose,code,state,created,expires,digits) VALUES(?,?,?,?,?,?,?,?,?)',
         id, input.phone, hash(input.browserProof), input.purpose, this.digest(id + ':' + code), 'sending', this.now(), expires, digits);
+      if (input.purpose === 'checkout') this.run('UPDATE challenges SET reference=? WHERE id=?', input.reference, id);
       try {
         const receipt = await this.provider.send(input.phone, `Kode ${input.purpose === 'reset' ? 'reset password' : input.purpose === 'account_link' ? 'penautan WhatsApp' : 'verifikasi'} Street.id: ${code}\nBerlaku 3 menit. Jangan bagikan kode ini kepada siapa pun.\nAbaikan jika Anda tidak meminta pendaftaran, login, atau penautan akun.`);
         if (!receipt) throw Error('missing_receipt');
@@ -157,14 +158,14 @@ export class WhatsAppService {
     }
     if (path === 'auth/cancel') {
       const row = this.challenge(input);
-      if (row.transport !== 'inbound' && !['reset','account_link'].includes(row.purpose)) fail('challenge_invalid');
+      // Cancellation is browser-bound and valid for every verification transport.
       this.run("UPDATE challenges SET state='failed',code='',exchange=NULL WHERE id=? AND state!='consumed'", row.id);
       return { cancelled: true };
     }
     if (path === 'auth/finish') {
       const row = this.challenge(input);
       if (row.transport === 'inbound') {
-        if (!['register','checkout'].includes(row.purpose) || row.expires <= now || row.state !== 'confirmed') fail('challenge_invalid');
+        if (!['register','login','checkout'].includes(row.purpose) || row.expires <= now || row.state !== 'confirmed') fail('challenge_invalid');
         const exchange = randomBytes(32).toString('hex');
         const changed = this.run("UPDATE challenges SET state='exchanging',exchange=?,code='' WHERE id=? AND state='confirmed'", hash(exchange), row.id);
         if (changed.changes !== 1) fail('challenge_invalid');
@@ -236,6 +237,7 @@ export class WhatsAppService {
       const head = this.get('SELECT revision FROM events WHERE order_id=? ORDER BY revision DESC LIMIT 1', input.orderId);
       if (head && head.revision >= input.revision) return { state: 'superseded' };
       this.run('INSERT INTO events VALUES(?,?,?,?,?,?,?,?,NULL)', input.id, input.orderId, input.revision, input.type, input.phone, fingerprint, 'sending', now);
+      if (input.purpose === 'checkout') this.run('UPDATE challenges SET reference=? WHERE id=?', input.reference, id);
       try {
         const receipt = await this.provider.send(input.phone,
           `StreetStore27\n${states[input.type]}\nPesanan: ${input.orderId}\nDetail: ${this.audience}/account/orders\nBalas STOP untuk berhenti menerima notifikasi pesanan.`);
@@ -275,6 +277,15 @@ export class WhatsAppService {
       }
       this.run("UPDATE challenges SET state='confirmed',code='' WHERE id=? AND state='awaiting_inbound' AND expires>?", row.id, this.now());
       return;
+    }
+    const login = /^Halo Street\.id, Saya ingin masuk akun menggunakan WhatsApp\. Kode verifikasi "([A-F0-9]{8})"\.$/i.exec(body);
+    if (login) {
+      const row = this.get("SELECT * FROM challenges WHERE phone=? AND purpose='login' AND transport='inbound' AND state='awaiting_inbound' AND expires>? ORDER BY created DESC LIMIT 1", sender, this.now());
+      if (!row || row.attempts >= 5) return;
+      if (!same(row.code, this.digest(row.id + ':' + login[1].toUpperCase()))) {
+        this.run("UPDATE challenges SET attempts=attempts+1,state=CASE WHEN attempts>=4 THEN 'locked' ELSE state END WHERE id=? AND state='awaiting_inbound'", row.id); return;
+      }
+      this.run("UPDATE challenges SET state='confirmed',code='' WHERE id=? AND state='awaiting_inbound' AND expires>?", row.id, this.now()); return;
     }
     const match = /^Halo Street\.id,\s*Saya ingin daftar akun menggunakan WhatsApp\.\s*Berikut kode aktivasinya ["“]([A-F0-9]{8})["”]$/i.exec(body);
     if (!match) return;

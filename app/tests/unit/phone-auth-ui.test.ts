@@ -44,7 +44,7 @@ it("stops on invalid/expired confirmation and never reports an account as create
   render(createElement(PhoneAuth, { mode: "register" })); account();
   expect(await screen.findByText("Aktivasi kedaluwarsa.")).toBeTruthy();
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(screen.getByRole("button", { name: "Mulai kembali" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Mulai kembali / ubah metode" })).toBeTruthy();
 });
 it("recovers waiting metadata after reload without retaining passwords", async () => {
   sessionStorage.setItem("store.phone.inbound.v1", JSON.stringify(challenge()));
@@ -60,5 +60,25 @@ it("customer phone login asks only for phone and password and supports password 
   fireEvent.click(screen.getByRole("button", { name: "Tampilkan password" }));
   expect(password.type).toBe("text"); expect(password.value).toBe("local-password");
   expect(screen.queryByLabelText("Konfirmasi password")).toBeNull();
-  expect(screen.getByRole("link", { name: "Masuk dengan email" }).getAttribute("href")).toBe("/login?method=email");
+  expect(screen.getByRole("link", { name: "Masuk dengan email" }).getAttribute("href")).toBe("/login?method=email&redirectTo=%2F");
+});
+it('OTP phone login has no password and submits only the selected challenge code',async()=>{
+ const fetcher=vi.fn().mockResolvedValue({ok:true,json:async()=>({data:{...challenge(),method:'otp',message:'',whatsappUrl:''}})});
+ vi.stubGlobal('fetch',fetcher);
+ render(createElement(PhoneAuth,{mode:'login',verification:'otp'}));
+ expect(screen.queryByLabelText('Password')).toBeNull();
+ fireEvent.change(screen.getByLabelText('Nomor WhatsApp'),{target:{value:'081111111111'}});
+ fireEvent.click(screen.getByRole('button',{name:'Lanjut'}));
+ const code=await screen.findByLabelText('Kode OTP (6 angka)');
+ expect(screen.queryByRole('link',{name:'Buka WhatsApp'})).toBeNull();
+ expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({action:'loginStart',method:'otp'});
+ fireEvent.change(code,{target:{value:'123456'}});fireEvent.click(screen.getByRole('button',{name:'Verifikasi OTP'}));
+ await waitFor(()=>expect(fetcher).toHaveBeenCalledTimes(2));
+ expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({action:'loginVerify',registrationId:challenge().registrationId,code:'123456'});
+ expect(sessionStorage.getItem('store.phone.inbound.v1')).toBeNull();
+});
+it('both-mode customer explicitly chooses a verification transport',()=>{
+ render(createElement(PhoneAuth,{mode:'login',verification:'both'}));
+ expect(screen.getByRole('combobox',{name:'Metode verifikasi'}).querySelectorAll('option')).toHaveLength(2);
+ expect(screen.queryByLabelText('Password')).toBeNull();
 });

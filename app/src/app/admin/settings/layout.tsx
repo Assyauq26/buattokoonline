@@ -12,6 +12,7 @@ export default async function Layout({
     seller: null,
     store: "store.customize.read",
     shipping: "shipping.read",
+    checkout: "store.customize.publish",
     "payment-methods": "payment.read",
     "bank-accounts": "bank.manage",
     "email-otp": "store.customize.publish",

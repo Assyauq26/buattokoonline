@@ -28,7 +28,8 @@ const schema = z.object({
   quoteToken: z.string().min(1).max(4096),
   provinceCode: z.string(), cityCode: z.string(), districtCode: z.string(), villageCode: z.string(),
   bankAccountId: z.string().max(100),
-  paymentMethod: z.enum(["manual", "midtrans", "streetstore_gopay"]).default("manual"),
+  verificationMethod: z.enum(["otp", "message"]).default("message"),
+  paymentMethod: z.enum(["manual", "midtrans", "streetstore_gopay", "cod"]).default("manual"),
   paymentEvidenceSourceId: z.preprocess(v => v === "" ? undefined : v, z.string().min(1).max(100).optional()),
   codeConsent: z.preprocess(v => v === "on" || v === "true", z.boolean()),
   couponCode: z.string().optional(),
@@ -71,7 +72,7 @@ export async function createOrderAction(_prev: unknown, formData: FormData) {
       intentId: d.intentId,
       selectedIds: d.selectedIds,
     };
-    if (waOperationsEnabled()) return "wa:" + (await startCheckoutConfirmation(input)).verificationId;
+    if (waOperationsEnabled()) return "wa:" + (await startCheckoutConfirmation(input, d.verificationMethod)).verificationId;
     const order = await createOrder(user.id, input);
     return order.id;
   });

@@ -32,7 +32,7 @@ export async function setOperationCookie(purpose: string, id: string, proof: str
 export async function clearOperationCookie(purpose: string) {
   (await cookies()).set(operationCookie(purpose), "", { ...cookieOptions, maxAge: 0 });
 }
-export async function readOperation(purpose: "reset" | "account_link" | "checkout" | "guest", id?: string) {
+export async function readOperation(purpose: "reset" | "account_link" | "checkout" | "guest" | "login", id?: string) {
   requireWaOperations();
   const match = /^([a-f0-9-]{36})\.([a-f0-9]{64})$/.exec((await cookies()).get(operationCookie(purpose))?.value || "");
   if (!match || (id && id !== match[1])) throw invalidOperation();

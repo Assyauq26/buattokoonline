@@ -62,7 +62,7 @@ export async function upsertManualShipment(orderId: string, adminId: string, val
     };
     const target = shipmentOrderTarget(
       { status: order.status, paymentStatus: order.paymentStatus,
-        paymentStatusActual: order.payment.status, shipmentStatus: order.shipment?.status ?? null },
+        paymentStatusActual: order.payment.status, paymentMethod: order.payment.method, shipmentStatus: order.shipment?.status ?? null },
       effectiveStatus,
     );
     const merged = { ...order.shipment, ...Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) };
