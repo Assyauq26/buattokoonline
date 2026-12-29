@@ -89,6 +89,15 @@ export async function confirmCheckoutStatus(id: string, code?: string) {
   if (result.state === "completed") return result;
   const { row, proof, saved } = result;
   if (!row || !saved || !proof || !row.userId) throw invalidOperation();
+  // Browser/owner proof was checked by readCheckoutConfirmation. Recover only
+  // an order that already committed before applying policy to new checkouts.
+  if (row.state === "completing") {
+    const existing = await prisma.order.findFirst({ where: { id: checkoutOrderId(row.userId, saved.input), userId: row.userId } });
+    if (existing) {
+      await prisma.storeVerification.update({ where: { id }, data: { state: "completed", expiresAt: new Date(Date.now() + 7 * 86400_000), payload: JSON.parse(JSON.stringify({ ...saved, orderNumber: existing.orderNumber, orderId: existing.id })) } });
+      return { state: "completed", paymentUrl: "/checkout/payment/" + existing.id };
+    }
+  }
   const method = saved.method || "message";
   assertVerificationMethod(await readCommercePolicy(), "checkout", method);
   if (row.state === "pending") {
@@ -109,10 +118,7 @@ export async function confirmCheckoutStatus(id: string, code?: string) {
     }
   } else if (row.state !== "verified" && row.state !== "completing") return { state: "processing" };
   if (row.state === "completing") {
-    const existing = await prisma.order.findFirst({ where: { id: checkoutOrderId(row.userId, saved.input), userId: row.userId } });
-    if (!existing) return { state: "processing" };
-    await prisma.storeVerification.update({ where: { id }, data: { state: "completed", expiresAt: new Date(Date.now() + 7 * 86400_000), payload: JSON.parse(JSON.stringify({ ...saved, orderNumber: existing.orderNumber, orderId: existing.id })) } });
-    return { state: "completed", paymentUrl: "/checkout/payment/" + existing.id };
+    return { state: "processing" };
   }
   const claimed = await prisma.storeVerification.updateMany({ where: { id, state: "verified", expiresAt: { gt: new Date() } }, data: { state: "completing" } });
   if (claimed.count !== 1) return { state: "processing" };

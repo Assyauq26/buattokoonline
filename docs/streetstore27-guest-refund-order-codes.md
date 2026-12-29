@@ -258,3 +258,30 @@ Commit penutup merapikan layout desktop, menambahkan eksekusi browser refund bar
 ke workflow, dan memperbarui handover; periksa CI pada SHA terbaru sebelum merge.
 PR review: [#88](https://github.com/Assyauq26/buattokoonline/pull/88), tetap draft
 karena ditumpuk pada PR #87 yang belum merge.
+
+## Review lanjutan: pemulihan checkout setelah perubahan kebijakan
+
+Review pada basis `edacb55` menemukan satu celah idempotensi di polling WhatsApp:
+order sudah commit tetapi draft masih `completing`, lalu admin mengganti metode
+checkout dari pesan menjadi OTP. Pemeriksaan metode sebelum lookup order membuat
+pemulihan menolak dengan 409 meskipun order/payment/stok sudah tersimpan.
+
+Pemulihan kini memeriksa order yang sudah commit berdasarkan PK checkout stabil
+dan user pemilik sebelum menerapkan kebijakan untuk checkout baru. Bukti browser,
+purpose, expiry dan pemilik tetap diperiksa oleh `readCheckoutConfirmation`.
+Draft pending/verified maupun completing tanpa order masih mengikuti kebijakan
+terbaru; guard transaksi setelah `lockCommercePolicy` tetap dipertahankan.
+Tidak ada pembuatan order/payment/reservasi stok kedua pada jalur recovery.
+
+Regresi unit mereproduksi kegagalan sebelum perbaikan, kemudian lulus sesudahnya;
+termasuk penolakan pemilik berbeda dan draft tanpa order. Regresi PostgreSQL
+collision/recovery diperluas untuk perubahan metode, kewajiban login dan jenis
+pembayaran sesudah commit, dengan assertion satu order, satu payment dan satu
+reservasi stok. Suite database tambahan wajib lulus pada CI sebelum merge.
+
+Validasi lokal review: 71 tes pada 11 suite unit terkait lulus; lint berkas
+`whatsapp-confirmation.ts` dan `git diff --check` lulus. Runtime workspace ini
+Node 24.24.0; tidak menggantikan verifikasi aplikasi Node 22 dan PostgreSQL 16 di
+CI. Tidak ada database lokal/produksi, provider nyata, merge atau deploy yang
+digunakan dalam review ini. CI basis `edacb55` dan dependensi `edae42a` sudah
+berhasil; hasil tersebut tidak dianggap sebagai CI untuk commit perbaikan baru.

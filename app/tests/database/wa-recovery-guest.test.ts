@@ -380,6 +380,10 @@ it('recovers a controlled WA public-code collision using stable checkout identit
  expect((await prisma.storeVerification.findUniqueOrThrow({where:{id:started.verificationId}})).payload).toMatchObject({orderNumber:order.orderNumber,orderId:order.id});
  // Simulate the post-commit/pre-response window: recovery cannot use the collided public reference.
  await prisma.storeVerification.update({where:{id:started.verificationId},data:{state:'completing'}});
+ // Admin policy applies to new orders, not recovery of the order already committed.
+ await setPolicy({checkout:'otp',codEnabled:true,nonCodEnabled:false,requireLogin:true});
  expect(await confirmCheckoutStatus(started.verificationId)).toEqual(result);
  expect(await prisma.order.count({where:{userId:actor.id,id:{not:collision.id}}})).toBe(1);
+ expect(await prisma.payment.count({where:{orderId:order.id}})).toBe(1);
+ expect((await prisma.inventory.findUniqueOrThrow({where:{variantId:sku.id}})).reserved).toBe(1);
 });
