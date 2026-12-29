@@ -1,0 +1,87 @@
+name: StreetStore27 commerce candidate images
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: commerce-images-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  checked-source:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require successful full management verification for this exact commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPOSITORY/actions/workflows/management.yml/runs?head_sha=$SOURCE_SHA&per_page=100" > runs.json
+          jq -e --arg sha "$SOURCE_SHA" --arg repo "$REPOSITORY" '
+            [.workflow_runs[] | select(.head_sha == $sha and .head_repository.full_name == $repo and (.event == "pull_request" or .event == "push" or .event == "workflow_dispatch"))]
+            | sort_by(.id) | last | .status == "completed" and .conclusion == "success"' runs.json
+  images:
+    needs: checked-source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - kind: app
+            context: ./app
+            target: runtime
+          - kind: tools
+            context: ./app
+            target: tools
+          - kind: openwa
+            context: ./deploy/streetstore27-openwa
+            target: ""
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v6
+        id: build
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/assyauq26/streetstore27-${{ matrix.kind }}:commerce-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/Assyauq26/buattokoonline
+          cache-from: type=gha,scope=commerce-${{ matrix.kind }}
+          cache-to: type=gha,mode=max,scope=commerce-${{ matrix.kind }}
+      - name: Record immutable candidate identity
+        env:
+          SOURCE_SHA: ${{ github.sha }}
+          KIND: ${{ matrix.kind }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          python3 - <<'RECORD'
+          import json, os, re
+          from pathlib import Path
+          if not re.fullmatch(r'sha256:[a-f0-9]{64}', os.environ['DIGEST']):
+              raise SystemExit('Invalid image digest')
+          record = {'source_sha': os.environ['SOURCE_SHA'], 'kind': os.environ['KIND'],
+                    'image': 'ghcr.io/assyauq26/streetstore27-' + os.environ['KIND'] + '@' + os.environ['DIGEST'], 'deployed': False}
+          Path('commerce-image.json').write_text(json.dumps(record, indent=2) + '\n')
+          RECORD
+      - uses: actions/upload-artifact@v4
+        with:
+          name: commerce-image-${{ matrix.kind }}-${{ github.sha }}
+          path: commerce-image.json
+          if-no-files-found: error
