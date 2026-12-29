@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 export type FlowOrder = {
   status: string;
   paymentStatus: string;
+  payment?: { method?: string } | null;
   shipment?: {
     status?: string | null;
     provider?: string;
@@ -122,7 +123,8 @@ export function orderFlow(o: FlowOrder) {
   }
   if (s?.notes?.startsWith("Tracking terakhir gagal"))
     operation = "Gagal memperbarui tracking";
-  let financial = "";
+  let financial = o.payment?.method === "cod" && o.paymentStatus === "PENDING_PAYMENT" ? "COD belum lunas" : "";
+  if (financial && key === "done") label = "Paket diterima";
   if (
     active &&
     (active.refundAmount || 0) > 0 &&

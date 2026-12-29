@@ -90,6 +90,8 @@ export function CheckoutClient({
   selectedIds,
   requestId,
   requireWhatsApp = false,
+  codEnabled = false,
+  checkoutVerification = "message",
   intentId,
   banks,
   midtransAvailable = false,
@@ -102,6 +104,8 @@ export function CheckoutClient({
   selectedIds?: string[];
   requestId: string;
   requireWhatsApp?: boolean;
+  codEnabled?: boolean;
+  checkoutVerification?: "otp" | "message" | "both";
   intentId?: string;
   banks: Bank[];
   midtransAvailable?: boolean;
@@ -141,7 +145,7 @@ export function CheckoutClient({
   const [phone, setPhone] = useState(address?.phone || "");
   const [street, setStreet] = useState(address?.line || "");
   const [now, setNow] = useState(0);
-  const [paymentMethod, setPaymentMethod] = useState(midtransAvailable ? "midtrans" : banks.length || !gopayAvailable ? "manual" : "streetstore_gopay");
+  const [paymentMethod, setPaymentMethod] = useState(codEnabled && !midtransAvailable && !gopayAvailable && !banks.length ? "cod" : midtransAvailable ? "midtrans" : banks.length || !gopayAvailable ? "manual" : "streetstore_gopay");
   const midtrans = paymentMethod === "midtrans";
   const manual = paymentMethod === "manual";
   const [bankId, setBankId] = useState(banks[0]?.id ?? "");
@@ -571,12 +575,14 @@ export function CheckoutClient({
           <h2 className="flex items-center gap-2 font-display text-lg font-bold text-ink">
             <CreditCard size={18} /> Metode Pembayaran
           </h2>
-          {!midtransAvailable && !gopayAvailable && banks.length === 0 && (
+          {!codEnabled && !midtransAvailable && !gopayAvailable && banks.length === 0 && (
             <p role="alert" className="text-sm text-destructive">
               Metode pembayaran belum tersedia. Hubungi toko untuk melanjutkan.
             </p>
           )}
           <div className="space-y-2">
+            {requireWhatsApp && <label className="block">Verifikasi WhatsApp<select name="verificationMethod" className="mt-2 block w-full rounded border p-3" defaultValue={checkoutVerification === "otp" ? "otp" : "message"}>{checkoutVerification !== "otp" && <option value="message">Kirim pesan ke WhatsApp toko</option>}{checkoutVerification !== "message" && <option value="otp">Terima OTP melalui WhatsApp</option>}</select></label>}
+            {codEnabled && <label className="flex min-h-16 items-start gap-3 rounded-xl border p-3"><input type="radio" name="payment-choice" checked={paymentMethod === "cod"} onChange={() => setPaymentMethod("cod")} /><span><strong>COD — Bayar kepada kurir</strong><span className="block text-sm">Tagihan termasuk ongkir dan diskon, tanpa pembayaran online.</span></span></label>}
             <input type="hidden" name="paymentMethod" value={paymentMethod} />
             {!manual && <input type="hidden" name="bankAccountId" value="" />}
             {midtransAvailable && <label className={cn("flex min-h-16 cursor-pointer items-start gap-3 rounded-xl border p-3", midtrans ? "checkout-option-selected" : "border-line")}>

@@ -376,3 +376,52 @@ test('history and customer opt-out survive sender replacement', async () => {
   assert.equal((await service.call('notifications/history', {})).length, 1);
   assert.equal(service.get('SELECT granted FROM consent WHERE phone=?', number).granted, 0);
 });
+
+test('commerce capability is explicit and inbound login requires matching sender, purpose and browser', async () => {
+  assert.equal((await service.call('session/status', {})).commerceVerificationVersion, 2);
+  const c = await service.call('auth/activate', { phone: number, browserProof: proof, purpose: 'login' });
+  const message = code => ({ from: number.slice(1)+'@c.us', to: sender.slice(1)+'@c.us', body: `Halo Street.id, Saya ingin masuk akun menggunakan WhatsApp. Kode verifikasi "${code}".` });
+  service.incoming({ ...message(c.activationCode), from: '6283333333333@c.us' });
+  assert.equal((await service.call('auth/status', { id:c.id,browserProof:proof })).state,'awaiting_inbound');
+  await assert.rejects(service.call('auth/finish',{id:c.id,browserProof:proof,code:c.activationCode}),/challenge_invalid/);
+  service.incoming(incomingActivation(c.activationCode));
+  assert.equal((await service.call('auth/status', { id:c.id,browserProof:proof })).state,'awaiting_inbound');
+  service.incoming(message(c.activationCode));
+  await assert.rejects(service.call('auth/finish',{id:c.id,browserProof:'f'.repeat(64)}),/challenge_invalid/);
+  const receipt = await service.call('auth/finish',{id:c.id,browserProof:proof});
+  const verified = await service.call('auth/exchange',{exchange:receipt.exchange,browserProof:proof});
+  assert.equal(verified.purpose,'login'); assert.equal(verified.phone,number);
+  await assert.rejects(service.call('auth/exchange',{exchange:receipt.exchange,browserProof:proof}),/challenge_invalid/);
+});
+test('checkout OTP keeps the server order reference and cannot be completed by an inbound message', async () => {
+  const reference='ORD-'+'C'.repeat(32);
+  const c=await service.call('auth/start',{phone:number,browserProof:proof,purpose:'checkout',reference});
+  const code=otp();
+  service.incoming({from:number.slice(1)+'@c.us',to:sender.slice(1)+'@c.us',body:`Halo Street.id, Saya ingin mengonfirmasi pesanan "${reference}". Kode verifikasi "AABBCCDD".`});
+  await assert.rejects(check(c.id,'0000000'),/challenge_invalid/);
+  const receipt=await check(c.id,code);
+  const value=await service.call('auth/exchange',{exchange:receipt.exchange,browserProof:proof});
+  assert.equal(value.reference,reference);assert.equal(value.purpose,'checkout');
+  await assert.rejects(check(c.id,code),/challenge_invalid/);
+});
+test('switching methods never exchanges inbound code as OTP or OTP as inbound and both can be cancelled', async () => {
+  const inbound=await service.call('auth/activate',{phone:number,browserProof:proof,purpose:'login'});
+  clock+=61000;
+  const outbound=await start();
+  await assert.rejects(check(inbound.id,otp()),/challenge_invalid/);
+  await assert.rejects(check(outbound.id,inbound.activationCode),/challenge_invalid/);
+  for (const c of [inbound,outbound]) {
+    await service.call('auth/cancel',{id:c.id,browserProof:proof});
+    await assert.rejects(check(c.id),/challenge_invalid/);
+  }
+});
+test('checkout OTP locks after five failures, expires and requires the exact order reference shape', async () => {
+  await assert.rejects(service.call('auth/start',{phone:number,browserProof:proof,purpose:'checkout'}),/invalid_request/);
+  const c=await service.call('auth/start',{phone:number,browserProof:proof,purpose:'checkout',reference:'ORD-'+'D'.repeat(32)});
+  const valid=otp(), bad=valid==='000000'?'111111':'000000';
+  for(let i=0;i<5;i++) await assert.rejects(check(c.id,bad),/challenge_invalid/);
+  await assert.rejects(check(c.id,valid),/challenge_invalid/);
+  clock+=61000;
+  const next=await start();const correct=otp();clock+=181000;
+  await assert.rejects(check(next.id,correct),/challenge_invalid/);
+});

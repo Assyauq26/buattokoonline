@@ -1,3 +1,4 @@
+vi.mock("@/modules/checkout/commerce-settings", () => ({ readCommercePolicy: async () => ({ login: "legacy_password" }) }));
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ enabled: vi.fn() }));
 vi.mock("@/modules/whatsapp/relay", () => ({ whatsappEnabled: mocks.enabled }));

@@ -1,3 +1,4 @@
+vi.mock("@/modules/checkout/commerce-settings", () => ({ readCommercePolicy: async () => ({ requireLogin: false }) }));
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { HttpError } from "@/lib/response";

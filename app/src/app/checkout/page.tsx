@@ -1,3 +1,5 @@
+import { claimBrowserGuestCart } from "@/modules/checkout/guest-cart-claim";
+import { readCommercePolicy } from "@/modules/checkout/commerce-settings";
 import { getCommerceActor } from "@/modules/checkout/guest-session";
 import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
 import { checkoutAvailable as streetstoreGoPayAvailable } from "@/modules/payments/streetstore-gopay/gateway";
@@ -29,8 +31,11 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
     return <p role="alert">Checkout tidak valid. Silakan pilih produk kembali.</p>;
   }
   const user = waOperationsEnabled() ? await getCommerceActor() : await getCurrentUser();
+  const policy = await readCommercePolicy();
+  if (policy.requireLogin && (!user || ("guest" in user && user.guest))) redirect(`/login?redirectTo=${encodeURIComponent(intent ? `/checkout?intent=${intent}` : selectedIds ? "/checkout?items="+selectedIds.join(",") : "/checkout")}`);
   if (!user && waOperationsEnabled()) redirect("/api/v1/checkout/guest?next=" + encodeURIComponent(intent ? "/checkout?intent="+intent : selectedIds ? "/checkout?items="+selectedIds.join(",") : "/checkout"));
   if (!user) redirect(`/login?redirectTo=${encodeURIComponent(intent ? `/checkout?intent=${intent}` : selectedIds ? "/checkout?items="+selectedIds.join(",") : "/checkout")}`);
+  if (!("guest" in user && user.guest)) await claimBrowserGuestCart(user.id, intent);
   let directView: Awaited<ReturnType<typeof getIntentCheckoutView>> | undefined;
   if (intent) {
     try {
@@ -81,6 +86,8 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         {intent && <p className="checkout-cart-note"><ShoppingCart size={19} aria-hidden="true" /> Keranjang lainnya tetap tersimpan.</p>}
       </section>
       <CheckoutClient
+        codEnabled={policy.codEnabled}
+        checkoutVerification={policy.checkout}
         requireWhatsApp={waOperationsEnabled()}
         key={intent || "cart"}
         selectedIds={selectedIds}
@@ -89,9 +96,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         requestId={randomUUID()}
         subtotal={cart.subtotal}
         expectedLines={cart.lines.map(({ variantId, quantity, unitPrice }) => ({ variantId, quantity, unitPrice }))}
-        banks={banks}
-        midtransAvailable={midtransAvailable}
-        gopayAvailable={gopayAvailable}
+        banks={policy.nonCodEnabled ? banks : []}
+        midtransAvailable={policy.nonCodEnabled && midtransAvailable}
+        gopayAvailable={policy.nonCodEnabled && gopayAvailable}
         address={addr ? {
           recipientName: addr.recipientName,
           phone: addr.phone,

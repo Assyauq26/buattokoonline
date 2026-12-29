@@ -1,11 +1,12 @@
 import { OrderStatus, PaymentStatus, ShipmentStatus } from "@prisma/client";
 import { HttpError } from "@/lib/response";
 import { canTransitionShipment } from "./shipment.validation";
-export type ShipmentContext = { status: OrderStatus; paymentStatus: PaymentStatus; paymentStatusActual?: PaymentStatus; shipmentStatus: ShipmentStatus | null };
+export type ShipmentContext = { status: OrderStatus; paymentStatus: PaymentStatus; paymentStatusActual?: PaymentStatus; paymentMethod?: string; shipmentStatus: ShipmentStatus | null };
 /** Shared by the writer and server-rendered action options; no client lifecycle engine. */
 export function shipmentOrderTarget(order: ShipmentContext, status: ShipmentStatus) {
     const refundedTracking = order.status === "REFUNDED" && order.paymentStatus === "REFUNDED" && order.paymentStatusActual === "REFUNDED" && order.shipmentStatus && ["SHIPPED", "IN_TRANSIT", "DELIVERED"].includes(order.shipmentStatus) && ["IN_TRANSIT", "DELIVERED"].includes(status);
-    if (!refundedTracking && (order.paymentStatus !== "PAID" || order.paymentStatusActual !== "PAID" || !["PAID", "PROCESSING", "PACKED", "SHIPPED", "DELIVERED", "COMPLETED"].includes(order.status))) throw new HttpError("Shipment hanya untuk order lunas yang aktif", 409);
+    const pendingCod = order.paymentMethod === "cod" && order.paymentStatus === "PENDING_PAYMENT" && order.paymentStatusActual === "PENDING_PAYMENT";
+    if (!refundedTracking && ((!pendingCod && (order.paymentStatus !== "PAID" || order.paymentStatusActual !== "PAID")) || !["PAID", "PROCESSING", "PACKED", "SHIPPED", "DELIVERED", "COMPLETED"].includes(order.status))) throw new HttpError("Shipment hanya untuk order lunas yang aktif", 409);
         if (!canTransitionShipment(order.shipmentStatus, status)) throw new HttpError("Transisi shipment tidak valid", 409);
     let target: "PROCESSING" | "SHIPPED" | "DELIVERED" | null = null;
     if (!refundedTracking) {

@@ -1,3 +1,4 @@
+vi.mock("@/modules/checkout/commerce-settings", async () => { const { defaultCommercePolicy } = await import("@/modules/checkout/commerce-policy"); return { readCommercePolicy: async () => ({ ...defaultCommercePolicy }), lockCommercePolicy: vi.fn(), requireCommerceCapabilities: vi.fn() }; });
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ row: null as any, actor: 'buyer', reference: '', incoming: false,
   quote: null as any, createOrder: vi.fn(), relay: vi.fn(), exchange: vi.fn(), setCookie: vi.fn() }));
@@ -20,7 +21,7 @@ const input={requestId:id,address:{recipientName:'Buyer',phone:'081111111111',li
 beforeEach(()=>{
  vi.clearAllMocks();state.row=null;state.actor='buyer';state.incoming=false;
  state.quote={lines:input.expectedLines,...input.expectedQuote,shippingValid:true,shippingRates:[{courier:'manual',service:'REG',cost:1000,quoteToken:'fresh-quote'}]};
- state.relay.mockImplementation(async(path:string,body:any)=>{if(path==='auth/activate'){state.reference=body.reference;return{id:'33333333-3333-4333-8333-333333333333',expiresAt:new Date(Date.now()+600000),activationCode:'AABBCCDD',recipient:'+6282222222222'};}return{state:state.incoming?'confirmed':'awaiting_inbound'};});
+ state.relay.mockImplementation(async(path:string,body:any)=>{if(path==='auth/activate'){state.reference=body.reference;return{id:'33333333-3333-4333-8333-333333333333',expiresAt:new Date(Date.now()+600000),mode:'inbound',activationCode:'AABBCCDD',recipient:'+6282222222222'};}return{state:state.incoming?'confirmed':'awaiting_inbound'};});
  state.exchange.mockImplementation(async()=>({reference:state.reference}));state.createOrder.mockResolvedValue({id:'order-one'});
 });
 afterEach(()=>vi.unstubAllEnvs());

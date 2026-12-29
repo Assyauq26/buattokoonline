@@ -1,4 +1,7 @@
 import "server-only";
+import { startVerificationChallenge } from "./verification-challenge";
+import { assertVerificationMethod, verificationMethod, type VerificationMethod } from "@/modules/checkout/commerce-policy";
+import { readCommercePolicy, requireCommerceCapabilities, lockCommercePolicy } from "@/modules/checkout/commerce-settings";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { z } from "zod";
@@ -26,6 +29,7 @@ function gate() {
 }
 export const phoneRegistrationSchema = z.object({
   phone: z.string().min(8).max(24),
+  method: verificationMethod.default("message"),
   password: z.string().min(8, "Password minimal 8 karakter.").max(128),
   confirmPassword: z.string().max(128),
 }).strict().refine(v => v.password === v.confirmPassword, { message: "Konfirmasi password tidak sama.", path: ["confirmPassword"] });
@@ -33,6 +37,8 @@ export const phoneRegistrationSchema = z.object({
 export async function startPhoneRegistration(input: unknown) {
   gate();
   const data = phoneRegistrationSchema.parse(input);
+  assertVerificationMethod(await readCommercePolicy(), "registration", data.method);
+  if (data.method === "otp") await requireCommerceCapabilities();
   const phone = normalizeRegistrationPhone(data.phone);
   await enforceAuthRateLimit("register", "wa-register:" + phone);
   await enforceRegistrationPhoneLimit(phone);
@@ -40,11 +46,9 @@ export async function startPhoneRegistration(input: unknown) {
   await assertRegistrationIdentityAvailable(prisma, reservationEmail, phone);
   const proof = randomBytes(32).toString("hex");
   const passwordHash = await hashPassword(data.password);
-  const challenge = z.object({ id: z.string().uuid(), expiresAt: z.coerce.date(), activationCode: z.string().regex(/^[A-F0-9]{8}$/), recipient: z.string().regex(/^\+[1-9]\d{7,14}$/), mode: z.literal("inbound") }).parse(
-    await whatsappRelay("auth/activate", { phone, browserProof: proof, purpose: "register" }),
-  );
+  const challenge = await startVerificationChallenge("register", phone, proof, data.method);
   if (challenge.expiresAt <= new Date() || challenge.expiresAt.getTime() > Date.now() + 610000 || challenge.recipient === phone) throw denied();
-  const marker = "wain:" + digest(proof) + ":" + challenge.id;
+  const marker = (data.method === "otp" ? "waotp:" : "wain:") + digest(proof) + ":" + challenge.id;
   const pending = await prisma.pendingRegistration.upsert({
     where: { email: reservationEmail },
     create: { email: reservationEmail, name: "", phone, passwordHash, codeHash: marker, expiresAt: challenge.expiresAt },
@@ -53,7 +57,7 @@ export async function startPhoneRegistration(input: unknown) {
   (await cookies()).set(COOKIE, pending.id + "." + proof, { secure: true, httpOnly: true, sameSite: "strict", path: "/", maxAge: 600 });
   const message = `Halo Street.id, Saya ingin daftar akun menggunakan WhatsApp. Berikut kode aktivasinya "${challenge.activationCode}"`;
   return { state: "awaiting_message", registrationId: pending.id, expiresAt: pending.expiresAt.toISOString(), phone: "••••" + phone.slice(-4), message,
-    whatsappUrl: "https://wa.me/" + challenge.recipient.slice(1) + "?text=" + encodeURIComponent(message) };
+    whatsappUrl: "https://wa.me/" + challenge.recipient.slice(1) + "?text=" + encodeURIComponent(message), method: data.method };
 }
 
 async function pendingPhoneRegistration(registrationId?: string) {
@@ -63,9 +67,11 @@ async function pendingPhoneRegistration(registrationId?: string) {
   if (!cookie || (registrationId !== undefined && cookie[1] !== registrationId)) throw denied();
   const row = await prisma.pendingRegistration.findUnique({ where: { id: cookie[1] } });
   const proof = cookie[2];
-  const marker = /^wain:([a-f0-9]{64}):([a-f0-9-]{36})$/.exec(row?.codeHash || "");
+  const marker = /^(?:wain|waotp):([a-f0-9]{64}):([a-f0-9-]{36})$/.exec(row?.codeHash || "");
   if (!row || !marker || marker[1] !== digest(proof) || row.expiresAt <= new Date()) throw denied();
-  return { jar, row, proof, marker };
+  const method: VerificationMethod = row.codeHash.startsWith("waotp:") ? "otp" : "message";
+  assertVerificationMethod(await readCommercePolicy(), "registration", method);
+  return { jar, row, proof, marker, method };
 }
 
 export async function cancelPhoneRegistration(registrationId: string) {
@@ -76,18 +82,20 @@ export async function cancelPhoneRegistration(registrationId: string) {
   return { cancelled: true };
 }
 
-export async function verifyPhoneRegistration(registrationId?: string) {
-  const { jar, row, proof, marker } = await pendingPhoneRegistration(registrationId);
+export async function verifyPhoneRegistration(registrationId?: string, code?: string) {
+  const { jar, row, proof, marker, method } = await pendingPhoneRegistration(registrationId);
   await enforceAuthRateLimit("waRegisterStatus", "wa-register:" + row.id);
   const status = z.object({ state: z.string() }).parse(await whatsappRelay("auth/status", { id: marker[2], browserProof: proof }));
+  if (method === "otp" && !code) return { state: "awaiting_otp" };
+  if (method === "otp") z.string().regex(/^\d{4}$/).parse(code);
   if (status.state === "awaiting_inbound") return { state: "awaiting_message" };
-  if (status.state !== "confirmed") throw denied();
+  if (status.state !== (method === "otp" ? "reply_sent" : "confirmed")) throw denied();
   await enforceAuthRateLimit("registerConfirm", "wa-register:" + row.id);
   const claimed = await prisma.pendingRegistration.updateMany({ where: { id: row.id, codeHash: row.codeHash, expiresAt: { gt: new Date() } }, data: { codeHash: "verifying:" + row.codeHash } });
   if (claimed.count !== 1) throw denied();
   let verified;
   try {
-    const result = z.object({ exchange: z.string().regex(/^[a-f0-9]{64}$/) }).parse(await whatsappRelay("auth/finish", { id: marker[2], browserProof: proof }));
+    const result = z.object({ exchange: z.string().regex(/^[a-f0-9]{64}$/) }).parse(await whatsappRelay("auth/finish", { id: marker[2], browserProof: proof, ...(method === "otp" ? { code } : {}) }));
     verified = z.object({ phone: z.string(), purpose: z.literal("register"), transaction: z.string().uuid(), tenant: z.string().uuid(), audience: z.string() }).parse(
       await whatsappRelay("auth/exchange", { exchange: result.exchange, browserProof: proof }),
     );
@@ -104,6 +112,8 @@ export async function verifyPhoneRegistration(registrationId?: string) {
     await tx.$queryRaw`SELECT id FROM "PendingRegistration" WHERE id=${row.id} FOR UPDATE`;
     const current = await tx.pendingRegistration.findUnique({ where: { id: row.id } });
     if (!current || current.codeHash !== "verifying:" + row.codeHash || current.expiresAt <= new Date()) throw denied();
+    await lockCommercePolicy(tx);
+    assertVerificationMethod(await readCommercePolicy(tx), "registration", method);
     await assertRegistrationIdentityAvailable(tx, row.email, row.phone);
     const role = await tx.role.findUnique({ where: { name: "Customer" } });
     if (!role) throw new HttpError("Pendaftaran belum tersedia.", 503);
@@ -126,6 +136,7 @@ export async function verifyPhoneRegistration(registrationId?: string) {
 
 export async function loginPhone(phoneInput: string, password: string) {
   gate();
+  if ((await readCommercePolicy()).login !== "legacy_password") throw denied();
   const phone = normalizeRegistrationPhone(phoneInput);
   await enforceAuthRateLimit("login", "phone:" + phone);
   const forms = [phone, phone.slice(1), ...(phone.startsWith("+62") ? ["0" + phone.slice(3)] : [])];
@@ -133,8 +144,15 @@ export async function loginPhone(phoneInput: string, password: string) {
   const user = users.length === 1 ? users[0] : null;
   const valid = await verifyPassword(password, user?.passwordHash || DUMMY_PASSWORD_HASH);
   if (!user || !valid) throw new HttpError("Nomor WhatsApp atau password salah.", 401);
-  await createSession(user.id, user.email, user.sessionVersion);
-  return { state: user.name.trim() ? "signed_in" : "profile_required", redirectTo: "/" };
+  const current = await prisma.$transaction(async tx => {
+    await lockCommercePolicy(tx);
+    if ((await readCommercePolicy(tx)).login !== "legacy_password") throw denied();
+    const active = await tx.user.findFirst({ where: { id: user.id, sessionVersion: user.sessionVersion, passwordHash: user.passwordHash, ...accountScope } });
+    if (!active) throw denied();
+    return active;
+  });
+  await createSession(current.id, current.email, current.sessionVersion);
+  return { state: current.name.trim() ? "signed_in" : "profile_required", redirectTo: "/" };
 }
 
 export async function completePhoneProfile(nameInput: string) {
@@ -149,4 +167,55 @@ export async function completePhoneProfile(nameInput: string) {
     await tx.customer.update({ where: { userId: current.id }, data: { fullName: name } });
   });
   return { redirectTo: "/" };
+}
+
+export async function startPhoneLogin(phoneInput: string, method: VerificationMethod) {
+  gate();
+  assertVerificationMethod(await readCommercePolicy(), "login", method);
+  await requireCommerceCapabilities();
+  const phone = normalizeRegistrationPhone(phoneInput);
+  await enforceAuthRateLimit("login", "phone:" + phone);
+  const { newBrowserProof, proofHash, setOperationCookie } = await import("./operation-proof");
+  const proof = newBrowserProof();
+  const challenge = await startVerificationChallenge("login", phone, proof, method);
+  const user = await prisma.user.findFirst({ where: { ...accountScope, whatsappIdentity: { phone, accountType: "customer" } } });
+  const row = await prisma.storeVerification.create({ data: { purpose: "login", phone, browserHash: proofHash(proof),
+    centralId: challenge.id, userId: user?.id, sessionVersion: user?.sessionVersion, expiresAt: challenge.expiresAt, payload: { method } } });
+  await setOperationCookie("login", row.id, proof, method === "otp" ? 180 : 600);
+  const message = `Halo Street.id, Saya ingin masuk akun menggunakan WhatsApp. Kode verifikasi "${challenge.activationCode}".`;
+  return { registrationId: row.id, method, expiresAt: row.expiresAt.toISOString(), phone: "••••" + phone.slice(-4), message: method === "message" ? message : "",
+    whatsappUrl: method === "message" ? "https://wa.me/" + challenge.recipient.slice(1) + "?text=" + encodeURIComponent(message) : "" };
+}
+export async function verifyPhoneLogin(id: string, code?: string) {
+  const { readOperation, exchangeOperation, clearOperationCookie } = await import("./operation-proof");
+  const { row, proof } = await readOperation("login", id);
+  const method = verificationMethod.parse((row.payload as { method?: unknown } | null)?.method);
+  assertVerificationMethod(await readCommercePolicy(), "login", method);
+  if (row.state !== "pending") throw denied();
+  await enforceAuthRateLimit("registerConfirm", "wa-login:" + row.id);
+  if (method === "message") {
+    const status = z.object({ state: z.string() }).parse(await whatsappRelay("auth/status", { id: row.centralId, browserProof: proof }));
+    if (status.state === "awaiting_inbound") return { state: "awaiting_message" };
+    if (status.state !== "confirmed") throw denied();
+  } else if (!code) return { state: "awaiting_otp" };
+  else z.string().regex(/^\d{6}$/).parse(code);
+  const claimed = await prisma.storeVerification.updateMany({ where: { id, state: "pending", expiresAt: { gt: new Date() } }, data: { state: "exchanging" } });
+  if (claimed.count !== 1) throw denied();
+  try { await exchangeOperation(row, proof, method === "otp" ? code : undefined); }
+  catch (error) {
+    const retry = error instanceof HttpError && error.message === "Kode salah, sudah digunakan, atau kedaluwarsa.";
+    await prisma.storeVerification.updateMany({ where: { id, state: "exchanging" }, data: { state: retry ? "pending" : "failed" } }); throw error;
+  }
+  const user = await prisma.$transaction(async tx => {
+    await lockCommercePolicy(tx);
+    assertVerificationMethod(await readCommercePolicy(tx), "login", method);
+    const account = row.userId ? await tx.user.findFirst({ where: { id: row.userId, sessionVersion: row.sessionVersion!, ...accountScope,
+      whatsappIdentity: { phone: row.phone, accountType: "customer" } } }) : null;
+    const consumed = await tx.storeVerification.updateMany({ where: { id, state: "exchanging", expiresAt: { gt: new Date() } }, data: { state: "completed" } });
+    if (!account || consumed.count !== 1) throw denied();
+    return account;
+  });
+  await createSession(user.id, user.email, user.sessionVersion);
+  await clearOperationCookie("login");
+  return { state: user.name.trim() ? "signed_in" : "profile_required" };
 }

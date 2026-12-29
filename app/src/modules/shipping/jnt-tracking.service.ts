@@ -1,4 +1,5 @@
 import "server-only";
+import { fulfillmentPaymentReady } from "@/modules/checkout/commerce-policy";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { lockOrder } from "@/modules/orders/transaction-locks";
@@ -242,8 +243,7 @@ export async function syncJntTracking(
           order.status,
         ) &&
         !["RETURNING", "RETURNED"].includes(condition) &&
-        ["PAID", "REFUNDED"].includes(order.paymentStatus) &&
-        order.payment?.status === order.paymentStatus
+        (fulfillmentPaymentReady(order) || (order.paymentStatus === "REFUNDED" && order.payment?.status === "REFUNDED"))
       ) {
         // Carrier movement is physical truth. Financial holds block completion,
         // never physical tracking. Completion is a separate transition after the financial hold check.

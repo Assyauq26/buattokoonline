@@ -1,4 +1,6 @@
 import "server-only";
+import { readCommercePolicy } from "./commerce-settings";
+import { assertVerificationMethod, verificationMethod } from "./commerce-policy";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { HttpError } from "@/lib/response";
@@ -13,5 +15,6 @@ export async function checkoutVerificationGuard(userId: string, input: unknown, 
   if (!row || !data || typeof data !== "object" || Array.isArray(data) ||
       data.inputHash !== checkoutPayloadHash(input) || typeof data.orderNumber !== "string" ||
       !/^ORD-[A-F0-9]{32}$/.test(data.orderNumber)) throw new HttpError("Konfirmasi pesanan berubah atau kedaluwarsa. Ulangi checkout.", 409);
+  assertVerificationMethod(await readCommercePolicy(db), "checkout", verificationMethod.parse(data.method || "message"));
   return data.orderNumber;
 }

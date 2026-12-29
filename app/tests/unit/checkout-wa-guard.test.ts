@@ -1,3 +1,4 @@
+vi.mock("@/modules/checkout/commerce-settings", async () => { const { defaultCommercePolicy } = await import("@/modules/checkout/commerce-policy"); return { readCommercePolicy: async () => ({ ...defaultCommercePolicy }), lockCommercePolicy: vi.fn(), requireCommerceCapabilities: vi.fn() }; });
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 const db=vi.hoisted(()=>({find:vi.fn()}));
 vi.mock('server-only',()=>({}));vi.mock('@/lib/prisma',()=>({prisma:{storeVerification:{findFirst:db.find}}}));

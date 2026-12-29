@@ -355,7 +355,7 @@ export async function commandResolution(
           "Pesanan dibatalkan. Refund penuh termasuk ongkir diperlukan; dana belum dikembalikan.";
       } else {
         if (
-          o.status !== "PENDING_PAYMENT" ||
+          (o.status !== "PENDING_PAYMENT" && !(o.payment?.method === "cod" && ["PROCESSING", "PACKED"].includes(o.status))) ||
           !["PENDING_PAYMENT", "REJECTED", "WAITING_VERIFICATION"].includes(
             o.payment?.status || "",
           )

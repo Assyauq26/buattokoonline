@@ -37,6 +37,7 @@ export default async function PaymentPage({ params }: PaymentRouteProps) {
   if (!user) redirect(`/login?redirectTo=/checkout/payment/${orderId}`);
   const order = await getOrderForUser(user.id, orderId);
   const payment = order.payment!;
+  if (payment.method === "cod") return <section className="mx-auto max-w-2xl space-y-4 rounded-xl border p-6"><h1 className="text-xl font-bold">Pesanan COD · {order.orderNumber}</h1><p>Bayar kepada kurir: <strong>{formatIDR(payment.amount)}</strong></p><p>Nominal sudah termasuk ongkir dan diskon. Pembayaran {payment.status === "PAID" ? "sudah diterima" : "belum lunas"}. Status pesanan: {order.status}.</p></section>;
   if (payment.method === "midtrans_snap") return <div className="mx-auto max-w-2xl space-y-5"><h1 className="text-2xl font-bold">Pembayaran · {order.orderNumber}</h1><MidtransPayment orderId={order.id} initial={JSON.parse(JSON.stringify(await paymentView(order.id)))} /></div>;
   if (payment.method === STREETSTORE_GOPAY_METHOD) return <StreetstoreGoPayPayment orderId={order.id} orderNumber={order.orderNumber} initial={await streetstoreInvoiceView(order.id, user.id)} />;
   if (payment.method === BLU_TEST_METHOD) redirect("/admin/payments/evidence/test");
