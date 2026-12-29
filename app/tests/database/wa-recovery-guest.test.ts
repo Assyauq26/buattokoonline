@@ -31,7 +31,7 @@ beforeEach(()=>{
  vi.stubEnv("JWT_SECRET","isolated-wa-checkout-key-at-least-32-characters");
  phone="+628"+randomInt(100000000,999999999);
  mocks.relay.mockImplementation(async(path:string,body:any)=>{
-  if(path==='session/status')return{status:'ready',recoveryCheckoutVersion:1,commerceVerificationVersion:2};
+  if(path==='session/status')return{status:'ready',recoveryCheckoutVersion:1,commerceVerificationVersion:2,orderCodeVersion:1};
   if(path==='auth/activate'){mocks.start={...body,id:randomUUID()};return{id:mocks.start.id,expiresAt:new Date(Date.now()+600000),mode:'inbound',activationCode:'AABBCCDD',recipient:'+6282222222222'};}
   if(path==='auth/status')return{state:mocks.start?.otp?'reply_sent':mocks.incoming?'confirmed':'awaiting_inbound'};
   if(path==='auth/start'){mocks.start={...body,id:randomUUID(),otp:true};return{id:mocks.start.id,mode:'otp',expiresAt:new Date(Date.now()+180000)};}
@@ -132,7 +132,7 @@ it('guest checkout creates no order before WA proof, commits once and then autho
  expect(final.state).toBe('completed');expect(await prisma.order.count({where:{userId:actor.id}})).toBe(1);
  expect((await prisma.inventory.findUniqueOrThrow({where:{variantId:sku.id}})).reserved).toBe(1);
  expect((await getPaymentActor())?.id).toBe(actor.id);expect(mocks.jar.has('store_session')).toBe(false);
- const order=await prisma.order.findFirstOrThrow({where:{userId:actor.id}});expect(order.orderNumber).toBe(mocks.start.reference);
+ const order=await prisma.order.findFirstOrThrow({where:{userId:actor.id}});expect(order.orderNumber).toBe(mocks.start.reference);expect(order.orderNumber).toMatch(/^ST[0-9]{10}$/);
  mocks.jar.set('__Host-store-guest',randomUUID()+'.'+'f'.repeat(64));expect(await getPaymentActor()).toBeNull();
 });
 it('a changed price or another signed-in customer cannot consume a checkout confirmation',async()=>{
@@ -362,4 +362,28 @@ it.each(['otp', 'both'] as const)('rechecks the latest checkout mode %s after wa
    expect((await prisma.inventory.findUniqueOrThrow({ where: { variantId: sku.id } })).reserved).toBe(1);
    await expect(createOrder(actor.id, { ...input, note: 'changed payload' }, id)).rejects.toThrow();
  }
+});
+
+it('recovers a controlled WA public-code collision using stable checkout identity without duplicate payment or stock', async () => {
+ const {actor,sku,input}=await guestCheckout();
+ const started=await startCheckoutConfirmation(input);operations.push(started.verificationId);
+ expect(mocks.start.reference).toMatch(/^ST[0-9]{10}$/);
+ const collision=await prisma.order.create({data:{userId:actor.id,orderNumber:mocks.start.reference,subtotal:1,total:1}});
+ mocks.incoming=true;
+ const result=await confirmCheckoutStatus(started.verificationId);
+ expect(result.state).toBe('completed');
+ const order=await prisma.order.findFirstOrThrow({where:{userId:actor.id,id:{not:collision.id}}});
+ expect(order.orderNumber).toMatch(/^ST[0-9]{10}$/);expect(order.orderNumber).not.toBe(collision.orderNumber);
+ expect(await confirmCheckoutStatus(started.verificationId)).toEqual(result);
+ expect(await prisma.payment.count({where:{orderId:order.id}})).toBe(1);
+ expect((await prisma.inventory.findUniqueOrThrow({where:{variantId:sku.id}})).reserved).toBe(1);
+ expect((await prisma.storeVerification.findUniqueOrThrow({where:{id:started.verificationId}})).payload).toMatchObject({orderNumber:order.orderNumber,orderId:order.id});
+ // Simulate the post-commit/pre-response window: recovery cannot use the collided public reference.
+ await prisma.storeVerification.update({where:{id:started.verificationId},data:{state:'completing'}});
+ // Admin policy applies to new orders, not recovery of the order already committed.
+ await setPolicy({checkout:'otp',codEnabled:true,nonCodEnabled:false,requireLogin:true});
+ expect(await confirmCheckoutStatus(started.verificationId)).toEqual(result);
+ expect(await prisma.order.count({where:{userId:actor.id,id:{not:collision.id}}})).toBe(1);
+ expect(await prisma.payment.count({where:{orderId:order.id}})).toBe(1);
+ expect((await prisma.inventory.findUniqueOrThrow({where:{variantId:sku.id}})).reserved).toBe(1);
 });

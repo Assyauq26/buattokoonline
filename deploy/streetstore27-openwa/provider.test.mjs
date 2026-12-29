@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, normalize } from 'node:path';
 import { OpenWAProvider, classifyFailure } from './provider.mjs';
 
 async function fixture() {
@@ -99,7 +99,7 @@ test('SDK durable storage is explicitly placed under the private volume', async 
   f.provider.launch = async options => { received = options; return launch(options); };
   try {
     await f.provider.connect(); await f.provider.starting;
-    assert.equal(received.sessionDataPath, join(f.directory, 'sessions'));
+    assert.equal(normalize(received.sessionDataPath), join(f.directory, 'sessions'));
     assert.equal(received.sessionId, 'streetstore27');
     await f.provider.disconnect();
     await assert.rejects(readFile(join(f.directory, 'sessions', 'streetstore27.data.json')), { code: 'ENOENT' });

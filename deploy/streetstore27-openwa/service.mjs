@@ -88,7 +88,7 @@ export class WhatsAppService {
       const state = await this.provider.status();
       if (state.status === 'ready' && state.phone !== this.expectedPhone)
         return { status: 'failed', phone: null, expectedPhone: this.expectedPhone, senderEditable: true };
-      return { ...state, expectedPhone: this.expectedPhone, senderEditable: true, recoveryCheckoutVersion: 1, commerceVerificationVersion: 2 };
+      return { ...state, expectedPhone: this.expectedPhone, senderEditable: true, recoveryCheckoutVersion: 1, commerceVerificationVersion: 2, refundLinkVersion: 1, orderCodeVersion: 1 };
     }
     if (path === 'session/connect') {
       if (!this.expectedPhone) fail('phone_required');
@@ -118,7 +118,7 @@ export class WhatsAppService {
       const inbound = path === 'auth/activate';
       if (!phone(input.phone) || !secret(input.browserProof) || !['login','link','register','reset','account_link','checkout'].includes(input.purpose)) fail('invalid_request', 400);
       if (inbound && !['register','login','checkout'].includes(input.purpose)) fail('invalid_request', 400);
-      if (input.purpose === 'checkout' && (!/^ORD-[A-F0-9]{32}$/.test(input.reference || ''))) fail('invalid_request', 400);
+      if (input.purpose === 'checkout' && (!/^(?:ST[0-9]{10}|ORD-[A-F0-9]{32})$/.test(input.reference || ''))) fail('invalid_request', 400);
       if (input.phone === this.expectedPhone) fail('self_login_unavailable');
       if ((inbound ? this.get("SELECT id FROM challenges WHERE phone=? AND purpose=? AND reference=? AND created>?", input.phone, input.purpose, input.reference || '', now - 60000) : this.get("SELECT id FROM challenges WHERE phone=? AND transport='otp' AND created>?", input.phone, now - 60000))) fail('cooldown', 429);
       if (this.get('SELECT COUNT(*) AS n FROM challenges WHERE phone=? AND created>?', input.phone, now - 600000).n >= 3 ||
@@ -212,9 +212,13 @@ export class WhatsAppService {
     if (path === 'notifications/event') {
       if (!uuid(input.id) || !phone(input.phone) || !Number.isSafeInteger(input.revision) || input.revision <= 0 ||
           typeof input.orderId !== 'string' || !/^[\w.-]{1,100}$/.test(input.orderId) || !Object.hasOwn(states, input.type)) fail('invalid_request', 400);
+      if (input.refundUrl !== undefined && (input.type !== 'refund_pending' || typeof input.refundUrl !== 'string' ||
+          !input.refundUrl.startsWith(this.audience + '/refund/') ||
+          !/^\/refund\/[a-f0-9-]{36}#[a-f0-9]{64}$/.test(input.refundUrl.slice(this.audience.length)))) fail('invalid_refund_link', 400);
       const occurred = Date.parse(input.occurredAt);
       if (!Number.isFinite(occurred) || occurred > now + 30000 || occurred < now - 3600000) fail('expired_event');
-      const fingerprint = hash(JSON.stringify([input.orderId, input.revision, input.type, input.phone, input.occurredAt]));
+      const fingerprint = hash(JSON.stringify([input.orderId, input.revision, input.type, input.phone, input.occurredAt,
+        ...(input.refundUrl ? [input.refundUrl] : [])]));
       const previous = this.get('SELECT * FROM events WHERE id=?', input.id);
       if (previous) {
         if (previous.fingerprint !== fingerprint) fail('event_conflict');
@@ -237,10 +241,9 @@ export class WhatsAppService {
       const head = this.get('SELECT revision FROM events WHERE order_id=? ORDER BY revision DESC LIMIT 1', input.orderId);
       if (head && head.revision >= input.revision) return { state: 'superseded' };
       this.run('INSERT INTO events VALUES(?,?,?,?,?,?,?,?,NULL)', input.id, input.orderId, input.revision, input.type, input.phone, fingerprint, 'sending', now);
-      if (input.purpose === 'checkout') this.run('UPDATE challenges SET reference=? WHERE id=?', input.reference, id);
       try {
         const receipt = await this.provider.send(input.phone,
-          `StreetStore27\n${states[input.type]}\nPesanan: ${input.orderId}\nDetail: ${this.audience}/account/orders\nBalas STOP untuk berhenti menerima notifikasi pesanan.`);
+          `StreetStore27\n${states[input.type]}\nPesanan: ${input.orderId}\n${input.refundUrl ? `Isi rekening refund tanpa login: ${input.refundUrl}\nData rekening diperlukan; dana belum ditransfer.` : `Detail: ${this.audience}/account/orders`}\nBalas STOP untuk berhenti menerima notifikasi pesanan.`);
         if (!receipt) throw Error('missing_receipt');
         this.run("UPDATE events SET state='submitted', message_id=? WHERE id=?", String(receipt), input.id);
         return { state: 'submitted' };
@@ -266,7 +269,7 @@ export class WhatsAppService {
     // The active SDK session already pins the receiving account. A canonical
     // recipient PN, when supplied, must agree; an opaque recipient LID is not a PN.
     if (/^\d{8,15}@c\.us$/.test(message.to || '') && message.to !== this.expectedPhone.slice(1) + '@c.us') return;
-    const checkout = /^Halo Street\.id, Saya ingin mengonfirmasi pesanan "(ORD-[A-F0-9]{32})"\. Kode verifikasi "([A-F0-9]{8})"\.$/i.exec(body);
+    const checkout = /^Halo Street\.id, Saya ingin mengonfirmasi pesanan "(ST[0-9]{10}|ORD-[A-F0-9]{32})"\. Kode verifikasi "([A-F0-9]{8})"\.$/i.exec(body);
     if (checkout) {
       const reference = checkout[1].toUpperCase();
       const row = this.get("SELECT * FROM challenges WHERE phone=? AND purpose='checkout' AND reference=? AND transport='inbound' AND state='awaiting_inbound' AND expires>? ORDER BY created DESC LIMIT 1", sender, reference, this.now());

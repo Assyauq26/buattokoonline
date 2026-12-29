@@ -1382,6 +1382,11 @@ model OrderResolution {
   returnState String @default("NONE")
   returnTracking String?
   bankCipher String?
+  bankAccessHash String? @unique
+  bankAccessCipher String?
+  bankAccessExpiresAt DateTime?
+  bankAccessRevokedAt DateTime?
+  bankAccessRequestKey String?
   bankDigest String?
   stockRestored Boolean @default(false)
   revision Int @default(0)

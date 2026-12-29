@@ -1,3 +1,5 @@
+import { createNumberedOrder } from "@/modules/orders/order-number";
+import { checkoutOrderId } from "./order-identity";
 import { assertOrderPolicy, requireJntCod } from "./commerce-policy";
 import { readCommercePolicy, lockCommercePolicy } from "./commerce-settings";
 import { checkoutVerificationGuard } from "./verification-guard";
@@ -45,12 +47,6 @@ export interface ShippingChoice {
   service: string;
   cost: number;
   quoteToken?: string;
-}
-
-function genOrderNumber(): string {
-  const t = Date.now().toString(36).toUpperCase();
-  const r = Math.random().toString(36).slice(2, 6).toUpperCase();
-  return `ORD-${t}-${r}`;
 }
 
 /**
@@ -165,7 +161,7 @@ export async function createOrder(
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
   // Persist idempotency through the existing Order PK and transactional audit metadata.
   if (input.intentId) await readCheckoutIntent(input.intentId, userId, prisma, true);
-  const orderId = input.intentId ? `buy_${hash(`${userId}:${input.intentId}`).slice(0, 40)}` : input.requestId ? `chk_${hash(`${userId}:${input.requestId}`).slice(0, 40)}` : undefined;
+  const orderId = checkoutOrderId(userId, input);
   const requestDigest = hash(JSON.stringify({ paymentMethod: input.paymentMethod || "manual", ...(input.selectedIds ? { selectedIds: [...input.selectedIds].sort() } : {}), ...(input.intentId ? { intentId: input.intentId } : {}), ...(input.paymentEvidenceSourceId ? { paymentEvidenceSourceId: input.paymentEvidenceSourceId, codeConsent: input.codeConsent === true } : {}), address: Object.entries(input.address).sort(([a], [b]) => a.localeCompare(b)), shipping: { courier: input.shipping.courier, service: input.shipping.service }, bankAccountId: input.bankAccountId, couponCode: input.couponCode?.toUpperCase() || null, note: input.note || null, lines: checkoutSignature(confirmation.data), expectedQuote: acceptedQuote?.success ? acceptedQuote.data : null }));
   const replay = async (tx: Prisma.TransactionClient) => {
     if (!orderId) return null;
@@ -232,7 +228,6 @@ export async function createOrder(
   if (!acceptedQuote?.success) throw new HttpError("Konfirmasi total dan ongkir diperlukan.", 409);
   const shippingCost = selectedRate.cost;
 
-  const orderNumber = verifiedOrderNumber || genOrderNumber();
   const expiresAt = isCod ? null : new Date(Date.now() + (isMidtrans ? MIDTRANS_WINDOW_MS : gopay ? CHECKOUT_WINDOW_MS : 24 * 60 * 60 * 1000));
 
   const result = await prisma.$transaction(async (tx) => {
@@ -304,10 +299,8 @@ export async function createOrder(
     if (isMidtrans && total < 1) throw new HttpError("Midtrans memerlukan total pembayaran lebih dari Rp0. Periksa diskon atau pilih metode lain.", 422);
     if (gopay && (total < 1 || total > MAX_BASE_AMOUNT)) throw new HttpError("Total di luar rentang QRIS GoPay.", 422);
     const payableTotal = total;
-    const created = await tx.order.create({
-      data: {
+    const created = await createNumberedOrder(tx, {
         ...(orderId ? { id: orderId } : {}),
-        orderNumber,
         userId,
         status: isCod ? "PROCESSING" : "PENDING_PAYMENT",
         paymentStatus: "PENDING_PAYMENT",
@@ -340,8 +333,7 @@ export async function createOrder(
         history: {
           create: { toStatus: isCod ? "PROCESSING" : "PENDING_PAYMENT", note: isCod ? "Order COD dibuat; belum lunas" : "Order dibuat", createdBy: userId },
         },
-      },
-    });
+    }, verifiedOrderNumber);
 
     for (const line of [...current.lines].sort((a, b) => a.variantId.localeCompare(b.variantId))) {
       await reserveStock(tx, line.variantId, line.quantity, created.orderNumber);
@@ -377,7 +369,7 @@ export async function createOrder(
     }
 
     await writeAudit(
-      { userId, action: "order.create", entity: "Order", entityId: created.id, meta: { orderNumber, total: payableTotal, requestDigest } },
+      { userId, action: "order.create", entity: "Order", entityId: created.id, meta: { orderNumber: created.orderNumber, total: payableTotal, requestDigest } },
       tx,
     );
     return { order: created, created: true };
@@ -388,7 +380,7 @@ export async function createOrder(
   // Build payment instruction via provider abstraction (manual MVP).
   const provider = getPaymentProvider("manual");
   if(bank) await provider.createPayment({
-    orderNumber,
+    orderNumber: order.orderNumber,
     amount: order.total,
     bankAccount: {
       bankName: bank.bankName,

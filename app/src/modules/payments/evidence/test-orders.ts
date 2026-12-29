@@ -1,4 +1,5 @@
 import "server-only";
+import { createNumberedOrder } from "@/modules/orders/order-number";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -48,12 +49,12 @@ export async function createBluTestOrder(actorId: string, raw: unknown) {
     const attempt = await allocateNewAttempt(tx, {
       sourceId: source.id, baseAmount: input.baseAmount, windowMinutes: input.windowMinutes,
     }, async (payable, expiresAt) => {
-      const order = await tx.order.create({ data: {
-        id, orderNumber: `BLU-TEST-${input.requestId.toUpperCase()}`, userId: actorId,
+      const order = await createNumberedOrder(tx, {
+        id, userId: actorId,
         subtotal: payable, total: payable, shippingCost: 0, discount: 0, expiresAt,
         note: "UJI TRANSFER BLU — tanpa barang, tanpa pengiriman, tidak boleh dilunasi. Dana hanya diperiksa di rekening sendiri.",
         history: { create: { toStatus: "PENDING_PAYMENT", createdBy: actorId, note: "Uji transfer blu diterbitkan; bukan penjualan barang." } },
-      } });
+      });
       return tx.payment.create({ data: { orderId: order.id, provider: "manual", method: BLU_TEST_METHOD,
         amount: payable, bankAccountId: bank.id }, include: { order: true } });
     }, now);

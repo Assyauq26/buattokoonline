@@ -11,7 +11,8 @@ it("passes local OpenWA protocol, OTP, connection and outbox regressions", () =>
   });
   expect(output).toMatch(/fail 0/);
 });
-it("prepares private VPS configuration without modifying the application runtime", () => {
+// VPS ownership/symlink checks require POSIX; keep them mandatory in Linux CI.
+it.skipIf(process.platform === "win32")("prepares private VPS configuration without modifying the application runtime", () => {
   execFileSync("python3", ["-m", "unittest", "discover", "-s", ".", "-p", "test_*.py"], {
     cwd, encoding: "utf8", timeout: 10000,
   });

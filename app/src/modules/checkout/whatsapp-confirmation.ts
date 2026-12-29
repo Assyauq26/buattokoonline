@@ -1,3 +1,5 @@
+import { generateOrderNumber } from "@/modules/orders/order-number";
+import { checkoutOrderId } from "./order-identity";
 import "server-only";
 import { assertOrderPolicy, assertVerificationMethod, type VerificationMethod } from "./commerce-policy";
 import { readCommercePolicy, requireCommerceCapabilities } from "./commerce-settings";
@@ -44,7 +46,7 @@ export async function startCheckoutConfirmation(input: Input, method: Verificati
   if (JSON.stringify(input).length > 64000) throw new HttpError("Data checkout terlalu besar.", 413);
   const phone = normalizeRegistrationPhone(input.address.phone);
   await enforceAuthRateLimit("registerConfirm", "checkout-start:" + actor.id);
-  await requireWaOperationService();
+  await requireWaOperationService("orderCode");
   const existing = await prisma.storeVerification.findUnique({ where: { id } });
   if (existing) {
     const { row } = await readOperation("checkout", id);
@@ -53,7 +55,7 @@ export async function startCheckoutConfirmation(input: Input, method: Verificati
   }
   // Validate the exact displayed cart/quote before asking the customer to send a message.
   await currentQuote(actor.id, input);
-  const proof = newBrowserProof(), orderNumber = "ORD-" + id.replaceAll("-", "").toUpperCase();
+  const proof = newBrowserProof(), orderNumber = generateOrderNumber();
   const saved = { method, input, inputHash: checkoutPayloadHash(input), orderNumber, message: "", whatsappUrl: "" };
   await prisma.storeVerification.create({ data: { id, purpose: "checkout", state: "starting", phone, userId: actor.id,
     browserHash: proofHash(proof), expiresAt: new Date(Date.now() + 600000), payload: JSON.parse(JSON.stringify(saved)) } });
@@ -87,6 +89,15 @@ export async function confirmCheckoutStatus(id: string, code?: string) {
   if (result.state === "completed") return result;
   const { row, proof, saved } = result;
   if (!row || !saved || !proof || !row.userId) throw invalidOperation();
+  // Browser/owner proof was checked by readCheckoutConfirmation. Recover only
+  // an order that already committed before applying policy to new checkouts.
+  if (row.state === "completing") {
+    const existing = await prisma.order.findFirst({ where: { id: checkoutOrderId(row.userId, saved.input), userId: row.userId } });
+    if (existing) {
+      await prisma.storeVerification.update({ where: { id }, data: { state: "completed", expiresAt: new Date(Date.now() + 7 * 86400_000), payload: JSON.parse(JSON.stringify({ ...saved, orderNumber: existing.orderNumber, orderId: existing.id })) } });
+      return { state: "completed", paymentUrl: "/checkout/payment/" + existing.id };
+    }
+  }
   const method = saved.method || "message";
   assertVerificationMethod(await readCommercePolicy(), "checkout", method);
   if (row.state === "pending") {
@@ -107,10 +118,7 @@ export async function confirmCheckoutStatus(id: string, code?: string) {
     }
   } else if (row.state !== "verified" && row.state !== "completing") return { state: "processing" };
   if (row.state === "completing") {
-    const existing = await prisma.order.findFirst({ where: { orderNumber: saved.orderNumber, userId: row.userId } });
-    if (!existing) return { state: "processing" };
-    await prisma.storeVerification.update({ where: { id }, data: { state: "completed", expiresAt: new Date(Date.now() + 7 * 86400_000), payload: JSON.parse(JSON.stringify({ ...saved, orderId: existing.id })) } });
-    return { state: "completed", paymentUrl: "/checkout/payment/" + existing.id };
+    return { state: "processing" };
   }
   const claimed = await prisma.storeVerification.updateMany({ where: { id, state: "verified", expiresAt: { gt: new Date() } }, data: { state: "completing" } });
   if (claimed.count !== 1) return { state: "processing" };
@@ -122,14 +130,14 @@ export async function confirmCheckoutStatus(id: string, code?: string) {
     const { createOrder } = await import("./checkout.service");
     const order = await createOrder(row.userId, input, id);
     await prisma.storeVerification.update({ where: { id }, data: { state: "completed", expiresAt: new Date(Date.now() + 7 * 86400_000),
-      payload: JSON.parse(JSON.stringify({ ...fresh, orderId: order.id })) } });
+      payload: JSON.parse(JSON.stringify({ ...fresh, orderNumber: order.orderNumber, orderId: order.id })) } });
     await setOperationCookie("checkout", id, proof, 7 * 86400);
     return { state: "completed", paymentUrl: "/checkout/payment/" + order.id };
   } catch (error) {
     // An instruction-provider timeout can happen after the order transaction commits.
-    const existing = await prisma.order.findFirst({ where: { orderNumber: saved.orderNumber, userId: row.userId } });
+    const existing = await prisma.order.findFirst({ where: { id: checkoutOrderId(row.userId, saved.input), userId: row.userId } });
     if (existing) {
-      await prisma.storeVerification.update({ where: { id }, data: { state: "completed", expiresAt: new Date(Date.now() + 7 * 86400_000), payload: JSON.parse(JSON.stringify({ ...saved, orderId: existing.id })) } });
+      await prisma.storeVerification.update({ where: { id }, data: { state: "completed", expiresAt: new Date(Date.now() + 7 * 86400_000), payload: JSON.parse(JSON.stringify({ ...saved, orderNumber: existing.orderNumber, orderId: existing.id })) } });
       return { state: "completed", paymentUrl: "/checkout/payment/" + existing.id };
     }
     await prisma.storeVerification.update({ where: { id }, data: { state: "failed" } }); throw error;
