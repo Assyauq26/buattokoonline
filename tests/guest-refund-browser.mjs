@@ -99,11 +99,15 @@ try {
     await sellerPage.goto(`${origin}/admin/orders?q=${encodeURIComponent(run.slice(0, 8))}`);
     const card = sellerPage.getByTestId("admin-order-" + orders[1].orderNumber);await card.waitFor();
     const boxes = await Promise.all([card.locator("header").boundingBox(), card.locator(".compact-products").boundingBox()]);
-    assert(boxes[0].y + boxes[0].height <= boxes[1].y + 1, "Order code overlaps products");
+    const [header, products] = boxes;
+    const overlaps = header.x < products.x + products.width && header.x + header.width > products.x &&
+      header.y < products.y + products.height && header.y + header.height > products.y;
+    assert.equal(overlaps, false, "Order code overlaps products");
+    assert.equal(await card.locator("header").evaluate(el => el.scrollWidth > el.clientWidth + 1), false, "Long code escapes header");
     assert.equal(await sellerPage.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
     await sellerPage.screenshot({ path: resolve(out, `seller-legacy-${width}.png`), fullPage: true });
   }
-  checks.push("seller legacy long code stays above product at 360/1440; no horizontal overflow");
+  checks.push("seller legacy long code stays in its own area at 360/1440 without overlapping products or horizontal overflow");
   writeFileSync(resolve(out, "result.json"), JSON.stringify({ checks }, null, 2));
   console.log(JSON.stringify({ passed: checks.length, checks }, null, 2));
 } finally {

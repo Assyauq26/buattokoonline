@@ -159,7 +159,7 @@ Pesanan lama tidak ditulis ulang. Pencarian seller/customer, detail, payment,
 refund, notifikasi, invoice dan label menggunakan field `orderNumber` yang sama.
 URL order memakai PK yang sama. Referensi callback/webhook/payment attempt,
 invoice GoPay, dan `JntShipmentRequest.externalOrderId` yang sudah tersimpan tidak
-diubah. Header daftar seller membungkus kode panjang di barisnya sendiri;
+diubah. Header daftar seller membungkus kode panjang di areanya sendiri;
 thumbnail tidak menyusut dan konten mobile tidak bertumpuk dengan kode.
 
 ## Verifikasi lokal
@@ -177,7 +177,8 @@ npm run db:migrate
 npm run typecheck
 npm run lint
 npm test
-# TEST_DATABASE_ENABLED=yes, MANAGEMENT_TEST_DATABASE_URL=target lokal guarded
+# TEST_DATABASE_ENABLED=yes, STORE_DATABASE_TEST_ROUTING=yes
+# MANAGEMENT_TEST_DATABASE_URL dan PAYMENT_EVIDENCE_TEST_DATABASE_URL: target lokal guarded
 npm test -- tests/database/order-resolution.test.ts tests/database/wa-recovery-guest.test.ts tests/database/whatsapp-outbox.test.ts tests/database/jnt-cancellation.test.ts
 npm run build
 cd ..
@@ -220,5 +221,40 @@ sudah dibagikan, walaupun data rekening/order tetap tersimpan.
 
 ## Catatan validasi
 
-Hasil eksekusi akhir diperbarui setelah pemeriksaan selesai. Seluruh penggunaan
-database, browser dan provider pada pengujian menggunakan fixture lokal/mock.
+Validasi lokal pada 29 Desember 2026, Windows, app Node 22.23.4 dan PostgreSQL
+16.13 disposable:
+
+- Migration seluruh 41 direktori berhasil diterapkan pada database baru lokal;
+  produksi tidak diakses.
+- `npm run typecheck` lulus. `npm run lint` lulus, 0 error dan 49 warning existing.
+- `npm test`: **1.021 passed, 6 skipped**, 138 file (137 passed, 1 skipped).
+  Satu skip platform adalah wrapper persiapan VPS Python: `os.chown`/semantik
+  symlink POSIX tidak tersedia di Windows; tes tersebut tetap wajib di Linux CI.
+- Enam suite integrasi PostgreSQL: **102/102 passed** — order-resolution,
+  wa-recovery-guest (termasuk regresi lock PR #87), whatsapp-outbox,
+  jnt-cancellation, streetstore-gopay dan blu-transfer-test.
+- Protokol OpenWA mandiri pada Node 24.22.1: **42/42 passed**; wrapper Node 22
+  juga menjalankan service + provider dengan sukses dalam suite unit.
+- `npm run build` lulus; build produksi Next.js diulang setelah perubahan akhir
+  dan lulus, termasuk validasi tipe. Peringatan Tailwind cubic-bezier yang sudah
+  ada tidak menghalangi build.
+- `node tests/repository-boundary.mjs` lulus (1.386 path pada commit implementasi).
+- `node tests/guest-refund-browser.mjs` lulus pada build produksi akhir: kode ST
+  dan kode historis panjang, browser/perangkat baru tanpa cookie, form 360/1440,
+  receipt rekening tanpa klaim transfer, submit identik satu event, seller dapat
+  membaca rekening, token ditolak sesudah penguncian transfer, akses API seller
+  oleh tamu ditolak 401, tanpa request pihak ketiga, header no-store/noindex dan
+  no-referrer, serta tidak ada overlap/overflow kode terhadap produk. Enam
+  screenshot sintetis dan `result.json` ada di `output/guest-refund-browser/`.
+  Workflow management kini menjalankan skrip ini dan mengunggah buktinya.
+
+Tidak ada panggilan provider nyata pada tes. Gateway, WhatsApp dan J&T menggunakan
+mock; browser memakai server produksi lokal dengan notifikasi dinonaktifkan.
+CI Linux penuh untuk commit implementasi `57d36bb` **lulus**, termasuk suite
+aplikasi/keamanan/database lengkap, relay, upgrade/restore, build produksi,
+browser existing, PDF/barcode, dan tes POSIX VPS. Bukti:
+[Management verification #155](https://github.com/Assyauq26/buattokoonline/actions/runs/52497617532).
+Commit penutup merapikan layout desktop, menambahkan eksekusi browser refund baru
+ke workflow, dan memperbarui handover; periksa CI pada SHA terbaru sebelum merge.
+PR review: [#88](https://github.com/Assyauq26/buattokoonline/pull/88), tetap draft
+karena ditumpuk pada PR #87 yang belum merge.

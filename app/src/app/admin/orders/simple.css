@@ -531,6 +531,10 @@
 .compact-order > header { flex-wrap: wrap; }
 .compact-order > header > a { flex: 1 1 180px; white-space: normal; overflow-wrap: anywhere; }
 .compact-order > header > time { flex: 0 0 auto; }
+@media (min-width: 1100px) {
+  .compact-order > header { flex-wrap: nowrap; }
+  .compact-order > header > a { flex: 0 1 auto; max-width: 100%; }
+}
 .compact-products, .compact-total, .compact-action { min-width: 0; }
 .compact-thumbnails { flex-shrink: 0; }
 .refund-link-control { display: grid; gap: 12px; margin-top: 16px; }
