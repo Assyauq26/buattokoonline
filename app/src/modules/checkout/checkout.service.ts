@@ -146,7 +146,7 @@ export async function createOrder(
   },
   verificationId?: string,
 ) {
-  const verifiedOrderNumber = await checkoutVerificationGuard(userId, input, verificationId);
+  const verifiedOrderNumber = await checkoutVerificationGuard(userId, input, verificationId, prisma, { checkPolicy: false });
   if (input.intentId && input.selectedIds) throw new HttpError("Pilih satu sumber checkout.", 422);
   if (input.paymentMethod !== undefined && !["manual", "midtrans", "streetstore_gopay", "cod"].includes(input.paymentMethod))
     throw new HttpError("Metode pembayaran tidak didukung", 422);
@@ -238,7 +238,7 @@ export async function createOrder(
   const result = await prisma.$transaction(async (tx) => {
     if (verificationId) {
       await tx.$queryRaw`SELECT id FROM "StoreVerification" WHERE id=${verificationId} FOR UPDATE`;
-      await checkoutVerificationGuard(userId, input, verificationId, tx);
+      await checkoutVerificationGuard(userId, input, verificationId, tx, { checkPolicy: false });
     }
     await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR SHARE`);
     if (!await tx.user.findFirst({ where: { id: userId, isActive: true, deletedAt: null }, select: { id: true } })) throw new HttpError("Akun tidak aktif. Silakan login kembali.", 401);
@@ -255,6 +255,9 @@ export async function createOrder(
     const processed = await replay(tx);
     if (processed) return { order: processed, created: false };
     await lockCommercePolicy(tx);
+    // Policy may have changed while waiting for the admin settings lock.
+    // Successful replays above remain valid even when new checkouts are disabled.
+    await checkoutVerificationGuard(userId, input, verificationId, tx);
     assertOrderPolicy(await readCommercePolicy(tx), userId, input.paymentMethod || "manual");
     // Catalog locks match product management's Product -> Variant -> Inventory order.
     const productIds = [...new Set(cartView.lines.map(line => line.product.id))].sort();

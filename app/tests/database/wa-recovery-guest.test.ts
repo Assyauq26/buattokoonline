@@ -4,7 +4,11 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 vi.mock("server-only", () => ({}));
 const mocks = vi.hoisted(() => ({ jar: new Map<string,string>(), current: null as any,
-  relay: vi.fn(), session: vi.fn(), start: null as any, incoming: false }));
+  relay: vi.fn(), session: vi.fn(), start: null as any, incoming: false, policyLockReached: null as null | (() => void) }));
+vi.mock("@/modules/checkout/commerce-settings", async original => {
+ const actual = await original<typeof import("@/modules/checkout/commerce-settings")>();
+ return { ...actual, lockCommercePolicy: async (...args: Parameters<typeof actual.lockCommercePolicy>) => { mocks.policyLockReached?.(); return actual.lockCommercePolicy(...args); } };
+});
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: (key:string) => ({ value:mocks.jar.get(key) }),
   set: (key:string,value:string) => mocks.jar.set(key,value) }) }));
 vi.mock("@/lib/auth/session", () => ({ getCurrentUser: async()=>mocks.current, createSession:mocks.session }));
@@ -22,7 +26,7 @@ if(!["127.0.0.1","localhost"].includes(url.hostname)||url.pathname!=="/managemen
 const users:string[]=[], operations:string[]=[];let roleId:string, phone:string;
 beforeAll(async()=>{roleId=(await prisma.role.upsert({where:{name:"Customer"},update:{},create:{name:"Customer",label:"Customer"}})).id;});
 beforeEach(()=>{
- mocks.jar.clear();mocks.current=null;mocks.incoming=false;vi.clearAllMocks();
+ mocks.policyLockReached=null; mocks.jar.clear();mocks.current=null;mocks.incoming=false;vi.clearAllMocks();
  vi.stubEnv("STORE_WHATSAPP_RECOVERY_CHECKOUT_ENABLED","1");vi.stubEnv("STORE_WHATSAPP_TENANT_ID","11111111-1111-4111-8111-111111111111");vi.stubEnv("APP_ORIGIN","https://store.example.test");
  vi.stubEnv("JWT_SECRET","isolated-wa-checkout-key-at-least-32-characters");
  phone="+628"+randomInt(100000000,999999999);
@@ -315,4 +319,47 @@ it('COD rejects stale coupon totals and preserves stock when a capped coupon cha
  const {actor:other,input:otherInput}=await guestCheckout();vi.stubEnv('STORE_WHATSAPP_RECOVERY_CHECKOUT_ENABLED','0');
  await expect(createOrder(other.id,{...otherInput,paymentMethod:'cod',couponCode:coupon.code,expectedQuote:request.expectedQuote})).rejects.toThrow();
  await prisma.coupon.delete({where:{id:coupon.id}});
+});
+
+import { lockCommercePolicy } from '@/modules/checkout/commerce-settings';
+import { checkoutPayloadHash } from '@/modules/checkout/verification-contract';
+it.each(['otp', 'both'] as const)('rechecks the latest checkout mode %s after waiting for the admin policy lock', async checkout => {
+ const { actor, sku, input } = await guestCheckout();
+ await setPolicy({ checkout: 'message' });
+ const id = randomUUID(); operations.push(id);
+ await prisma.storeVerification.create({ data: { id, purpose: 'checkout', userId: actor.id, phone,
+   browserHash: 'fixture', state: 'completing', expiresAt: new Date(Date.now()+600000),
+   payload: { method: 'message', inputHash: checkoutPayloadHash(input), orderNumber: 'ORD-'+id.replaceAll('-', '').toUpperCase() } } });
+ let adminReady!: () => void, checkoutWaiting!: () => void;
+ const ready = new Promise<void>(r => { adminReady = r; });
+ const waiting = new Promise<void>(r => { checkoutWaiting = r; });
+ // The admin holds the real PostgreSQL advisory lock before checkout's early checks.
+ const admin = prisma.$transaction(async tx => {
+   await lockCommercePolicy(tx); adminReady();
+   await waiting;
+   await tx.commerceSetting.update({ where: { id: 1 }, data: { policy: { ...defaultCommercePolicy, checkout } } });
+ });
+ await ready;
+ mocks.policyLockReached = checkoutWaiting;
+ const completing = createOrder(actor.id, input, id);
+ const outcome = await Promise.allSettled([admin, completing]);
+ mocks.policyLockReached = null;
+ expect(outcome[0].status).toBe('fulfilled');
+ if (checkout === 'otp') {
+   expect(outcome[1].status).toBe('rejected');
+   expect((outcome[1] as PromiseRejectedResult).reason.message).toMatch(/Metode verifikasi/);
+   expect(await prisma.order.count({ where: { userId: actor.id } })).toBe(0);
+   expect(await prisma.payment.count({ where: { order: { userId: actor.id } } })).toBe(0);
+   expect((await prisma.inventory.findUniqueOrThrow({ where: { variantId: sku.id } })).reserved).toBe(0);
+   expect(await prisma.cartItem.count({ where: { cart: { userId: actor.id } } })).toBe(1);
+ } else {
+   expect(outcome[1].status).toBe('fulfilled');
+   const order = (outcome[1] as PromiseFulfilledResult<Awaited<ReturnType<typeof createOrder>>>).value;
+   await setPolicy({ checkout: 'otp', codEnabled: true, nonCodEnabled: false, requireLogin: true });
+   expect((await createOrder(actor.id, input, id)).id).toBe(order.id);
+   expect(await prisma.order.count({ where: { userId: actor.id } })).toBe(1);
+   expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(1);
+   expect((await prisma.inventory.findUniqueOrThrow({ where: { variantId: sku.id } })).reserved).toBe(1);
+   await expect(createOrder(actor.id, { ...input, note: 'changed payload' }, id)).rejects.toThrow();
+ }
 });

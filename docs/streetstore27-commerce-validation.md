@@ -25,3 +25,11 @@ UI diuji dengan jsdom: metode pembayaran yang tersedia, selector mode WA, login 
 Seluruh provider WA, kurir dan pembayaran dalam tes merupakan mock. Tidak mengirim OTP/pesan ke pelanggan nyata, tidak memanggil transaksi GoPay/J&T production, tidak mengaktifkan COD production, tidak membangun image pada VPS, dan tidak mengklaim pairing/settlement production telah terbukti.
 
 Probe `/api/v1/health` publik memberikan HTTP 200/status ok tanpa source SHA. Identitas image/container dan SHA runtime produksi masih harus diverifikasi operator sebelum rilis. Tidak ada workflow image atau deployment produksi yang dipicu dalam sesi ini. PR/CI GitHub merupakan pemeriksaan terpisah dari hasil lokal ini.
+
+## Regresi race kebijakan checkout — PR #87
+
+Validasi proof (browser-owned operation/purpose/user/payload/expiry) tetap dilakukan sebelum pencarian replay. Pemeriksaan mode saat ini ditunda sampai sesudah `lockCommercePolicy(tx)` didapat. Guard dipanggil ulang memakai transaction client yang sama sebelum order, payment, stok atau keranjang dimutasi. Replay yang cocok dikembalikan sebelum enforcement kebijakan baru; proof/payload berbeda tetap ditolak.
+
+Tes memakai dua transaksi PostgreSQL: admin memegang advisory lock, checkout melewati validasi awal dan mencapai lock, lalu admin menyimpan mode baru dan commit. Perubahan pesan → OTP menggagalkan pembuatan order tanpa efek stok/payment/cart; perubahan pesan → keduanya tetap mengizinkan pesan. Setelah sukses, perubahan mode/pembayaran/login tidak menduplikasi atau menghalangi replay order tersebut.
+
+Hasil pemeriksaan perbaikan: 23 tes database recovery/guest/commerce lulus; 9 unit test guard/confirmation lulus; typecheck Node 22 lulus. Lint src dijalankan terpisah. Kontrol negatif dengan menghilangkan pemanggilan guard setelah lock membuat tes pesan → OTP gagal sebagaimana diharapkan, lalu kode perbaikan dipulihkan dan suite database diluluskan. Database disposable PostgreSQL 19.0 dan provider mock; tidak ada perubahan produksi atau transaksi/pesan nyata.
