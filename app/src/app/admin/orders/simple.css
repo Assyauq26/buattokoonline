@@ -526,3 +526,12 @@
 
 .simple-detail details[open] > summary::after { transform: rotate(225deg); }
 .simple-detail summary::-webkit-details-marker { display: none; }
+
+/* Long historical codes must remain inside their own header row. */
+.compact-order > header { flex-wrap: wrap; }
+.compact-order > header > a { flex: 1 1 180px; white-space: normal; overflow-wrap: anywhere; }
+.compact-order > header > time { flex: 0 0 auto; }
+.compact-products, .compact-total, .compact-action { min-width: 0; }
+.compact-thumbnails { flex-shrink: 0; }
+.refund-link-control { display: grid; gap: 12px; margin-top: 16px; }
+.refund-link-control input { max-width: 100%; width: 100%; min-width: 0; }

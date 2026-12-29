@@ -17,11 +17,11 @@ export { waOperationsEnabled } from "./operation-config";
 export function requireWaOperations() {
   if (!waOperationsEnabled()) throw new HttpError("Fitur verifikasi WhatsApp belum tersedia.", 503);
 }
-export async function requireWaOperationService() {
+export async function requireWaOperationService(capability?: "orderCode") {
   requireWaOperations();
   if (!whatsappEnabled()) throw new HttpError("WhatsApp toko belum tersedia. Silakan coba beberapa saat lagi.", 503);
-  const status = await whatsappRelay<{ status?: string; recoveryCheckoutVersion?: number }>("session/status", {});
-  if (status.status !== "ready" || status.recoveryCheckoutVersion !== 1 ||
+  const status = await whatsappRelay<{ status?: string; recoveryCheckoutVersion?: number; orderCodeVersion?: number }>("session/status", {});
+  if (status.status !== "ready" || status.recoveryCheckoutVersion !== 1 || (capability === "orderCode" && status.orderCodeVersion !== 1) ||
       !/^[a-f0-9-]{36}$/i.test(whatsappInstallationScope() || ""))
     throw new HttpError("WhatsApp toko belum tersedia. Silakan coba beberapa saat lagi.", 503);
 }

@@ -3,9 +3,10 @@ import {
   handoverJntPackage,
 } from "@/modules/shipping/jnt-fulfillment.service";
 import { syncJntTracking } from "@/modules/shipping/jnt-tracking.service";
-import { randomUUID, randomBytes } from "node:crypto";
+import { randomUUID, randomBytes, randomInt } from "node:crypto";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 const carrier = vi.hoisted(() => ({ create: vi.fn(), track: vi.fn() }));
 vi.mock(
   "@/infrastructure/shipping/jnt/official-transport",
@@ -49,6 +50,9 @@ import { prisma } from "@/lib/prisma";
 import { deleteManagedProduct } from "@/modules/catalog/product-delete.service";
 import { ALL_PERMISSIONS } from "@/lib/auth/permissions";
 import {
+  manageRefundAccess,
+  readRefundAccess,
+  submitRefundAccess,
   requestResolution,
   commandResolution,
   resolutionView,
@@ -966,4 +970,129 @@ it("customer cancellation filtering, counts and pagination run across the entire
   });
   expect(last.page).toBe(3);
   expect(last.orders).toHaveLength(2);
+});
+
+// Guest capability regression tests use the actual route/service and isolated PG.
+import { POST as guestRefundPost } from "@/app/api/v1/refund-access/route";
+import { createNumberedOrder } from "@/modules/orders/order-number";
+const guestBank = { bank: "Synthetic Bank", holder: "Synthetic Guest", number: "001234567890" };
+async function guestCase() {
+  process.env.APP_ORIGIN = "https://store.example.test";
+  const o = await fixture();
+  const guest = await prisma.user.create({ data: { id: "guest_" + randomUUID(), name: "Synthetic Guest", email: randomUUID() + "@guest.invalid", passwordHash: "disabled" } });
+  await prisma.order.update({ where: { id: o.id }, data: { userId: guest.id } });
+  const c = await request(o.id);
+  await command(c.id, o.id, "confirm-cancel");
+  const link = await manageRefundAccess(c.id, staff, { action: "issue", requestId: randomUUID() });
+  return { o: { ...o, userId: guest.id }, c, token: new URL(link.url!).hash.slice(1), link };
+}
+it("guest can read without cookies on another browser and submit exactly one bank event", async () => {
+  const { o, c, token } = await guestCase();
+  const revision = (await readRefundAccess(c.id, token)).revision;
+  const stored = await prisma.orderResolution.findUniqueOrThrow({ where: { id: c.id } });
+  expect(stored.bankAccessHash).not.toBe(token);
+  expect(JSON.stringify(stored)).not.toContain(token);
+  for (let n = 0; n < 2; n++) {
+    const response = await guestRefundPost(new Request("https://store.example.test/api/v1/refund-access", {
+      method: "POST", headers: { origin: "https://store.example.test", "Content-Type": "application/json" },
+      body: JSON.stringify({ id: c.id, token, operation: "read" }),
+    }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    const body = await response.json();
+    expect(Object.keys(body.data).sort()).toEqual(["amount", "hasBank", "orderNumber", "revision"]);
+  }
+  const responses = await Promise.all([0, 1].map(() => guestRefundPost(new Request("https://store.example.test/api/v1/refund-access", {
+    method: "POST", headers: { origin: "https://store.example.test", "Content-Type": "application/json" },
+    body: JSON.stringify({ id: c.id, token, operation: "bank", data: { revision, bank: guestBank } }),
+  }))));
+  expect(responses.map(r => r.status)).toEqual([200, 200]);
+  expect(await prisma.orderResolutionEvent.count({ where: { resolutionId: c.id, action: "bank" } })).toBe(1);
+  expect((await view(o.id)).cases[0].bank).toEqual(guestBank);
+  expect((await view(o.id)).cases[0].state).toBe("READY");
+  expect(await prisma.resolutionTransfer.count({ where: { resolutionId: c.id } })).toBe(0);
+  expect((await prisma.payment.findUniqueOrThrow({ where: { orderId: o.id } })).status).toBe("PAID");
+  await expect(manageRefundAccess(c.id, buyer, { action: "issue", requestId: randomUUID() })).rejects.toMatchObject({ status: 403 });
+  await expect(resolutionView(o.id, other)).rejects.toMatchObject({ status: 404 });
+});
+it("rejects wrong, cross-case, expired, revoked tokens and replayed rotation with changed action", async () => {
+  const a = await guestCase(), b = await guestCase();
+  await expect(readRefundAccess(a.c.id, "0".repeat(64))).rejects.toMatchObject({ status: 404 });
+  await expect(readRefundAccess(b.c.id, a.token)).rejects.toMatchObject({ status: 404 });
+  await expect(readRefundAccess(randomUUID(), a.token)).rejects.toMatchObject({ status: 404 });
+  await prisma.orderResolution.update({ where: { id: a.c.id }, data: { bankAccessExpiresAt: new Date(0) } });
+  await expect(readRefundAccess(a.c.id, a.token)).rejects.toMatchObject({ status: 410 });
+  const requestId = randomUUID();
+  const first = await manageRefundAccess(a.c.id, staff, { action: "issue", requestId });
+  expect(await manageRefundAccess(a.c.id, staff, { action: "issue", requestId })).toEqual(first);
+  await expect(manageRefundAccess(a.c.id, staff, { action: "revoke", requestId })).rejects.toMatchObject({ status: 409 });
+  await expect(readRefundAccess(a.c.id, a.token)).rejects.toMatchObject({ status: 404 });
+  const newToken = new URL(first.url!).hash.slice(1);
+  await manageRefundAccess(a.c.id, staff, { action: "revoke", requestId: randomUUID() });
+  await expect(readRefundAccess(a.c.id, newToken)).rejects.toMatchObject({ status: 410 });
+  await expect(manageRefundAccess(a.c.id, staff, { action: "issue", requestId })).rejects.toMatchObject({ status: 409 });
+  await expect(readRefundAccess(a.c.id, newToken)).rejects.toMatchObject({ status: 410 });
+});
+it("validates bank strings and rejects extra fields/operations even with a valid capability", async () => {
+  const { c, token } = await guestCase(), v = await readRefundAccess(c.id, token);
+  for (const bank of [{ ...guestBank, number: 123456 }, { ...guestBank, number: "abcde" }, { ...guestBank, number: "1".repeat(31) }])
+    await expect(submitRefundAccess(c.id, token, { revision: v.revision, bank })).rejects.toThrow();
+  for (const extra of [{ amount: 1 }, { orderId: randomUUID() }, { state: "RECEIVED" }])
+    await expect(submitRefundAccess(c.id, token, { revision: v.revision, bank: guestBank, ...extra })).rejects.toThrow();
+  for (const [operation, origin, expected] of [["confirm-cancel", "https://store.example.test", 422], ["read", "https://evil.example.test", 403]] as const) {
+    const response = await guestRefundPost(new Request("https://store.example.test/api/v1/refund-access", { method: "POST",
+      headers: { origin, "Content-Type": "application/json" }, body: JSON.stringify({ id: c.id, token, operation }) }));
+    expect(response.status).toBe(expected);
+  }
+});
+it("serializes a guest bank edit against seller transfer locking and rejects closed links", async () => {
+  const { o, c, token } = await guestCase(), v = await readRefundAccess(c.id, token);
+  const saved = await submitRefundAccess(c.id, token, { revision: v.revision, bank: guestBank });
+  const attempts = await Promise.allSettled([
+    commandResolution(c.id, staff, { action: "prepare-transfer", revision: saved.revision, attested: true }),
+    submitRefundAccess(c.id, token, { revision: saved.revision, bank: { ...guestBank, number: "0099999999" } }),
+  ]);
+  expect(attempts.filter(r => r.status === "fulfilled")).toHaveLength(1);
+  if (attempts[0].status === "fulfilled") expect((await view(o.id)).cases[0].bank).toEqual(guestBank);
+  else await command(c.id, o.id, "prepare-transfer", { attested: true });
+  await expect(readRefundAccess(c.id, token)).rejects.toMatchObject({ status: 409 });
+  await expect(submitRefundAccess(c.id, token, { revision: saved.revision, bank: guestBank })).rejects.toMatchObject({ status: 409 });
+  await transfer(c.id, o.id);
+  await expect(submitRefundAccess(c.id, token, { revision: saved.revision, bank: guestBank })).rejects.toMatchObject({ status: 409 });
+  const final = (await view(o.id)).cases[0];
+  await commandResolution(c.id, { id: o.userId, staff: false }, { action: "received", revision: final.revision, attested: true });
+  await expect(readRefundAccess(c.id, token)).rejects.toMatchObject({ status: 409 });
+});
+it("does not issue a refund link for unpaid bank/COD orders; settled providers use manual refund handling", async () => {
+  for (const provider of ["manual", "cod"]) {
+    const o = await fixture(false);
+    if (provider === "cod") {
+      await prisma.payment.update({ where: { orderId: o.id }, data: { provider, method: "cod" } });
+      await prisma.order.update({ where: { id: o.id }, data: { status: "PROCESSING" } });
+    }
+    const c = await request(o.id);
+    await command(c.id, o.id, "confirm-cancel");
+    const saved = await prisma.orderResolution.findUniqueOrThrow({ where: { id: c.id } });
+    expect(saved.state).toBe("CANCELLED_NO_REFUND");expect(saved.bankAccessHash).toBeNull();
+    await expect(manageRefundAccess(c.id, staff, { action: "issue", requestId: randomUUID() })).rejects.toMatchObject({ status: 409 });
+  }
+  for (const provider of ["manual", "cod", "midtrans", "streetstore_gopay"]) {
+    const o = await fixture();
+    await prisma.payment.update({ where: { orderId: o.id }, data: { provider } });
+    const c = await request(o.id); await command(c.id, o.id, "confirm-cancel");
+    const saved = await prisma.orderResolution.findUniqueOrThrow({ where: { id: c.id } });
+    expect(saved.state).toBe("WAITING_BANK");expect(saved.bankAccessHash).toMatch(/^[a-f0-9]{64}$/);
+  }
+});
+it("DB unique index resolves controlled public-code collisions and concurrent inserts without changing old references", async () => {
+  const preferred = "ST" + String(randomInt(0, 10_000_000_000)).padStart(10, "0"), make = () => prisma.$transaction(tx => createNumberedOrder(tx, { userId: buyer.id, subtotal: 1, total: 1 }, preferred));
+  const [a, b] = await Promise.all([make(), make()]);
+  expect(new Set([a.orderNumber, b.orderNumber]).size).toBe(2);
+  expect([a.orderNumber, b.orderNumber]).toContain(preferred);
+  for (const o of [a, b]) expect(o.orderNumber).toMatch(/^ST[0-9]{10}$/);
+  const old = await fixture();
+  expect((await view(old.id)).orderNumber).toBe(old.orderNumber);
+  const inventory = await prisma.inventory.findUniqueOrThrow({ where: { variantId: old.items[0].variantId } });
+  await expect(prisma.$transaction(async tx => { await createNumberedOrder(tx, { userId: buyer.id, subtotal: 1, total: 1 });throw Error("rollback"); })).rejects.toThrow("rollback");
+  expect(await prisma.inventory.findUniqueOrThrow({ where: { variantId: old.items[0].variantId } })).toEqual(inventory);
 });

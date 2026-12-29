@@ -14,7 +14,7 @@ export async function checkoutVerificationGuard(userId: string, input: unknown, 
   const data = row?.payload;
   if (!row || !data || typeof data !== "object" || Array.isArray(data) ||
       data.inputHash !== checkoutPayloadHash(input) || typeof data.orderNumber !== "string" ||
-      !/^ORD-[A-F0-9]{32}$/.test(data.orderNumber)) throw new HttpError("Konfirmasi pesanan berubah atau kedaluwarsa. Ulangi checkout.", 409);
+      !/^(?:ST[0-9]{10}|ORD-[A-F0-9]{32})$/.test(data.orderNumber)) throw new HttpError("Konfirmasi pesanan berubah atau kedaluwarsa. Ulangi checkout.", 409);
   if (options.checkPolicy !== false) assertVerificationMethod(await readCommercePolicy(db), "checkout", verificationMethod.parse(data.method || "message"));
   return data.orderNumber;
 }

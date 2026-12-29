@@ -425,3 +425,27 @@ test('checkout OTP locks after five failures, expires and requires the exact ord
   const next=await start();const correct=otp();clock+=181000;
   await assert.rejects(check(next.id,correct),/challenge_invalid/);
 });
+
+test('delivers a private refund link once, validates its origin and never stores it in history', async () => {
+  await enable();
+  const refundUrl = `${config.audience}/refund/${randomUUID()}#${'c'.repeat(64)}`;
+  const e = { ...event(), orderId: 'ST0012345678', type: 'refund_pending', refundUrl };
+  assert.equal((await service.call('notifications/event', e)).state, 'submitted');
+  assert.equal((await service.call('notifications/event', e)).state, 'submitted');
+  assert.equal(sent.length, 1);
+  assert.ok(sent[0].text.includes(refundUrl));
+  assert.ok(sent[0].text.includes('dana belum ditransfer'));
+  assert.ok(!JSON.stringify(await service.call('notifications/history', {})).includes('c'.repeat(64)));
+  await assert.rejects(service.call('notifications/event', { ...e, refundUrl: refundUrl.replace('c'.repeat(64), 'd'.repeat(64)) }), /event_conflict/);
+  for (const url of [refundUrl.replace(config.audience, 'https://evil.example.test'), refundUrl.replace('#', '?token='), config.audience + '/account/orders'])
+    await assert.rejects(service.call('notifications/event', { ...e, id: randomUUID(), refundUrl: url }), /invalid_refund_link/);
+});
+test('accepts ST codes for checkout verification while retaining pending legacy ORD references', async () => {
+  for (const reference of ['ST0012345678', 'ORD-' + 'A'.repeat(32)]) {
+    const c = await service.call('auth/activate', { phone: number, browserProof: proof, purpose: 'checkout', reference });
+    const message = `Halo Street.id, Saya ingin mengonfirmasi pesanan "${reference}". Kode verifikasi "${c.activationCode}".`;
+    service.incoming({ from: number.slice(1) + '@c.us', to: sender.slice(1) + '@c.us', body: message });
+    assert.equal((await service.call('auth/status', { id: c.id, browserProof: proof })).state, 'confirmed');
+    clock += 61000;
+  }
+});

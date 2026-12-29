@@ -6,6 +6,9 @@ vi.mock("@/modules/whatsapp/relay", () => ({
   notificationsEnabled: () => true,
   whatsappRelay: relay,
 }));
+import { Prisma } from "@prisma/client";
+import { newRefundAccess } from "@/modules/orders/refund-access";
+import { randomBytes } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { drainWhatsAppOutbox } from "@/modules/whatsapp/outbox";
 const url = new URL(process.env.DATABASE_URL || "http://invalid");
@@ -15,6 +18,8 @@ let userId: string;
 const phone = "+6281999999901";
 const orders: string[] = [];
 beforeAll(async () => {
+  process.env.APP_ORIGIN = "https://store.example.test";
+  process.env.ORDER_DATA_ENCRYPTION_KEY = randomBytes(32).toString("hex");
   userId = (
     await prisma.user.create({
       data: {
@@ -48,6 +53,7 @@ afterAll(async () => {
     where: { id: 1 },
     data: { enabled: false, desiredEnabled: false, syncedAt: new Date() },
   });
+  await prisma.orderResolution.deleteMany({ where: { orderId: { in: orders } } });
   await prisma.order.deleteMany({ where: { id: { in: orders } } });
   await prisma.user.delete({ where: { id: userId } });
   await prisma.whatsAppOutbox.deleteMany({
@@ -211,4 +217,36 @@ it("disabling preferences remains queued through outage then cancels central que
     "notifications/preferences",
     { enabled: false, preparing: false },
   ]);
+});
+
+it("refund delivery uses a durable hash reference, retries the same private link, and discards revoked payloads", async () => {
+  const o = await order(), id = randomUUID();
+  const access = newRefundAccess(id, randomUUID());
+  await prisma.orderResolution.create({ data: { id, orderId: o.id, requestKey: randomUUID(), fingerprint: "synthetic", kind: "CANCEL",
+    state: "WAITING_BANK", reason: "Synthetic", items: [], createdBy: userId, productsAmount: 10000, refundAmount: 10000, ...access } });
+  relay.mockImplementation(async path => {
+    if (path === "session/status") return { refundLinkVersion: 1 };
+    throw Error("synthetic timeout");
+  });
+  for (let n = 0; n < 6 && !relay.mock.calls.some(([path]) => path === "notifications/event"); n++) await drainWhatsAppOutbox();
+  const sent = relay.mock.calls.find(([path]) => path === "notifications/event")![1];
+  expect(sent.refundUrl).toMatch(/^https:\/\/store.example.test\/refund\/[a-f0-9-]{36}#[a-f0-9]{64}$/);
+  const token = new URL(sent.refundUrl).hash.slice(1);
+  const pending = await prisma.whatsAppOutbox.findFirstOrThrow({ where: { orderId: o.id, state: "pending", payload: { not: Prisma.DbNull } } });
+  expect(JSON.stringify(pending.payload)).not.toContain(token);
+  expect(pending.payload).toMatchObject({ refundAccess: { id, hash: access.bankAccessHash } });
+  await prisma.whatsAppOutbox.update({ where: { revision: pending.revision }, data: { nextAt: new Date(0) } });
+  relay.mockClear();await drainWhatsAppOutbox();
+  expect(relay.mock.calls.find(([path]) => path === "notifications/event")![1]).toEqual(sent);
+  await prisma.orderResolution.update({ where: { id }, data: { bankAccessRevokedAt: new Date(), bankAccessCipher: null } });
+  await prisma.whatsAppOutbox.update({ where: { revision: pending.revision }, data: { nextAt: new Date(0) } });
+  relay.mockClear();expect((await drainWhatsAppOutbox()).state).toBe("superseded");
+  expect(relay).not.toHaveBeenCalled();
+});
+
+it("discards an orphan outbox signal instead of blocking later deliveries", async () => {
+  const o = await order();
+  await prisma.order.delete({ where: { id: o.id } });
+  expect((await drainWhatsAppOutbox()).state).toBe("superseded");
+  expect(relay).not.toHaveBeenCalled();
 });

@@ -4,6 +4,8 @@ import { REGISTRATION_RECOVERY_MS } from "@/modules/auth/registration-contract";
 import { HttpError } from "@/lib/response";
 
 type AuthOperation =
+  | "refundRead"
+  | "refundSubmit"
   | "login"
   | "register"
   | "registerConfirm"
@@ -15,6 +17,8 @@ type AuthOperation =
   | "accountSecurity"
   | "resetConfirm";
 const policies = {
+  refundRead: { perIdentity: 120, windowMs: 10 * 60_000, global: 600 },
+  refundSubmit: { perIdentity: 15, windowMs: 15 * 60_000, global: 120 },
   waRegisterStatus: { perIdentity: 240, windowMs: 10 * 60_000, global: 600 },
   accountSecurity: { perIdentity: 5, windowMs: 15 * 60_000, global: 60 },
   login: { perIdentity: 10, windowMs: 15 * 60_000, global: 300 },

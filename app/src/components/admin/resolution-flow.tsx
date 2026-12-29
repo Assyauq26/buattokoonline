@@ -1,4 +1,5 @@
 "use client";
+import { RefundLinkControl } from "./refund-link-control";
 import { ConfirmActions } from "@/components/ui/action-dialog";
 import type { CSSProperties } from "react";
 import { useState } from "react";
@@ -550,9 +551,10 @@ export function ResolutionFlow({
                       <p>
                         {c.hasBank
                           ? "Rekening tersimpan. Izin keuangan diperlukan untuk melihat detail."
-                          : "Pembeli perlu mengisi rekening melalui akun pemilik pesanan."}
+                          : "Pembeli perlu mengisi rekening melalui link pribadi refund."}
                       </p>
                     )}
+                    {canVerify && ["WAITING_BANK", "READY", "WAITING_RETURN"].includes(c.state) && <RefundLinkControl id={c.id} />}
                     {!staff &&
                       ["WAITING_BANK", "READY", "WAITING_RETURN"].includes(
                         c.state,

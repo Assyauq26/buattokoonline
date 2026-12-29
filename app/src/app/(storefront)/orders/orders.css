@@ -297,3 +297,7 @@
   background: var(--store-primaryPressed);
   color: var(--store-primaryText);
 }
+
+.customer-order-top > strong { min-width: 0; overflow-wrap: anywhere; }
+.customer-order-product { min-width: 0; }
+.customer-order-product > div:last-child { min-width: 0; overflow-wrap: anywhere; }
