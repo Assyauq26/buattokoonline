@@ -20,7 +20,7 @@ async function fixture() {
   };
   const provider = new OpenWAProvider({ directory, expectedPhone: '+6282211700060',
     launch: async () => ({ runtime, client }), encode: async () => 'data:image/png;base64,c3ludGhldGlj' });
-  return { directory, events, client, provider, setHost: n => { host = n; },
+  return { directory, events, client, runtime, provider, setHost: n => { host = n; },
     setState: s => { runtimeState = s; }, counts: () => ({ starts, stops, sendCount }),
     cleanup: async () => { await provider.stop(); await rm(directory, { recursive: true, force: true }); } };
 }
@@ -128,4 +128,23 @@ test('known startup failures map to fixed, safe diagnostic codes', () => {
   assert.equal(classifyFailure(Error('net::ERR_NAME_NOT_RESOLVED')), 'network_unavailable');
   assert.equal(classifyFailure(Error('QR timeout')), 'pairing_timed_out');
   assert.equal(classifyFailure(Error('secret unknown response')), 'connection_failed');
+});
+
+
+test('native cache hydration occurs only after paired identity matches and never acknowledges a checkpoint', async () => {
+  for (const matched of [true, false]) {
+    const f = await fixture(); let probes = 0;
+    f.runtime.getTransport = () => ({ getPage: () => ({ evaluateScript: async script => {
+      probes++; assert.match(script, /\(true\)$/);
+      return { state: 'migrated', hydrated: true };
+    } }) });
+    if (!matched) f.setHost('6283333333333');
+    try {
+      await f.provider.connect(); await f.provider.starting;
+      assert.equal(probes, matched ? 1 : 0);
+      assert.notEqual(f.provider.durabilityStatus().state, 'saved');
+      assert.equal(f.provider.durabilityStatus().recoveryProven, false);
+      if (matched) assert.deepEqual(f.provider.durabilityStatus().nativeMigration, {state:'migrated',hydrated:true});
+    } finally { await f.cleanup(); }
+  }
 });

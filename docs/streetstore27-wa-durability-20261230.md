@@ -4,7 +4,7 @@
 
 Base PR #89 terbaru yang diverifikasi: `d234ff6489856b9836fe4088e2a7359a487f23be`, branch `release/streetstore27-commerce-refund-candidate-20261230`. Branch kerja terpisah `fix/streetstore27-wa-durable-session-20261230`. Main/controller, application code, gateway, migration, lockfile dan pin SDK tidak diubah. Tidak ada akses/restart/mutasi produksi dalam pekerjaan ini; path backup Windows tidak tersedia di cloud Linux dan tidak diminta diunggah.
 
-Deskripsi #89 serta branch prep kapasitas yang terbaru tetap menyatakan: backup data terverifikasi, WA ready/paired identity cocok setelah scan ulang, capsule tidak ada, dan checkpoint melaporkan `INCOMPLETE_NATIVE_IDENTITY` terakhir 2026-12-30T03:59:48.004Z. **phase dan detail tidak diketahui**, dikonfirmasi operator dalam chat. Tidak ada bukti bahwa field `migration.lidMigrated` atau phase tertentu merupakan kegagalan produksi. Label itu hanya fixture tes upstream. Tidak ada bukti runtime baru yang diklaim dari cloud ini.
+Bukti operator terbaru dari audit produksi read-only: `INCOMPLETE_NATIVE_IDENTITY`, phase `checkpoint-exporting-identity`, detail `migration.lidMigrated`, count **7387** dalam log yang diperiksa. Ini menggantikan informasi sebelumnya bahwa phase/detail tidak tersedia. Cloud ini tidak membaca produksi dan tidak menerima payload autentikasi. Label tersebut memastikan gate producer yang gagal, tetapi belum memastikan nilai atau kegagalan pembacaan preference native.
 
 ## Akar masalah yang terbukti, dan bagian yang belum terjawab
 
@@ -12,7 +12,14 @@ Deskripsi #89 serta branch prep kapasitas yang terbaru tetap menyatakan: backup 
 2. `server.mjs` menelan kegagalan `provider.stop()` lalu keluar 0. SDK `Transport.close()` memanggil checkpoint flush sebelum menutup browser; error tersebut dapat hilang pada lapisan aplikasi. Stop/backup berhasil bukan bukti bahwa autentikasi disimpan.
 3. Pada SDK yang dipin (`@open-wa/core` 5.15.2), checkpoint dibentuk oleh pre-init/native adapter; host menerima envelope opaque `{auth,data}`. `session.data` baru dipancarkan setelah `lease.write` selesai. Host store memakai temp eksklusif mode 0600 → fsync file → rename → fsync directory. Invalid envelope tidak boleh menggantikan checkpoint. `read()` pada corruption mengembalikan null, yang bisa mengantar startup ke pairing baru tanpa aplikasi membedakan corruption/missing checkpoint.
 4. `/data/sessions` sudah dikonfigurasi pada source #87/#89; mengganti path tidak mengatasi kode incomplete identity. Permission/mount nyata **belum diperiksa ulang** dalam sesi ini.
-5. **Penyebab konkret field native yang memunculkan `INCOMPLETE_NATIVE_IDENTITY` belum dapat ditentukan.** Publik source SDK hanya menyediakan classifier, validator envelope, dan consumer; producer native berada dalam asset pre-init. Tanpa phase/detail atau fixture schema nonrahasia yang relevan, mengisi field default, mengubah bool/migration flag, menurunkan validator atau mengganti SDK akan menjadi tebakan. Tidak dilakukan.
+5. Producer **asset asli yang dipin** `@open-wa/core` 5.15.2 membaca `WAWebUserPrefsIndexedDBStorage.userPrefsIdb.get('WAIsAccountLidFieldMigrated')` secara sinkron, tanpa `await` dan tanpa memanggil `init()`. Regresi menjalankan asset unchanged dalam VM tanpa browser/network, dengan native module fixture. Boolean `true` melewati gate `migration.lidMigrated`; `false`, null/undefined, string, number, object, dan Promise ditolak dengan label yang sama. Kegagalan getter adalah jalur error berbeda. Tes berhenti pada kegagalan serialisasi synthetic noise key setelah gate; tidak membuat autentikasi atau mengklaim export native lengkap.
+6. Ada gap inisialisasi yang dapat direproduksi: cache native belum diinisialisasi mengembalikan null dan menghasilkan error persis di atas. Memanggil native `init()` lalu membaca kembali menghilangkan **penyebab cache dingin** ketika nilai persisten memang true. Nilai false/hilang tetap ditolak. Bukti log produksi saja belum membuktikan bahwa cache dingin adalah penyebab produksi; cache siap dengan nilai false/hilang/tipe salah juga konsisten dengan label tersebut. Tidak ada default/coercion yang sah dari bukti ini.
+
+Kontrak cache native ditelusuri pada snapshot modul `WAWebUserPrefsIndexedDBStorage` (referensi versi Web, **bukan jaminan bytes native produksi**): `loadedUserPrefs` awal null; `init()` membaca `allUserPrefsIdb()` ke cache; `get()` sinkron mengembalikan null sebelum init/ketika entri tidak ada; operasi tulis terpisah di `set`/`setOrThrow`/`remove`. LID gating juga memakai getter sinkron. Adapter dibatasi ke bentuk cache own-property/get/init tersebut; kontrak berbeda dilaporkan `contract_mismatch`. Source SDK/npm tetap 5.15.2, bukan upgrade ke versi lain. Laporan upstream #3621 menguatkan adanya kegagalan identik pada 5.15.2, tetapi tidak membuktikan penyebab produksi ini.
+
+- https://github.com/vinikjkkj/wa-diff/blob/6c4ab6f84ec94675407f0ea8f1eb9651779135fe/files/WAWebUserPrefsIndexedDBStorage.js
+- https://github.com/vinikjkkj/wa-diff/blob/6c4ab6f84ec94675407f0ea8f1eb9651779135fe/files/WAWebLid1X1MigrationGating.js
+- https://github.com/open-wa/wa-automate-nodejs/issues/3621
 
 Referensi SDK publik yang diaudit, tag `v5.15.2`, upstream commit `80c29732b06a3858795cd4915ee7a5cfdaaa26ce`:
 - https://github.com/open-wa/wa-automate-nodejs/blob/v5.15.2/packages/core/src/transport/portableSession.ts
@@ -29,7 +36,9 @@ Referensi SDK publik yang diaudit, tag `v5.15.2`, upstream commit `80c29732b06a3
 - Stop menunggu startup, mempropagasikan error dengan kode aman, dan tidak mengklaim sukses bila SDK melaporkan checkpoint failure meski SDK menelan error tersebut. Server keluar nonzero pada failure. Tidak logout atau menghapus sesi saat graceful stop.
 - Identity mismatch tetap menolak ready/send dan menghentikan client; tidak lagi menjadi alasan otomatis menghapus direktori session/browser. Validasi nomor tidak dilonggarkan.
 
-Perubahan ini memperbaiki observability, failure propagation, intent durability, dan fail-closed restoration. **Ini belum memperbaiki producer native identity yang menyebabkan kegagalan produksi.** Rilis tetap diblokir `WA_DURABLE_SESSION_CHECKPOINT_AND_RECOVERY_PROOF_REQUIRED` dan penentuan phase/detail.
+- Setelah READY dan paired identity cocok, adapter memuat cache hanya jika `loadedUserPrefs === null`, melalui native `init()` dengan batas 3 detik. Tidak menulis preference/flag, mengubah validator, mengubah producer SDK, memanggil pairing, atau membuat capsule. Retry checkpoint tetap milik SDK. Cache yang sudah siap tidak diinisialisasi ulang. `sessionDurability.nativeMigration` hanya enum aman: `cache_not_ready`, `missing`, `type_mismatch`, `async_getter`, `read_failed`, `initialization_failed`, `contract_mismatch`, `module_unavailable`, `not_migrated`, atau `migrated`; `hydrated:true` hanya berarti init selesai, **bukan checkpoint saved**.
+
+Perubahan memperbaiki gap cache-initialization yang dibuktikan fixture producer serta observability/failure propagation/storage guards. Efek terhadap error produksi belum terbukti. `migrated` tetap tidak berarti durable: hanya acknowledgement writer SDK dapat memberi `saved`. Rilis tetap diblokir `WA_DURABLE_SESSION_CHECKPOINT_AND_RECOVERY_PROOF_REQUIRED`.
 
 ## Pengujian dan batasnya
 
@@ -41,8 +50,9 @@ Workflow `openwa-durability.yml` menjalankan tes pada Node 24, kemudian menunggu
 
 ## Metadata minimum yang diperlukan selanjutnya
 
-Dengan akses produksi yang dikonfigurasi dan izin read-only terpisah, operator cukup mengekstrak dari log existing event `session_checkpoint_save_failed`: code, phase (jika ada), detail nama field (jika ada), dan frekuensi/last timestamp. Jangan mengunggah baris log mentah; context dapat mengandung informasi lain. Script `checkpoint-diagnostics.mjs` menerima JSON lines dari stdin dan hanya mengeluarkan whitelist label/count; log non-JSON dihitung unparsed tanpa di-echo. Jika formatter tidak menyimpan phase/detail, laporkan unavailable, jangan menebak dari error code.
+Phase/detail sudah tersedia. Metadata berikutnya cukup **satu enum hasil read-only**, bukan nilai mentah: cache belum siap, preference hilang, boolean true/false, Promise, tipe lain, gagal baca, atau kontrak modul tidak tersedia. `readNativeMigration(runtime, false)` tidak memanggil init dan hanya memproyeksikan enum whitelist. Jalankan hanya lewat akses operator yang disetujui; tidak menyediakan endpoint evaluasi JavaScript umum. Jangan menampilkan hasil require/store/object mentah atau auth/session/QR/nomor. Pembacaan aman tambahan belum dilakukan ke produksi. Setelah kandidat kelak disetujui, status terautentikasi existing memuat enum nativeMigration yang diamati saat startup.
 
+Script `checkpoint-diagnostics.mjs` tetap hanya memproyeksikan label/count JSON log; konteks non-JSON tidak di-echo.
 Selain label: permission/owner numerik dan tipe file/direktori sessions, mount tujuan `/data`, package versions/integrity hash, dan boolean keberadaan capsule cukup untuk audit filesystem. Tidak perlu isi capsule, QR, nomor telepon, auth key, private key, env, database atau backup pelanggan.
 
 ## Prosedur pembuktian produksi yang MEMERLUKAN persetujuan berikutnya
@@ -58,4 +68,4 @@ Tidak ada persetujuan restart, merge, migration atau deploy yang diperoleh melal
 
 ### Hasil lokal kandidat ini
 
-61/61 tes service/provider/host SDK lulus pada Node 24.24.0, termasuk suite existing. `node --check` provider/server dan parsing YAML workflow lulus; `git diff --check` bersih. Tidak ada uji pairing browser/SDK native atau pemulihan session WhatsApp sungguhan. CI management dan image baru harus dibaca pada SHA PR ini, bukan pada #89 lama.
+75/75 tes service/provider/host SDK lulus pada Node 24.24.0, termasuk suite existing. `node --check` provider/server dan parsing YAML workflow lulus; `git diff --check` bersih. Asset producer SDK asli dijalankan dengan native fixture (hash asset dipin dalam tes), tanpa mengubah/deobfuscate asset. Tidak ada uji pairing browser/native WhatsApp nyata atau pemulihan session sungguhan. CI management dan image baru harus dibaca pada SHA PR ini, bukan pada #89 lama.

@@ -1,5 +1,6 @@
 import { readFile, rm, mkdir } from 'node:fs/promises';
 import { inspectCheckpoint, writeConnectionIntent } from './checkpoint-file.mjs';
+import { readNativeMigration } from './native-migration.mjs';
 import { SessionDurability } from './durability.mjs';
 import { ServiceError } from './service.mjs';
 
@@ -51,7 +52,7 @@ export class OpenWAProvider {
     this.starting = null; this.qrCode = null; this.qrExpires = 0;
     this.incoming = () => {}; this.generation = 0;
     this.qrVersion = 0;
-    this.errorCode = null; this.durability = new SessionDurability();
+    this.errorCode = null; this.durability = new SessionDurability(); this.nativeMigration = { state: 'not_observed' };
   }
   async restore() {
     try {
@@ -100,7 +101,7 @@ export class OpenWAProvider {
       qrTimeoutMs: 180000, authTimeoutMs: 180000,
     });
     if (generation !== this.generation) { await client.stop(); return; }
-    this.durability = new SessionDurability();
+    this.durability = new SessionDurability(); this.nativeMigration = { state: 'not_observed' };
     this.durability.attach(runtime, () => this.runtime === runtime);
     this.runtime = runtime; this.client = client;
     runtime.events.on('launch.auth.qr.generated', async event => {
@@ -134,6 +135,11 @@ export class OpenWAProvider {
       // Preserve session evidence/checkpoints; an identity mismatch is not permission to delete them.
       throw Error('paired_number_mismatch');
     }
+    // Only after matching paired identity, hydrate native read cache if it is not initialized.
+    // The SDK retries checkpointing itself; never mutate flags or manufacture a capsule.
+    const nativeMigration = await readNativeMigration(runtime, true);
+    if (generation !== this.generation) return;
+    this.nativeMigration = nativeMigration;
     this.state = 'ready'; this.qrCode = null;
   }
   async status() {
@@ -147,7 +153,7 @@ export class OpenWAProvider {
       return { status: this.state === 'ready' && this.runtime.getState() === 'READY' && '+' + number === this.expectedPhone ? 'ready' : 'disconnected', phone: '+' + number };
     } catch { return { status: 'disconnected', phone: null }; }
   }
-  durabilityStatus() { return this.durability.status(); }
+  durabilityStatus() { return { ...this.durability.status(), nativeMigration: { ...this.nativeMigration } }; }
   async qr() {
     if (!this.qrCode || this.state !== 'qr_ready' || this.qrExpires < Date.now()) throw new ServiceError('qr_unavailable');
     return this.qrCode;
