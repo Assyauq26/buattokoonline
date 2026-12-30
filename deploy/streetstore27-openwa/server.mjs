@@ -46,6 +46,9 @@ if (process.argv[1] && import.meta.url === new URL('file://' + process.argv[1]).
   server.listen(8091, '0.0.0.0');
   await provider.restore();
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => {
-    server.close(); await provider.stop().catch(() => {}); service.close(); process.exit(0);
+    server.close();
+    let code = 0;
+    try { await provider.stop(); } catch { console.warn('[openwa-shutdown]', { code: 'SESSION_SHUTDOWN_FAILED' }); code = 1; }
+    service.close(); process.exit(code);
   });
 }
