@@ -1,0 +1,492 @@
+{
+  "audit_version": 1,
+  "observed_at_utc": "2026-12-30T01:17:08.027928+00:00",
+  "hostname": "VM-0-17-ubuntu",
+  "read_only": true,
+  "installed": {
+    "source_sha": "edae42a1ca74fad2783521ec6feadc40a3fc724d",
+    "version": "1.9.3",
+    "image_digest": "sha256:5bbe38510fa192af2a937d03f5d3c2ef9b51a7cc165d9905cfcb4e02f9fc516f",
+    "channel": "streetstore-gh-approved",
+    "deployment_kind": "owner-authorized-commerce-images"
+  },
+  "declared_migrations": {
+    "20261024150000_storefront_customize": "6e421d8c3a4964d7cdf1b16b409291486ca4b15d4f4540866fe67206b7f975ec",
+    "20260922143925_init": "f6c17309e9a970b2479bece2546cece8a7a483d0c7fa748e662d479b0e1910b9",
+    "20261015000000_add_refunded_payment_status": "e86e9a4d4ec18d6c60ebabceeaa9506a718de29059b1234a38dd2764c24a2e81",
+    "20261112050000_promotion_sku_offers": "0b43da5d78a6c9211c4fef32bf8d5a813e2e335992035f8923db64f50a35b2f7",
+    "20261016112100_coupon_usage_limits": "1f7ef91ea2b13c0bd6928602968c03c37b5bcc00cb7d351d679a0ff903c74265",
+    "20261026110000_storefront_hero_cms": "bb639a13e6ae136892b4848539cb9df3a7457918a294cbae366d741c7d82ff70",
+    "20261016112200_coupon_redemption_concurrent_index": "f205120c21d348d14f016ebdf793b9e6a93686ad5cba80227f3d66d3f632d40d",
+    "20261016140500_product_scheduled_flash_sale": "e0598e543c8fed33e5ee69f085f8d6a22230ebe288b72d6ab9d53293cb9abb39",
+    "20261109100000_jnt_cancel_attempt_history": "75bfc0218a15687dcf0eba58a91ae398e0052afad1585a3811c5023d43fdd32c",
+    "20261017000000_auth_session_controls": "35d593d27d0e0cd708d6c9353b61343e46481b9e7795656165297efbc16d88d1",
+    "20261027090000_verified_purchase_reviews": "8d0f773434a939face20edf11f8ba4fe451aeac224f437bfe56b6c4ada6fe701",
+    "20261018150000_registration_email_otp": "eec85ff983628830923da3c7b0760bfc20378bdcf9cb7376dd6b1cca539eb84e",
+    "20261019054922_registration_identity_lookup_indexes": "369372134dd10fca58dc04e5afb4b4bcec347c948524f239918f1663e8fa3d0b",
+    "20261020070000_custom_product_variations": "6ed1b88123dfc3194eef5accfeda58731f2380a0f89d542943eb2b211152872b",
+    "20261029090000_flash_sale_campaign": "b4b3b29373bec307d683f20bfffdcdea67f7993938c719a8820b67bab5f58a42",
+    "20261020120000_direct_checkout_intents": "96c9e45d13d8379c67bfdd87f3971664e3dcd43d19b6e430f60f7899186f55f0",
+    "20261021093000_product_editor_staged_media_shipping": "63eefd28491f47b5ed269539d88b52b985f47aac4b620e6600f1607f06414198",
+    "20261110160000_whatsapp_pilot": "00179fffef2de9a42a353f8bb1ec41e03efe8868e78df26280af94d7413683cb",
+    "20261024140000_product_size_chart": "7d0c5b56d9d52183516e2261051942e5a53d8e72ecd14f62e769321191fb6b95",
+    "20261109110000_customer_account_management": "6066ba85e111dd327b8aceff91ee7d699b19fd2939e5be0327e03b7dcb84feab",
+    "20261030090000_checkout_indonesia_regions_jnt": "31cd6d21d504a2f0c45cfb31a3786cef70302ff758ef41f2b368fc117abb7236",
+    "20261031110000_jnt_platform_integration": "5e73cb281f53495df5d03cfeab1c6413d5f66d590f26060971eaa5c617b22d36",
+    "20261031123000_jnt_l3_and_awb_ledger": "1cf13a29475fb7e168982b4c5402f04a5246ce5ed6e254e576e99b3f705364f9",
+    "20261109120000_order_resolution_workflow": "865ec38af4482060322ba0dc89becc9132881d7bbb7f7e633b669af30e0444ec",
+    "20261105100000_shipping_settings": "4e0da4c8ce33d4dcffb3ca1a51c776c3a3551ddeb257519beb33120cc26e631e",
+    "20261109090000_bank_account_lifecycle": "f7dfd5b3c1f184a8679492a0d669aa0e333d35774fa2a3d3321d0c9a0ad118e9",
+    "20261109121500_resolution_transfer_review": "22cb34b1d3840926b42356fb333c0678f5a0ea850ee3c3b8b1f9373cc92a885b",
+    "20261111000000_whatsapp_seller_scope": "95c1e5b3465f9f74001c00e1091f68b4c4f7d2ee099b096c4ae877f49dc73041",
+    "20261110100000_seller_contact_phone": "0f9721527be4701fa0ea525869481799c6502f4f01cf317711a52b47fd122d67",
+    "20261115120000_gopay_payment_attempt": "5e231c48b3dd2763a4b9a8c5a75ac90d70beb453472dddec8648e2f3fad4fd58",
+    "20261111090000_store_mail_brand_sync": "516c60442f7809bf3bd30cd735c857060c22f19ae4423bcbd1931a7348b7c7f6",
+    "20261115090000_blu_checkout_review": "2e82d9b22f55c50108697950cc447a380034941ce7dca2fed59d870a054e03c3",
+    "20261113120000_order_customer_list_index": "ee0d01eb42e4c4a71c5d64b26e2af46ecbe79915f68f2543ff7c8e99fb538e80",
+    "20261114090000_payment_evidence_review": "e674bd330da1bd6ff0f682caf1326541a058bcb73b2ee58e99635687d4a27286",
+    "20261115160000_midtrans_snap": "c1c0e01ec2c403e073b361ff54534ab96f1d4cebe5af7520db53b48c8716b5ee",
+    "20261214100000_streetstore_gopay_gateway": "09d02a5090dc6f0b1d0d13c9bda80ba4909fdd04b54055dd96ca482401b8006c",
+    "20261215100000_streetstore_qris_dashboard": "a1f9a8ab392b9627e23dddb963d7ea4141c913448818b86347c5fb141089d41c",
+    "20261222040000_wa_recovery_guest_checkout": "7b658a1f610fb2ff429294e3e015dbbe1ac4015223220247a8d653ae4f324613",
+    "20261229090000_commerce_policy": "0ee63fe5843613eafd6e7c42eba9896c880f98c923fd1a5e0f06354174b3b76d",
+    "20261229091000_wa_login_purpose": "021f5393e754f921c40bd9d3bedf501f1d6285ab4c32a80bd9d7f363ccc08496"
+  },
+  "containers": [
+    {
+      "id": "8612a17ba779",
+      "name": "single-store-app-1",
+      "project": "single-store",
+      "service": "app",
+      "image_reference": "ghcr.io/assyauq26/streetstore27-app@sha256:5bbe38510fa192af2a937d03f5d3c2ef9b51a7cc165d9905cfcb4e02f9fc516f",
+      "image_id": "sha256:5bbe38510fa192af2a937d03f5d3c2ef9b51a7cc165d9905cfcb4e02f9fc516f",
+      "repo_digests": [
+        "ghcr.io/assyauq26/streetstore27-app@sha256:5bbe38510fa192af2a937d03f5d3c2ef9b51a7cc165d9905cfcb4e02f9fc516f"
+      ],
+      "source_revision": "edae42a1ca74fad2783521ec6feadc40a3fc724d",
+      "running": true,
+      "health": "healthy",
+      "started_at": "2026-12-29T09:18:04.745772166Z",
+      "mounts": [
+        {
+          "type": "bind",
+          "destination": "/run/store-updater",
+          "name": null
+        },
+        {
+          "type": "bind",
+          "destination": "/run/store-updater-token",
+          "name": null
+        },
+        {
+          "type": "bind",
+          "destination": "/run/store-whatsapp-token",
+          "name": null
+        },
+        {
+          "type": "bind",
+          "destination": "/media",
+          "name": null
+        }
+      ],
+      "app_origin": "https://streetstore27.id",
+      "refund_key_configured": true,
+      "guest_checkout_enabled": true,
+      "jnt_production_cod_approved": false,
+      "source_hashes": {
+        "src/modules/checkout/checkout.service.ts": "6d0709ae08ba0ffda20e1d10b0d48881f3fbca09a25320fc77c564f5dd719a34",
+        "src/modules/checkout/whatsapp-confirmation.ts": "fb38ab65aeeb49f2cb89c1bd8cf43e5457908ad229f2f341869ceeb935ea17a6",
+        "src/modules/payments/streetstore-gopay/service.ts": "3a8e1958d93267c7756a1b77efa8b94dfe2f67bdf799176929f5c109ca264e6c",
+        "src/modules/shipping/jnt-fulfillment.service.ts": "9a6292e851854b969f43e2a48bad83758614eb6f8f619a6cffea495df2e7f79d",
+        "prisma/schema.prisma": "ea570b92d88cc6a5f7f3b5f4ab0bfc7be3b66b076f16c1290e5c5961608249b2"
+      },
+      "openwa_capabilities": {
+        "status": "ready",
+        "paired_identity_matches": true,
+        "recoveryCheckoutVersion": 1,
+        "commerceVerificationVersion": 2
+      }
+    },
+    {
+      "id": "d7c5f685d71d",
+      "name": "single-store-db-1",
+      "project": "single-store",
+      "service": "db",
+      "image_reference": "postgres:16-bookworm",
+      "image_id": "sha256:a49f7438ba03589f9b1ca062f2da82e899b48ea1dc50d2449fa09a70be83ebca",
+      "repo_digests": [
+        "postgres@sha256:a49f7438ba03589f9b1ca062f2da82e899b48ea1dc50d2449fa09a70be83ebca"
+      ],
+      "source_revision": null,
+      "running": true,
+      "health": "healthy",
+      "started_at": "2026-12-21T06:41:31.086559745Z",
+      "mounts": [
+        {
+          "type": "bind",
+          "destination": "/docker-entrypoint-initdb.d/01-store.sql",
+          "name": null
+        },
+        {
+          "type": "volume",
+          "destination": "/var/lib/postgresql/data",
+          "name": "single-store_postgres"
+        }
+      ],
+      "migration_ledger_readable": true,
+      "migration_ledger": [
+        {
+          "name": "20260922143925_init",
+          "checksum": "f6c17309e9a970b2479bece2546cece8a7a483d0c7fa748e662d479b0e1910b9",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261015000000_add_refunded_payment_status",
+          "checksum": "e86e9a4d4ec18d6c60ebabceeaa9506a718de29059b1234a38dd2764c24a2e81",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261016112100_coupon_usage_limits",
+          "checksum": "1f7ef91ea2b13c0bd6928602968c03c37b5bcc00cb7d351d679a0ff903c74265",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261016112200_coupon_redemption_concurrent_index",
+          "checksum": "f205120c21d348d14f016ebdf793b9e6a93686ad5cba80227f3d66d3f632d40d",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261016140500_product_scheduled_flash_sale",
+          "checksum": "e0598e543c8fed33e5ee69f085f8d6a22230ebe288b72d6ab9d53293cb9abb39",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261017000000_auth_session_controls",
+          "checksum": "35d593d27d0e0cd708d6c9353b61343e46481b9e7795656165297efbc16d88d1",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261018150000_registration_email_otp",
+          "checksum": "eec85ff983628830923da3c7b0760bfc20378bdcf9cb7376dd6b1cca539eb84e",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261019054922_registration_identity_lookup_indexes",
+          "checksum": "369372134dd10fca58dc04e5afb4b4bcec347c948524f239918f1663e8fa3d0b",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261020070000_custom_product_variations",
+          "checksum": "6ed1b88123dfc3194eef5accfeda58731f2380a0f89d542943eb2b211152872b",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261020120000_direct_checkout_intents",
+          "checksum": "96c9e45d13d8379c67bfdd87f3971664e3dcd43d19b6e430f60f7899186f55f0",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261021093000_product_editor_staged_media_shipping",
+          "checksum": "63eefd28491f47b5ed269539d88b52b985f47aac4b620e6600f1607f06414198",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261024140000_product_size_chart",
+          "checksum": "7d0c5b56d9d52183516e2261051942e5a53d8e72ecd14f62e769321191fb6b95",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261024150000_storefront_customize",
+          "checksum": "6e421d8c3a4964d7cdf1b16b409291486ca4b15d4f4540866fe67206b7f975ec",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261026110000_storefront_hero_cms",
+          "checksum": "bb639a13e6ae136892b4848539cb9df3a7457918a294cbae366d741c7d82ff70",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261027090000_verified_purchase_reviews",
+          "checksum": "8d0f773434a939face20edf11f8ba4fe451aeac224f437bfe56b6c4ada6fe701",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261029090000_flash_sale_campaign",
+          "checksum": "b4b3b29373bec307d683f20bfffdcdea67f7993938c719a8820b67bab5f58a42",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261030090000_checkout_indonesia_regions_jnt",
+          "checksum": "31cd6d21d504a2f0c45cfb31a3786cef70302ff758ef41f2b368fc117abb7236",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261031110000_jnt_platform_integration",
+          "checksum": "5e73cb281f53495df5d03cfeab1c6413d5f66d590f26060971eaa5c617b22d36",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261031123000_jnt_l3_and_awb_ledger",
+          "checksum": "1cf13a29475fb7e168982b4c5402f04a5246ce5ed6e254e576e99b3f705364f9",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261105100000_shipping_settings",
+          "checksum": "4e0da4c8ce33d4dcffb3ca1a51c776c3a3551ddeb257519beb33120cc26e631e",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261109090000_bank_account_lifecycle",
+          "checksum": "f7dfd5b3c1f184a8679492a0d669aa0e333d35774fa2a3d3321d0c9a0ad118e9",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261109100000_jnt_cancel_attempt_history",
+          "checksum": "75bfc0218a15687dcf0eba58a91ae398e0052afad1585a3811c5023d43fdd32c",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261109110000_customer_account_management",
+          "checksum": "6066ba85e111dd327b8aceff91ee7d699b19fd2939e5be0327e03b7dcb84feab",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261109120000_order_resolution_workflow",
+          "checksum": "865ec38af4482060322ba0dc89becc9132881d7bbb7f7e633b669af30e0444ec",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261109121500_resolution_transfer_review",
+          "checksum": "22cb34b1d3840926b42356fb333c0678f5a0ea850ee3c3b8b1f9373cc92a885b",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261110100000_seller_contact_phone",
+          "checksum": "0f9721527be4701fa0ea525869481799c6502f4f01cf317711a52b47fd122d67",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261110160000_whatsapp_pilot",
+          "checksum": "00179fffef2de9a42a353f8bb1ec41e03efe8868e78df26280af94d7413683cb",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261111000000_whatsapp_seller_scope",
+          "checksum": "95c1e5b3465f9f74001c00e1091f68b4c4f7d2ee099b096c4ae877f49dc73041",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261111090000_store_mail_brand_sync",
+          "checksum": "516c60442f7809bf3bd30cd735c857060c22f19ae4423bcbd1931a7348b7c7f6",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261112050000_promotion_sku_offers",
+          "checksum": "0b43da5d78a6c9211c4fef32bf8d5a813e2e335992035f8923db64f50a35b2f7",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261113120000_order_customer_list_index",
+          "checksum": "ee0d01eb42e4c4a71c5d64b26e2af46ecbe79915f68f2543ff7c8e99fb538e80",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261114090000_payment_evidence_review",
+          "checksum": "e674bd330da1bd6ff0f682caf1326541a058bcb73b2ee58e99635687d4a27286",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261115090000_blu_checkout_review",
+          "checksum": "2e82d9b22f55c50108697950cc447a380034941ce7dca2fed59d870a054e03c3",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261115120000_gopay_payment_attempt",
+          "checksum": "5e231c48b3dd2763a4b9a8c5a75ac90d70beb453472dddec8648e2f3fad4fd58",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261115160000_midtrans_snap",
+          "checksum": "c1c0e01ec2c403e073b361ff54534ab96f1d4cebe5af7520db53b48c8716b5ee",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261214100000_streetstore_gopay_gateway",
+          "checksum": "09d02a5090dc6f0b1d0d13c9bda80ba4909fdd04b54055dd96ca482401b8006c",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261215100000_streetstore_qris_dashboard",
+          "checksum": "a1f9a8ab392b9627e23dddb963d7ea4141c913448818b86347c5fb141089d41c",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261222040000_wa_recovery_guest_checkout",
+          "checksum": "7b658a1f610fb2ff429294e3e015dbbe1ac4015223220247a8d653ae4f324613",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261229090000_commerce_policy",
+          "checksum": "0ee63fe5843613eafd6e7c42eba9896c880f98c923fd1a5e0f06354174b3b76d",
+          "finished": "t",
+          "rolled_back": "f"
+        },
+        {
+          "name": "20261229091000_wa_login_purpose",
+          "checksum": "021f5393e754f921c40bd9d3bedf501f1d6285ab4c32a80bd9d7f363ccc08496",
+          "finished": "t",
+          "rolled_back": "f"
+        }
+      ]
+    },
+    {
+      "id": "b38096e62dc7",
+      "name": "single-store-proxy-1",
+      "project": "single-store",
+      "service": "proxy",
+      "image_reference": "caddy:2-alpine",
+      "image_id": "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
+      "repo_digests": [
+        "caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
+      ],
+      "source_revision": null,
+      "running": true,
+      "health": null,
+      "started_at": "2026-12-29T09:08:59.184117008Z",
+      "mounts": [
+        {
+          "type": "volume",
+          "destination": "/data",
+          "name": "single-store_caddy_data"
+        },
+        {
+          "type": "bind",
+          "destination": "/etc/caddy/Caddyfile",
+          "name": null
+        },
+        {
+          "type": "volume",
+          "destination": "/config",
+          "name": "single-store_caddy_config"
+        }
+      ]
+    },
+    {
+      "id": "a87ef7a05aea",
+      "name": "streetstore27-openwa-whatsapp-worker-1",
+      "project": "streetstore27-openwa",
+      "service": "whatsapp-worker",
+      "image_reference": "ghcr.io/assyauq26/streetstore27-openwa@sha256:ec6845e97e213875d88fe307ff2f318156a16ac737098adad773c6ec6fae512f",
+      "image_id": "sha256:ec6845e97e213875d88fe307ff2f318156a16ac737098adad773c6ec6fae512f",
+      "repo_digests": [
+        "ghcr.io/assyauq26/streetstore27-openwa@sha256:ec6845e97e213875d88fe307ff2f318156a16ac737098adad773c6ec6fae512f"
+      ],
+      "source_revision": "edae42a1ca74fad2783521ec6feadc40a3fc724d",
+      "running": true,
+      "health": null,
+      "started_at": "2026-12-29T09:08:58.789247989Z",
+      "mounts": [
+        {
+          "type": "bind",
+          "destination": "/run/cron-secret",
+          "name": null
+        }
+      ]
+    },
+    {
+      "id": "cfee670f259e",
+      "name": "streetstore27-openwa-streetstore-openwa-1",
+      "project": "streetstore27-openwa",
+      "service": "streetstore-openwa",
+      "image_reference": "ghcr.io/assyauq26/streetstore27-openwa@sha256:ec6845e97e213875d88fe307ff2f318156a16ac737098adad773c6ec6fae512f",
+      "image_id": "sha256:ec6845e97e213875d88fe307ff2f318156a16ac737098adad773c6ec6fae512f",
+      "repo_digests": [
+        "ghcr.io/assyauq26/streetstore27-openwa@sha256:ec6845e97e213875d88fe307ff2f318156a16ac737098adad773c6ec6fae512f"
+      ],
+      "source_revision": "edae42a1ca74fad2783521ec6feadc40a3fc724d",
+      "running": true,
+      "health": "healthy",
+      "started_at": "2026-12-29T09:08:36.439122621Z",
+      "mounts": [
+        {
+          "type": "bind",
+          "destination": "/run/store-whatsapp-token",
+          "name": null
+        },
+        {
+          "type": "volume",
+          "destination": "/data",
+          "name": "streetstore27-openwa_openwa_data"
+        }
+      ],
+      "source_hashes": {
+        "service.mjs": "1518f735a4137e5ffedcd39f9e714ef0fa85c2e87926f5ce87d2b10a24f28b64",
+        "worker.mjs": "1d3db2116df80b5fbb4fd0620d749991c538e44623788011b7cd0430b2fce506"
+      }
+    },
+    {
+      "id": "047404885fd8",
+      "name": "streetstore27-gopay-streetstore-gopay-1",
+      "project": "streetstore27-gopay",
+      "service": "streetstore-gopay",
+      "image_reference": "streetstore27-gopay:gh-b70f44cfb2bb",
+      "image_id": "sha256:c1ffc354206ea50547086c0619bc604bcd4ec5356e140df2f0ccca1cba2bd240",
+      "repo_digests": [
+        "streetstore27-gopay@sha256:c1ffc354206ea50547086c0619bc604bcd4ec5356e140df2f0ccca1cba2bd240"
+      ],
+      "source_revision": null,
+      "running": true,
+      "health": "healthy",
+      "started_at": "2026-12-21T06:41:31.084721852Z",
+      "mounts": [
+        {
+          "type": "volume",
+          "destination": "/data",
+          "name": "streetstore27-gopay_ledger"
+        }
+      ]
+    }
+  ],
+  "filesystem": {
+    "free_mib": 2732,
+    "total_mib": 40203
+  }
+}

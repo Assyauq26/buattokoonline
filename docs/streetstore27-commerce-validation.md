@@ -1,5 +1,11 @@
 # Validasi kandidat commerce StreetStore27
 
+> Status terbaru 30 Desember 2026: runtime app/OpenWA dan ledger sudah
+> diverifikasi read-only cocok dengan `edae42a` (#87), meskipun PR masih draft.
+> CI SHA #87 dan #88 `307b8d2` sukses; kandidat integrasi memerlukan CI exact SHA
+> tersendiri. Angka lokal di bawah tetap catatan historis. Bukti runtime dan
+> prosedur rilis terbaru: [paket persetujuan](streetstore27-release-approval-20261230.md).
+
 Tanggal: 29 Desember 2026. Status: kandidat review, belum live.
 
 | Pemeriksaan | Hasil |

@@ -1,5 +1,12 @@
 # StreetStore27 — checkout, COD, dan verifikasi WhatsApp
 
+> Pembaruan read-only 30 Desember 2026: produksi sudah menjalankan SHA #87
+> `edae42a1ca74fad2783521ec6feadc40a3fc724d`; 40 migrasi termasuk dua migration
+> commerce/login WA sudah selesai dan checksum cocok. Bagian historis di bawah
+> mencatat kondisi saat implementasi, bukan status live terbaru. Gunakan
+> [paket persetujuan rilis](streetstore27-release-approval-20261230.md) untuk
+> integrasi controller/main, satu migration refund yang tersisa, dan blocker disk.
+
 Kandidat implementasi untuk ditinjau, **belum dideploy**. Tidak ada perubahan pengaturan produksi, pengiriman WA pelanggan, transaksi pembayaran nyata, build di VPS, reset session, reset database, atau perubahan konfigurasi GoPay.
 
 ## Source yang diperiksa

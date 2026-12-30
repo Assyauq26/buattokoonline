@@ -1,5 +1,12 @@
 # StreetStore27: refund tamu dan kode pesanan ST
 
+> Persiapan rilis 30 Desember 2026: #87 sudah ada di runtime pada `edae42a`,
+> sedangkan source #88 `307b8d2` dan migration refund belum live. Seluruh 40
+> checksum lama sudah dicocokkan dengan ledger nyata. Hanya migration refund
+> yang pending. CI perbaikan `307b8d2` sukses pada run #157. Integrasi main,
+> identitas runtime, digest dan rencana operator terbaru ada di
+> [paket persetujuan rilis](streetstore27-release-approval-20261230.md).
+
 ## Basis dan batas rilis
 
 Branch pekerjaan: `feat/guest-refund-order-codes`, ditumpuk di atas PR
