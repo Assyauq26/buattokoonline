@@ -1,0 +1,36 @@
+name: StreetStore27 isolated capacity recovery rehearsal
+on:
+  push:
+    branches: [prep/streetstore27-capacity-retirement-20261230]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: streetstore27-capacity-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  synthetic-recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Offline dependency and retirement guard tests
+        run: python3 -m unittest discover -s tests -p test_streetstore27_legacy_retirement.py -v
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Pinned images and synthetic backup, restore, candidate and baseline recovery
+        env:
+          CI_CAPACITY_REHEARSAL: synthetic-only
+        run: python3 tests/streetstore27-capacity-rehearsal.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: streetstore27-synthetic-capacity-recovery
+          path: output/capacity-rehearsal/receipt.json
+          if-no-files-found: error
+          retention-days: 14
