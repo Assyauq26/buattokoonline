@@ -1,0 +1,91 @@
+{
+  "candidate_sha": "d234ff6489856b9836fe4088e2a7359a487f23be",
+  "compressed_new_MiB": 1354.2685,
+  "unpacked_tar_MiB": 4330.822265625,
+  "unpacked_measured": true,
+  "new_layer_count": 16,
+  "candidate_existing_layers_preserved_after_option_A": true,
+  "measurement": "Registry gzip layers streamed and decompressed on local PC; dedup by layer digest/diffID; no VPS image pull",
+  "new_layer_sizes": [
+    {
+      "diff_id": "sha256:c861fc9af128597c0a0f9114fb00add3b56d6cb759fac1b1344687511edab3cd",
+      "compressed": 3532567,
+      "unpacked_tar": 9679872
+    },
+    {
+      "diff_id": "sha256:f0c1064ad4a59f3a9b89cfdb1b253840852620ed55ff4e50865560241a19b7b4",
+      "compressed": 92,
+      "unpacked_tar": 1536
+    },
+    {
+      "diff_id": "sha256:90d22004d8a3780207cd80315c0c37455c69adcf20c2a9031c2ab7f377c86ce7",
+      "compressed": 372441684,
+      "unpacked_tar": 1570859008
+    },
+    {
+      "diff_id": "sha256:3b5b88a3259a93bf5cdb564ba2d676d1dcbde970352d0b4dd58943ac3515281a",
+      "compressed": 2060257,
+      "unpacked_tar": 13710336
+    },
+    {
+      "diff_id": "sha256:53a8ca1869cc9fc7eb26a1f66d2b6b08482d7dd9d4cb649cea7e521b81f60940",
+      "compressed": 3532579,
+      "unpacked_tar": 9679872
+    },
+    {
+      "diff_id": "sha256:8469856b2cf74b4b93b3b75eab60bf8e064b1157a17245a9b78b124a6be5b33e",
+      "compressed": 93,
+      "unpacked_tar": 1536
+    },
+    {
+      "diff_id": "sha256:8dc72c81c83c65a72239276951104d9662437df75a1cdaae2126f9ceca9bbdfb",
+      "compressed": 81100,
+      "unpacked_tar": 367104
+    },
+    {
+      "diff_id": "sha256:bab370eba98b318035899e39d937a9c5fa8c9faa37477b5571600219da583635",
+      "compressed": 491863904,
+      "unpacked_tar": 1130923008
+    },
+    {
+      "diff_id": "sha256:1368381733ef962798129f78efb951427e1339932fa5dd3ae4049b3314d1e7a2",
+      "compressed": 7701809,
+      "unpacked_tar": 10964992
+    },
+    {
+      "diff_id": "sha256:5c9c0bdaca68b5c4517638d351724d17a28097773d60ca41a5d27089f299d258",
+      "compressed": 126168885,
+      "unpacked_tar": 724553728
+    },
+    {
+      "diff_id": "sha256:d2bb3f75949c21e885390d0bc50d0c56654fcaa5610cbee7330f83a9ab95aa98",
+      "compressed": 270003211,
+      "unpacked_tar": 696281088
+    },
+    {
+      "diff_id": "sha256:fc375bf73c861918a601115f5eb5bb8b8da372562e6ec589aed017dbd228b5ea",
+      "compressed": 97,
+      "unpacked_tar": 1536
+    },
+    {
+      "diff_id": "sha256:ae5ce8208d162fe8c7e3638639574ae8dc72734f685e3c64f781424eacf2a6ff",
+      "compressed": 42021,
+      "unpacked_tar": 175616
+    },
+    {
+      "diff_id": "sha256:4fa8a01fbd8e41fffed27acd2101f54e55367448a97bc8294d912cd4bad045d6",
+      "compressed": 142614759,
+      "unpacked_tar": 373955072
+    },
+    {
+      "diff_id": "sha256:db2f3569c011b2896a6c6650fbaeab6905dfa1c07b18a7ec0dd908a542f4b314",
+      "compressed": 10280,
+      "unpacked_tar": 40448
+    },
+    {
+      "diff_id": "sha256:48e9189ad788edebfcf3f2c533058096c9f6bcfef416a5d5f4a8328aa5a97a10",
+      "compressed": 96,
+      "unpacked_tar": 1536
+    }
+  ]
+}

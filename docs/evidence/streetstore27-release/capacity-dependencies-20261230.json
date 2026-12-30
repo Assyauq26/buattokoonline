@@ -1,0 +1,817 @@
+{
+  "time": "2026-12-30T02:41:43.660460+00:00",
+  "free_bytes": 2970365952,
+  "images": [
+    {
+      "id": "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
+      "tags": [
+        "caddy:2-alpine"
+      ],
+      "digests": [
+        "caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
+      ],
+      "layers": [
+        "sha256:75f1d9657d880da5f75298e8f40e9928bb6e260c50d26f97af196845307e3064",
+        "sha256:538b20aafc64550968e8f6c8219c50aed66e5af56082b44de65e11f3e6a79ce1",
+        "sha256:5f471d241d8de1309a6b818322285801ae6dc9860c1f8979b34121ca861832b4",
+        "sha256:9967a2865cff91c5c642d08363efa666854a7f6d7d3b27b589cc1a1484dcfa49",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:1b95a3465f3e80aa43084e54e9b58c923c55c510b140d6e17fef16853c6fbc0c",
+      "tags": [
+        "ghcr.io/assyauq26/streetstore27-app@sha256:1b95a3465f3e80aa43084e54e9b58c923c55c510b140d6e17fef16853c6fbc0c"
+      ],
+      "digests": [
+        "ghcr.io/assyauq26/streetstore27-app@sha256:1b95a3465f3e80aa43084e54e9b58c923c55c510b140d6e17fef16853c6fbc0c"
+      ],
+      "layers": [
+        "sha256:ec942b7e34ffedd8bc90eaa194d0b91defc1448e9ba4e797e025c7fcb0bbc7c2",
+        "sha256:99f00bc7c2597a67034bf4c2cb633d16b26e57cc28d4d0bb1adedb3e4dee4f9b",
+        "sha256:4e527ab06aea0738dc5ac704b2290605e24231efef5e38d6f21e7011a83f701a",
+        "sha256:2d7856975c8fa19ec0093c4f8833e1a7605426d4b90fe85a8457fbf9ff1d9541",
+        "sha256:f716ae56d773779d1aec1d12fdb22e30ab8313f56621184975dc80ff84781e10",
+        "sha256:94a73f8921c8e0cb3e240b90ca781359785aa78e9117fe7760c813915a488f18",
+        "sha256:ab9623ad4e1bfe174097fce4020b8d92f984916ae05318f92738806a59372878",
+        "sha256:ed28ddd954144d0643924a6bd442f4d83879bee630020c8f4f12bf5b68fe16db",
+        "sha256:ae3374231f491f21539f75a18ad1c5e19250c6d2146af2bedb0f6dc86738cb3d"
+      ],
+      "revision": "82dffbb232b58c34cc9d910a0b4277f7c6d74fb8"
+    },
+    {
+      "id": "sha256:28e6dc17444477ba0cc06f3de5977b85c54015fe2c8616d1e4c3bc7b177af3e9",
+      "tags": [
+        "single-store-app:rollback-gh-f146d391e40b",
+        "single-store-app:streetstore-gh-f146d391e40b",
+        "ghcr.io/assyauq26/streetstore27-app@sha256:28e6dc17444477ba0cc06f3de5977b85c54015fe2c8616d1e4c3bc7b177af3e9"
+      ],
+      "digests": [
+        "single-store-app@sha256:28e6dc17444477ba0cc06f3de5977b85c54015fe2c8616d1e4c3bc7b177af3e9",
+        "ghcr.io/assyauq26/streetstore27-app@sha256:28e6dc17444477ba0cc06f3de5977b85c54015fe2c8616d1e4c3bc7b177af3e9"
+      ],
+      "layers": [
+        "sha256:ec942b7e34ffedd8bc90eaa194d0b91defc1448e9ba4e797e025c7fcb0bbc7c2",
+        "sha256:99f00bc7c2597a67034bf4c2cb633d16b26e57cc28d4d0bb1adedb3e4dee4f9b",
+        "sha256:4e527ab06aea0738dc5ac704b2290605e24231efef5e38d6f21e7011a83f701a",
+        "sha256:2d7856975c8fa19ec0093c4f8833e1a7605426d4b90fe85a8457fbf9ff1d9541",
+        "sha256:f716ae56d773779d1aec1d12fdb22e30ab8313f56621184975dc80ff84781e10",
+        "sha256:8640d1ab55373a769025ca4a67c440a3d7468784303491cee2feeac513df6fd9",
+        "sha256:e0fb60b609c10eaec759f1179486964cf91448f373cff46a02bb00b1c4fdbc46",
+        "sha256:138b0846fa34f994b0df2c2d1412a7b47bebc069124095ae58913e9e98f53a9f",
+        "sha256:d2d3c906fbb8db8ea59a8ac82b2cd8f91b1ecebbfb638484930520c27f89e178"
+      ],
+      "revision": "f146d391e40b3fd62563b76375441182783566d3"
+    },
+    {
+      "id": "sha256:31f9ff9932f5838690b960b5251ee0ff92d82e660dac440581a7e1488fcc67d4",
+      "tags": [
+        "single-store-app:rollback-gh-dac343cc8ca8",
+        "single-store-app:streetstore-gh-dac343cc8ca8",
+        "ghcr.io/assyauq26/streetstore27-app@sha256:31f9ff9932f5838690b960b5251ee0ff92d82e660dac440581a7e1488fcc67d4"
+      ],
+      "digests": [
+        "single-store-app@sha256:31f9ff9932f5838690b960b5251ee0ff92d82e660dac440581a7e1488fcc67d4",
+        "ghcr.io/assyauq26/streetstore27-app@sha256:31f9ff9932f5838690b960b5251ee0ff92d82e660dac440581a7e1488fcc67d4"
+      ],
+      "layers": [
+        "sha256:ec942b7e34ffedd8bc90eaa194d0b91defc1448e9ba4e797e025c7fcb0bbc7c2",
+        "sha256:99f00bc7c2597a67034bf4c2cb633d16b26e57cc28d4d0bb1adedb3e4dee4f9b",
+        "sha256:4e527ab06aea0738dc5ac704b2290605e24231efef5e38d6f21e7011a83f701a",
+        "sha256:2d7856975c8fa19ec0093c4f8833e1a7605426d4b90fe85a8457fbf9ff1d9541",
+        "sha256:f716ae56d773779d1aec1d12fdb22e30ab8313f56621184975dc80ff84781e10",
+        "sha256:eb451e252c2219b465708af55d716dcd580e7d53bcd0f845750f78d10bfe7a2b",
+        "sha256:81362b1ba30f6d1ffd6399cb046d1671450ae7e5e88b2da2df0c76f10e497094",
+        "sha256:f404601a1f3bc2b649f449e25d5dd73d3625a7ea7da6ab9cee798868929f1708",
+        "sha256:cdd0b485d189e6529db2a0aaca454e245dde0e6e345b92afe02f732d18120e70"
+      ],
+      "revision": "dac343cc8ca8efdeacd1d9d4f8f243b90f455591"
+    },
+    {
+      "id": "sha256:43e94d162fea2536cb337642ae6b6ebebbdbb0d913db97c55d40bf2264b0ae6d",
+      "tags": [
+        "ghcr.io/assyauq26/streetstore27-tools@sha256:43e94d162fea2536cb337642ae6b6ebebbdbb0d913db97c55d40bf2264b0ae6d"
+      ],
+      "digests": [
+        "ghcr.io/assyauq26/streetstore27-tools@sha256:43e94d162fea2536cb337642ae6b6ebebbdbb0d913db97c55d40bf2264b0ae6d"
+      ],
+      "layers": [
+        "sha256:ec942b7e34ffedd8bc90eaa194d0b91defc1448e9ba4e797e025c7fcb0bbc7c2",
+        "sha256:99f00bc7c2597a67034bf4c2cb633d16b26e57cc28d4d0bb1adedb3e4dee4f9b",
+        "sha256:4e527ab06aea0738dc5ac704b2290605e24231efef5e38d6f21e7011a83f701a",
+        "sha256:2d7856975c8fa19ec0093c4f8833e1a7605426d4b90fe85a8457fbf9ff1d9541",
+        "sha256:f716ae56d773779d1aec1d12fdb22e30ab8313f56621184975dc80ff84781e10",
+        "sha256:40e40b504dce8a2ea7727c21c83ca0046821b9882be7c61b4801f7ffaf2ab3a2",
+        "sha256:7478382901ea188ce778252f9070c13bb47e2ac334e79861b2025c388fa84824",
+        "sha256:1a0617f4e95a87bcbb146b364c82ad4628501191dd23ae04b640e4ec595294f7",
+        "sha256:093e1393461cebf0ac99b09ea78729c5527f3186e13dc55a4ad697c8d70dad60",
+        "sha256:e4c6ad5fc8a4f57faa616512414ae4039ad54e04a3712d1a873ef08ab83c08bf",
+        "sha256:e6ec67af78233c31ec687dee8f25b6332fdbc6e177f47d581a36633796819d6e"
+      ],
+      "revision": "edae42a1ca74fad2783521ec6feadc40a3fc724d"
+    },
+    {
+      "id": "sha256:490efae66d3d124970ab31b33ef94df082b287cfb50a9e44d7644eb13abacd94",
+      "tags": [
+        "streetstore27-gopay:gh-dd82685567d5",
+        "streetstore27-gopay:rollback-dd82685567d5"
+      ],
+      "digests": [
+        "streetstore27-gopay@sha256:490efae66d3d124970ab31b33ef94df082b287cfb50a9e44d7644eb13abacd94"
+      ],
+      "layers": [
+        "sha256:54ae9782e24f4abba5eebc5cc388f983b590abb011b69f20e0e592240bb7a698",
+        "sha256:dc8af65e94dc68431087c659ec8fe872bd0554ddbfd8c82fdab7ce035d778857",
+        "sha256:e1beed03d15a898c7106b87ab2c37ddd392bd1f69b08600b6c886b5b80bc1ae6",
+        "sha256:7283aa26293991a17d79b1cdb1da7786e3242b5caa67439cec6964ee545ff2b8",
+        "sha256:81d6cab4c989c03c33b9372d6b91723804d1a47c8495450d45e407d2136c517e",
+        "sha256:effe89cbdd6b69e9b81f2069dd68dcde59c5bd78c438e829ac2492b0f89ba37d",
+        "sha256:61d4d99b449e5d5013f69e96a279a752d7baaba0cc611508523174d35653c6a5",
+        "sha256:d3b90e5b588c151d3a78d294a6ff0f6ad2751ec96cceaebed52c6b6e5aa65346",
+        "sha256:9ab95de430f91a1fe56ff8f09688e4c3bfc8fe5a653301e90d81e7dc76276e37",
+        "sha256:3d73800b16edf51ce7eb51d71e04b93c45046b23a0fd2fc82b003fdf07ec0db2"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:5027294863abb56f455784e83480466daacd63bf5b5b1a150732a2065e72e0dd",
+      "tags": [
+        "streetstore27-gopay:gh-267116fda7a0",
+        "streetstore27-gopay:rollback-267116fda7a0"
+      ],
+      "digests": [
+        "streetstore27-gopay@sha256:5027294863abb56f455784e83480466daacd63bf5b5b1a150732a2065e72e0dd"
+      ],
+      "layers": [
+        "sha256:54ae9782e24f4abba5eebc5cc388f983b590abb011b69f20e0e592240bb7a698",
+        "sha256:dc8af65e94dc68431087c659ec8fe872bd0554ddbfd8c82fdab7ce035d778857",
+        "sha256:e1beed03d15a898c7106b87ab2c37ddd392bd1f69b08600b6c886b5b80bc1ae6",
+        "sha256:7283aa26293991a17d79b1cdb1da7786e3242b5caa67439cec6964ee545ff2b8",
+        "sha256:8f33f6488d130ccfdb10be4b99c9298ebebddce8ffd67c8449f01ca065715a44",
+        "sha256:37d1ff9a1c4f890e8e0f7a8b61016e220994bf3a254a6de586292d49899a62aa",
+        "sha256:d004c1df760a6be946555557f437808dd5125b234f9d4f7a9e96bd4dafdd2324",
+        "sha256:a0c9489581465c3bd7ba78ea02be89974241916575d18561f0e13d7094c16c9e",
+        "sha256:43ed1d40a6952024fa6047eb4bd36aa0c9d9504c3d2b586fe6701e3e9f025fa4",
+        "sha256:f870b143f0e2a5db6fe956369212d4d0492ca5aa848adc05110c2954ba6c5e93"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:5bbe38510fa192af2a937d03f5d3c2ef9b51a7cc165d9905cfcb4e02f9fc516f",
+      "tags": [
+        "ghcr.io/assyauq26/streetstore27-app@sha256:5bbe38510fa192af2a937d03f5d3c2ef9b51a7cc165d9905cfcb4e02f9fc516f"
+      ],
+      "digests": [
+        "ghcr.io/assyauq26/streetstore27-app@sha256:5bbe38510fa192af2a937d03f5d3c2ef9b51a7cc165d9905cfcb4e02f9fc516f"
+      ],
+      "layers": [
+        "sha256:ec942b7e34ffedd8bc90eaa194d0b91defc1448e9ba4e797e025c7fcb0bbc7c2",
+        "sha256:99f00bc7c2597a67034bf4c2cb633d16b26e57cc28d4d0bb1adedb3e4dee4f9b",
+        "sha256:4e527ab06aea0738dc5ac704b2290605e24231efef5e38d6f21e7011a83f701a",
+        "sha256:2d7856975c8fa19ec0093c4f8833e1a7605426d4b90fe85a8457fbf9ff1d9541",
+        "sha256:f716ae56d773779d1aec1d12fdb22e30ab8313f56621184975dc80ff84781e10",
+        "sha256:165f984658af47ac1590e32693a908d58e640e83d969e6b62940f6702ba501f4",
+        "sha256:c27e699a200fe0c01222ea86db55333131ac4eee8cea04a0e14b7feb838c5862",
+        "sha256:62e5b9dcd3a3295da7ae3196dd2de40af86e7ac1dbeb98a3471d1aed66c35e3c",
+        "sha256:eab64be33a6de8c2db919438e31921d1a353bb34f6b1d1ac28cb50c62d1f887c"
+      ],
+      "revision": "edae42a1ca74fad2783521ec6feadc40a3fc724d"
+    },
+    {
+      "id": "sha256:5fd6df8f0770d3b21ef34b75e9303a9d03b30b80454a69e8eff1a66f8121919e",
+      "tags": [
+        "single-store-tools:qris-f2765281"
+      ],
+      "digests": [
+        "single-store-tools@sha256:5fd6df8f0770d3b21ef34b75e9303a9d03b30b80454a69e8eff1a66f8121919e"
+      ],
+      "layers": [
+        "sha256:606229031e76a82c486df00d2565c45a89bb848a4df0fb315d9c4c47b3682530",
+        "sha256:2eeb158af47609ee48d392c79dde9f58247849799b72d18d91eee510f654ac42",
+        "sha256:534df5fbabdda95db172110eb4b8748a1d74ddec6bf3b5f64795d0f75f1321ea",
+        "sha256:edf1de15a6526249a2637f97b0ad280f357369b31ce6e565610fe60f60352933",
+        "sha256:32aae1e1f7ea01a1b52e8e21226752966e8057f40ce7b58652fa3ce7f292f13f",
+        "sha256:39fb2256cdbd4ca487b95140dae7fce29ef3977a057afee145991df2e5f63606",
+        "sha256:aaed97cdab4a5a40bb901833374966eb7dc81708cd030fd3f79311cb6edf65fb",
+        "sha256:9e56f28d51a00970f264cf8f345db66ec36d9564d67b87429ffbf587603e28c6",
+        "sha256:a0a2ea3cd94acf8dfc229610901aad59f6284d7f790ea1f73b306cc2f78f7de6",
+        "sha256:b01b8ef53ec908727c28fdd34be1176d3aa0995e929ee180286bd7da55db3625",
+        "sha256:3fa68dbf5b45bc859e905df561ef091e319bd6fdfbca934364e512dd70fabece"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:60931eaeb17eea589803fb2064944c61e80514a7583b7d700ed7f2baa2654245",
+      "tags": [
+        "streetstore27-openwa:before-wa-recovery-checkout",
+        "streetstore27-openwa:inbound-95ae7c8e",
+        "streetstore27-openwa:local"
+      ],
+      "digests": [
+        "streetstore27-openwa@sha256:60931eaeb17eea589803fb2064944c61e80514a7583b7d700ed7f2baa2654245"
+      ],
+      "layers": [
+        "sha256:ec942b7e34ffedd8bc90eaa194d0b91defc1448e9ba4e797e025c7fcb0bbc7c2",
+        "sha256:e30e0df2eac5f8d495f2d325d55f7cab6eea2db4f2673227285a4256473a92f5",
+        "sha256:f2345991c2d691e26069b64262fcf5a2ed1935a9d38f62036ca20647380901e1",
+        "sha256:24dc44f70919ec8256f01328063cb6b2e9c523d7e5ccf08482a3b3d806a72a81",
+        "sha256:637e406e5d4c6031f12d106edc7e4ae244f96d77b93e400866c423a5ad58503f",
+        "sha256:66918e6b4c597e4b131754c66e2567a7241d5af402bf86746b3f94ef19d464f7",
+        "sha256:95784cc7edad441103fa6f95104b3fc88e586f47cd116f5da9e69f5506b9370a",
+        "sha256:9cdced5723e3bfbaff863a3ee215151e4f415e39c2f2980ae4a4448497ec7e1f",
+        "sha256:3e03d56b18cdce02e6edf1dd29a0601326a49fbc0b62c3b7c3ac8ee3063e51b1",
+        "sha256:6b58437b2f044739de63af3a1964b56a0b70d8a152cf6ce6e60d2e6a7295d1c3",
+        "sha256:91b87089659eb5209f7ab66d3fb776c68270b274abb15bfb489b0e82d495bff4",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "sha256:2048cc3f8dfb9d64aa292bfc51b277ecb8fc90f5c839f0d0ae93efad51c1e62d"
+      ],
+      "revision": "95ae7c8ed26bc558c2a6c08c03134634cb1ee3d8"
+    },
+    {
+      "id": "sha256:68f8e5e24861ca1cd721629e367a0a1305892dd8ab515245c82ad2dcb6e81b7a",
+      "tags": [
+        "streetstore27-openwa:before-inbound-95ae7c8e"
+      ],
+      "digests": [
+        "streetstore27-openwa@sha256:68f8e5e24861ca1cd721629e367a0a1305892dd8ab515245c82ad2dcb6e81b7a"
+      ],
+      "layers": [
+        "sha256:ec942b7e34ffedd8bc90eaa194d0b91defc1448e9ba4e797e025c7fcb0bbc7c2",
+        "sha256:e30e0df2eac5f8d495f2d325d55f7cab6eea2db4f2673227285a4256473a92f5",
+        "sha256:f2345991c2d691e26069b64262fcf5a2ed1935a9d38f62036ca20647380901e1",
+        "sha256:24dc44f70919ec8256f01328063cb6b2e9c523d7e5ccf08482a3b3d806a72a81",
+        "sha256:637e406e5d4c6031f12d106edc7e4ae244f96d77b93e400866c423a5ad58503f",
+        "sha256:66918e6b4c597e4b131754c66e2567a7241d5af402bf86746b3f94ef19d464f7",
+        "sha256:95784cc7edad441103fa6f95104b3fc88e586f47cd116f5da9e69f5506b9370a",
+        "sha256:9cdced5723e3bfbaff863a3ee215151e4f415e39c2f2980ae4a4448497ec7e1f",
+        "sha256:3e03d56b18cdce02e6edf1dd29a0601326a49fbc0b62c3b7c3ac8ee3063e51b1",
+        "sha256:6b58437b2f044739de63af3a1964b56a0b70d8a152cf6ce6e60d2e6a7295d1c3",
+        "sha256:91b87089659eb5209f7ab66d3fb776c68270b274abb15bfb489b0e82d495bff4",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:6e83026c293350ea257844cbf0541e87a384916b7d9db92bd8ae483eb9e0fada",
+      "tags": [
+        "single-store-app:client-before-v193",
+        "single-store-app:installed"
+      ],
+      "digests": [
+        "single-store-app@sha256:6e83026c293350ea257844cbf0541e87a384916b7d9db92bd8ae483eb9e0fada"
+      ],
+      "layers": [
+        "sha256:1d7b9dd8778ebc4d9bf2f64436dd358640718cb349f5640b33bebaea4ffd62c2",
+        "sha256:2d7efcc31ab77f1c81034588131e18cdf48b395734d1844362595bec51deae0f",
+        "sha256:c4da131eaaf2a51819ccc755347a4281f86354920bed7fc40965d597c4977ddd",
+        "sha256:b5561a64a8a5e7c48114ff976389419e5ed87df70db0455052a2a05955a3fda8",
+        "sha256:0e13b71b82a188048fea5603647e2034ff4310347fea68bd82a488ce42330a16",
+        "sha256:8b1eaae424a81e98ac8183e8cb7b9ae0793b1e137d9553efea4ccad6aae48a90",
+        "sha256:2f66ef5ca40b2bc95718eb4dc10d8442ad5dd42859867e3cd942e4ac5ad93079",
+        "sha256:97c733fdc52e0c56bd823e99616cf8cf792883d68c07f1549249fd9a59f74c8b",
+        "sha256:1a089077274f8a708d240f0fb40d70dd20f28861a7b48d5378d6117e264be497"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:7e1c52bcc9be16246b2112254ceff8ecd073742628de439d63af6f2a35f26ac0",
+      "tags": [
+        "streetstore27-gopay-streetstore-gopay:latest",
+        "streetstore27-gopay:rollback-f2765281d78a"
+      ],
+      "digests": [
+        "streetstore27-gopay-streetstore-gopay@sha256:7e1c52bcc9be16246b2112254ceff8ecd073742628de439d63af6f2a35f26ac0",
+        "streetstore27-gopay@sha256:7e1c52bcc9be16246b2112254ceff8ecd073742628de439d63af6f2a35f26ac0"
+      ],
+      "layers": [
+        "sha256:54ae9782e24f4abba5eebc5cc388f983b590abb011b69f20e0e592240bb7a698",
+        "sha256:dc8af65e94dc68431087c659ec8fe872bd0554ddbfd8c82fdab7ce035d778857",
+        "sha256:e1beed03d15a898c7106b87ab2c37ddd392bd1f69b08600b6c886b5b80bc1ae6",
+        "sha256:7283aa26293991a17d79b1cdb1da7786e3242b5caa67439cec6964ee545ff2b8",
+        "sha256:8f33f6488d130ccfdb10be4b99c9298ebebddce8ffd67c8449f01ca065715a44",
+        "sha256:37d1ff9a1c4f890e8e0f7a8b61016e220994bf3a254a6de586292d49899a62aa",
+        "sha256:c3d5c11b2193382f831ee04716b2d13382858e69aa24cc05bfe53034866ef91c",
+        "sha256:ac2e6419645d4b24be9cc1171025686dd28e1aa973567850645fef0bb7a902f6",
+        "sha256:9aa32a588e5dfcc1352b2ca19282503b65df5497674855bda490f7307364582b",
+        "sha256:34c7e402de57e095f4578639d9d94c36035a56cfd5031115c2dc86ea896ebeae"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:a2c7f3ae8ef41fdc5384a1d1ffe5be0e85a86c2e436a648d76ca9db7c9f916da",
+      "tags": [
+        "ghcr.io/assyauq26/streetstore27-tools@sha256:a2c7f3ae8ef41fdc5384a1d1ffe5be0e85a86c2e436a648d76ca9db7c9f916da"
+      ],
+      "digests": [
+        "ghcr.io/assyauq26/streetstore27-tools@sha256:a2c7f3ae8ef41fdc5384a1d1ffe5be0e85a86c2e436a648d76ca9db7c9f916da"
+      ],
+      "layers": [
+        "sha256:ec942b7e34ffedd8bc90eaa194d0b91defc1448e9ba4e797e025c7fcb0bbc7c2",
+        "sha256:99f00bc7c2597a67034bf4c2cb633d16b26e57cc28d4d0bb1adedb3e4dee4f9b",
+        "sha256:4e527ab06aea0738dc5ac704b2290605e24231efef5e38d6f21e7011a83f701a",
+        "sha256:2d7856975c8fa19ec0093c4f8833e1a7605426d4b90fe85a8457fbf9ff1d9541",
+        "sha256:f716ae56d773779d1aec1d12fdb22e30ab8313f56621184975dc80ff84781e10",
+        "sha256:94a73f8921c8e0cb3e240b90ca781359785aa78e9117fe7760c813915a488f18",
+        "sha256:ab9623ad4e1bfe174097fce4020b8d92f984916ae05318f92738806a59372878",
+        "sha256:a0a74db533dff317857139dc1252ec47e2b7f5ac5153d0e0cab4117a158661d1",
+        "sha256:422a77f1553e16bab22ffb8b95fcdfa5424253f5d446deff9c51933f92d3b939",
+        "sha256:f0a6ddc87368f6509a676bbbac18b2ff1fe028f94e5ea48de2ac94b7ac2754fc",
+        "sha256:1487687993223359ac574fe29f176f9d80d150b03eddf536435b874049eea381"
+      ],
+      "revision": "82dffbb232b58c34cc9d910a0b4277f7c6d74fb8"
+    },
+    {
+      "id": "sha256:a49f7438ba03589f9b1ca062f2da82e899b48ea1dc50d2449fa09a70be83ebca",
+      "tags": [
+        "postgres:16-bookworm"
+      ],
+      "digests": [
+        "postgres@sha256:a49f7438ba03589f9b1ca062f2da82e899b48ea1dc50d2449fa09a70be83ebca"
+      ],
+      "layers": [
+        "sha256:1d7b9dd8778ebc4d9bf2f64436dd358640718cb349f5640b33bebaea4ffd62c2",
+        "sha256:858434dc52d460a6a93871d477c0342a0e9e6318fc2437257942e3094a640bee",
+        "sha256:ec7a395fc909628e38e72b6968fba9d11fa0f594de2b6de23bd241d545428c7f",
+        "sha256:a99434f94571748053b8e1067cad3f1091670e2b3361aa2bbf2c28d7d556c0bd",
+        "sha256:964524948c11ce163348a26ec9fcc71e14aa9677e8d6b6345079149466b1fb2e",
+        "sha256:5714ee01615b920e280c5ace62ea08f2efe0216df79659c71ab04b1700991bd5",
+        "sha256:cba739691ca2f9e5a1c98484eaa2e6ae02109c1a66798480e0846ba585e8380c",
+        "sha256:840ddbabca992c2eac6952375608c33af21e64221da3305fe966f419fe396202",
+        "sha256:657c7b8eaed7e245be1d844db4a53f45b8f62aebd27bbfbf9af259e84f4cc445",
+        "sha256:5d8ada25060a89941e42f19086751614b2b37bbcfc170faeb138f8ce25e2416d",
+        "sha256:cce2e6924802322617b3285b307dc677beabbef1a98c7d25aa30185b5ee5a9d8",
+        "sha256:72bfbad42b41322824fcf9434a355c31170ea4de04a1092238c306dce52d13e9",
+        "sha256:0537413408093696d3725f5ed9285092bd2f779b03a1588562d57be9f1429587",
+        "sha256:aa603e3da58d07d0f218dcd239445bcda2bafa20a1073239485c9139df5ce4a2"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:b73c8af3a9d58e48025c9f8143bbd2d8fda99c3df683768a74cd4ce422395362",
+      "tags": [
+        "streetstore27-gopay:gh-3acdeb6094d7",
+        "streetstore27-gopay:rollback-3acdeb6094d7"
+      ],
+      "digests": [
+        "streetstore27-gopay@sha256:b73c8af3a9d58e48025c9f8143bbd2d8fda99c3df683768a74cd4ce422395362"
+      ],
+      "layers": [
+        "sha256:54ae9782e24f4abba5eebc5cc388f983b590abb011b69f20e0e592240bb7a698",
+        "sha256:dc8af65e94dc68431087c659ec8fe872bd0554ddbfd8c82fdab7ce035d778857",
+        "sha256:e1beed03d15a898c7106b87ab2c37ddd392bd1f69b08600b6c886b5b80bc1ae6",
+        "sha256:7283aa26293991a17d79b1cdb1da7786e3242b5caa67439cec6964ee545ff2b8",
+        "sha256:791b19b84d83163d5957f610686c7a50196e9121a2a7f907415a001f49e9765d",
+        "sha256:0db6526fe1733a93442a0f0e1ed8349d3628118c700ec861a05f49a1b40ae860",
+        "sha256:efdceeb7db4683d2738c680b690f2cce6933ecb0173d0a2ea891f58c47215ebe",
+        "sha256:d294e7d9dc9a6b59af991c1cf2452187364f274b8a67205555e4270fe125a00a",
+        "sha256:10ced91289fd7a2554cb83be3fea8945df3cd0252f942709ddaaa346eaf9cc48",
+        "sha256:46f674bafa1dc385e02ad32e3f94f308ca93b1405626d01b9766f66f4ad0f732"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:b87c19e33caaf499066e1e5c5e5aad56c277f3b6fe6991e333dd5350354f87a4",
+      "tags": [
+        "streetstore27-gopay:gh-713f1cdb3267",
+        "streetstore27-gopay:rollback-713f1cdb3267"
+      ],
+      "digests": [
+        "streetstore27-gopay@sha256:b87c19e33caaf499066e1e5c5e5aad56c277f3b6fe6991e333dd5350354f87a4"
+      ],
+      "layers": [
+        "sha256:54ae9782e24f4abba5eebc5cc388f983b590abb011b69f20e0e592240bb7a698",
+        "sha256:dc8af65e94dc68431087c659ec8fe872bd0554ddbfd8c82fdab7ce035d778857",
+        "sha256:e1beed03d15a898c7106b87ab2c37ddd392bd1f69b08600b6c886b5b80bc1ae6",
+        "sha256:7283aa26293991a17d79b1cdb1da7786e3242b5caa67439cec6964ee545ff2b8",
+        "sha256:8f33f6488d130ccfdb10be4b99c9298ebebddce8ffd67c8449f01ca065715a44",
+        "sha256:37d1ff9a1c4f890e8e0f7a8b61016e220994bf3a254a6de586292d49899a62aa",
+        "sha256:d004c1df760a6be946555557f437808dd5125b234f9d4f7a9e96bd4dafdd2324",
+        "sha256:a0c9489581465c3bd7ba78ea02be89974241916575d18561f0e13d7094c16c9e",
+        "sha256:4d4682e2ace44df96b0dbcf8bffca0d6660e2389f054f693311bab968b4fd66d",
+        "sha256:ac4b4800b4b10acb3d4670cad5921a5eac264bf8089037b77c7f698792b7cb97"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070",
+      "tags": [
+        "node:22-bookworm-slim"
+      ],
+      "digests": [
+        "node@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070"
+      ],
+      "layers": [
+        "sha256:606229031e76a82c486df00d2565c45a89bb848a4df0fb315d9c4c47b3682530",
+        "sha256:2eeb158af47609ee48d392c79dde9f58247849799b72d18d91eee510f654ac42",
+        "sha256:534df5fbabdda95db172110eb4b8748a1d74ddec6bf3b5f64795d0f75f1321ea",
+        "sha256:edf1de15a6526249a2637f97b0ad280f357369b31ce6e565610fe60f60352933",
+        "sha256:32aae1e1f7ea01a1b52e8e21226752966e8057f40ce7b58652fa3ce7f292f13f"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:c1ffc354206ea50547086c0619bc604bcd4ec5356e140df2f0ccca1cba2bd240",
+      "tags": [
+        "streetstore27-gopay:gh-b70f44cfb2bb"
+      ],
+      "digests": [
+        "streetstore27-gopay@sha256:c1ffc354206ea50547086c0619bc604bcd4ec5356e140df2f0ccca1cba2bd240"
+      ],
+      "layers": [
+        "sha256:54ae9782e24f4abba5eebc5cc388f983b590abb011b69f20e0e592240bb7a698",
+        "sha256:dc8af65e94dc68431087c659ec8fe872bd0554ddbfd8c82fdab7ce035d778857",
+        "sha256:e1beed03d15a898c7106b87ab2c37ddd392bd1f69b08600b6c886b5b80bc1ae6",
+        "sha256:7283aa26293991a17d79b1cdb1da7786e3242b5caa67439cec6964ee545ff2b8",
+        "sha256:791b19b84d83163d5957f610686c7a50196e9121a2a7f907415a001f49e9765d",
+        "sha256:0db6526fe1733a93442a0f0e1ed8349d3628118c700ec861a05f49a1b40ae860",
+        "sha256:efdceeb7db4683d2738c680b690f2cce6933ecb0173d0a2ea891f58c47215ebe",
+        "sha256:d294e7d9dc9a6b59af991c1cf2452187364f274b8a67205555e4270fe125a00a",
+        "sha256:f42ff8e13cf1b484902f9145bbbfb8b4e6969d02d219bf41766f5c59674f3057",
+        "sha256:f7908cbb12a44ba0173e1442e952b8b6dbaa192f070af9cfdc800640031d824c"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:ca549056c7c9ba81e3dc4b29827ef23dd2d3c8acec55f03ae0ce5693b46102fb",
+      "tags": [
+        "single-store-tools:client-before-v193",
+        "single-store-tools:installed"
+      ],
+      "digests": [
+        "single-store-tools@sha256:ca549056c7c9ba81e3dc4b29827ef23dd2d3c8acec55f03ae0ce5693b46102fb"
+      ],
+      "layers": [
+        "sha256:1d7b9dd8778ebc4d9bf2f64436dd358640718cb349f5640b33bebaea4ffd62c2",
+        "sha256:2d7efcc31ab77f1c81034588131e18cdf48b395734d1844362595bec51deae0f",
+        "sha256:c4da131eaaf2a51819ccc755347a4281f86354920bed7fc40965d597c4977ddd",
+        "sha256:b5561a64a8a5e7c48114ff976389419e5ed87df70db0455052a2a05955a3fda8",
+        "sha256:0e13b71b82a188048fea5603647e2034ff4310347fea68bd82a488ce42330a16",
+        "sha256:8b1eaae424a81e98ac8183e8cb7b9ae0793b1e137d9553efea4ccad6aae48a90",
+        "sha256:2f66ef5ca40b2bc95718eb4dc10d8442ad5dd42859867e3cd942e4ac5ad93079",
+        "sha256:b788d438b6eb0b4eb740a2e2cecb8b93a3bf1973fc9c49184f8bed75763fc010",
+        "sha256:0d41a6e7c4be52a54178f0efeae590dd5868f6efbb96e4394acd7242685f8b93",
+        "sha256:9b43ee5948517e7d058ea31277c3abd01bf6b87d948aa797f3c539ec7bfa5f3c",
+        "sha256:938acb37559eede9a7b18953be53a74e9eaae84e8eb32ecf6d01e3983cdf99fc"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:dd85c4c4827d92f0c6ce3e053d876f9bf8485509133492077a1d701a78ba8770",
+      "tags": [
+        "streetstore27-openwa:before-phone-registration"
+      ],
+      "digests": [
+        "streetstore27-openwa@sha256:dd85c4c4827d92f0c6ce3e053d876f9bf8485509133492077a1d701a78ba8770"
+      ],
+      "layers": [
+        "sha256:ec942b7e34ffedd8bc90eaa194d0b91defc1448e9ba4e797e025c7fcb0bbc7c2",
+        "sha256:e30e0df2eac5f8d495f2d325d55f7cab6eea2db4f2673227285a4256473a92f5",
+        "sha256:f2345991c2d691e26069b64262fcf5a2ed1935a9d38f62036ca20647380901e1",
+        "sha256:24dc44f70919ec8256f01328063cb6b2e9c523d7e5ccf08482a3b3d806a72a81",
+        "sha256:637e406e5d4c6031f12d106edc7e4ae244f96d77b93e400866c423a5ad58503f",
+        "sha256:66918e6b4c597e4b131754c66e2567a7241d5af402bf86746b3f94ef19d464f7",
+        "sha256:95784cc7edad441103fa6f95104b3fc88e586f47cd116f5da9e69f5506b9370a",
+        "sha256:9cdced5723e3bfbaff863a3ee215151e4f415e39c2f2980ae4a4448497ec7e1f",
+        "sha256:3e03d56b18cdce02e6edf1dd29a0601326a49fbc0b62c3b7c3ac8ee3063e51b1",
+        "sha256:1a48bbd1b6fd699c80582d85e307284e88189a78163ff8c0b3fc1a016283613f",
+        "sha256:e47e48535f87fb9781c6d21c2071739a35dfbe9b6d7391795817611e84fccef5",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:ec6845e97e213875d88fe307ff2f318156a16ac737098adad773c6ec6fae512f",
+      "tags": [
+        "ghcr.io/assyauq26/streetstore27-openwa@sha256:ec6845e97e213875d88fe307ff2f318156a16ac737098adad773c6ec6fae512f"
+      ],
+      "digests": [
+        "ghcr.io/assyauq26/streetstore27-openwa@sha256:ec6845e97e213875d88fe307ff2f318156a16ac737098adad773c6ec6fae512f"
+      ],
+      "layers": [
+        "sha256:ec942b7e34ffedd8bc90eaa194d0b91defc1448e9ba4e797e025c7fcb0bbc7c2",
+        "sha256:e30e0df2eac5f8d495f2d325d55f7cab6eea2db4f2673227285a4256473a92f5",
+        "sha256:f2345991c2d691e26069b64262fcf5a2ed1935a9d38f62036ca20647380901e1",
+        "sha256:24dc44f70919ec8256f01328063cb6b2e9c523d7e5ccf08482a3b3d806a72a81",
+        "sha256:637e406e5d4c6031f12d106edc7e4ae244f96d77b93e400866c423a5ad58503f",
+        "sha256:fd58053c8ce9881ba634af6af024d6134191f5b91b7f1b804b59970cb66e2519",
+        "sha256:aef34b893f1e854fe163c96be45c50fbc277120c3740b09e6ef175636d8e00be",
+        "sha256:11d0767256fdba7e704cef28f1584987dd0092968f32a06e0f3518676e83ac25",
+        "sha256:c7c18fa4eedada46382c5bfe385c2474badb3feb57dc088e9c1682c972044f59",
+        "sha256:fa7f736238bca56c0f3f36573d027292a351b4fce67509948b7482a0af236991",
+        "sha256:73724e5509655d3718c3755c541eee110b39d84aeb4953105bde1cfab427f249",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ],
+      "revision": "edae42a1ca74fad2783521ec6feadc40a3fc724d"
+    },
+    {
+      "id": "sha256:eef9e6206ea22e47076013efd98b8e80caac564d66bb0621ca7a85c52d92de30",
+      "tags": [
+        "streetstore27-gopay:gh-3ad8a3dd9e03",
+        "streetstore27-gopay:rollback-3ad8a3dd9e03"
+      ],
+      "digests": [
+        "streetstore27-gopay@sha256:eef9e6206ea22e47076013efd98b8e80caac564d66bb0621ca7a85c52d92de30"
+      ],
+      "layers": [
+        "sha256:54ae9782e24f4abba5eebc5cc388f983b590abb011b69f20e0e592240bb7a698",
+        "sha256:dc8af65e94dc68431087c659ec8fe872bd0554ddbfd8c82fdab7ce035d778857",
+        "sha256:e1beed03d15a898c7106b87ab2c37ddd392bd1f69b08600b6c886b5b80bc1ae6",
+        "sha256:7283aa26293991a17d79b1cdb1da7786e3242b5caa67439cec6964ee545ff2b8",
+        "sha256:791b19b84d83163d5957f610686c7a50196e9121a2a7f907415a001f49e9765d",
+        "sha256:0db6526fe1733a93442a0f0e1ed8349d3628118c700ec861a05f49a1b40ae860",
+        "sha256:efdceeb7db4683d2738c680b690f2cce6933ecb0173d0a2ea891f58c47215ebe",
+        "sha256:d294e7d9dc9a6b59af991c1cf2452187364f274b8a67205555e4270fe125a00a",
+        "sha256:a4334bd8b8b3b403ac2ffb73462a918a00ce12b9ad35bf3f42f4967a5698b7dc",
+        "sha256:1757f7ac037874df633caba8f54c9742c7cc068117b929012af83ec45dae28f7"
+      ],
+      "revision": null
+    },
+    {
+      "id": "sha256:fca420610e9d4247aebf1853f15267b98946c50e81e1ce2fa0d7b3038a4e9d55",
+      "tags": [
+        "ghcr.io/assyauq26/streetstore27-openwa@sha256:fca420610e9d4247aebf1853f15267b98946c50e81e1ce2fa0d7b3038a4e9d55"
+      ],
+      "digests": [
+        "ghcr.io/assyauq26/streetstore27-openwa@sha256:fca420610e9d4247aebf1853f15267b98946c50e81e1ce2fa0d7b3038a4e9d55"
+      ],
+      "layers": [
+        "sha256:ec942b7e34ffedd8bc90eaa194d0b91defc1448e9ba4e797e025c7fcb0bbc7c2",
+        "sha256:e30e0df2eac5f8d495f2d325d55f7cab6eea2db4f2673227285a4256473a92f5",
+        "sha256:f2345991c2d691e26069b64262fcf5a2ed1935a9d38f62036ca20647380901e1",
+        "sha256:24dc44f70919ec8256f01328063cb6b2e9c523d7e5ccf08482a3b3d806a72a81",
+        "sha256:637e406e5d4c6031f12d106edc7e4ae244f96d77b93e400866c423a5ad58503f",
+        "sha256:f0ebabb4a6e4bcf37235d7bead8fd42601ac681b32712f4f48938046e48a1a8e",
+        "sha256:092e4e5e900c87a57006dfd222ee0f4f03c4cbaab9fbb2b13183747933496285",
+        "sha256:91041b432608cf81cea40d4b195cbf800f312210e47478b7e47582bbf2e9fbe6",
+        "sha256:8649cdb9ab4d6bcccfd721ddb948849ee05d8dc5cac32455a8824446d78e3319",
+        "sha256:4ef21d9daadd104a0f057b27ccac8124528d6a541373361791ff93ced2b7ec9d",
+        "sha256:8b631fc244d973d7b88701e8ca9f9fd0655af2983b62e25fb8702f87523dfc65",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+        "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+      ],
+      "revision": "82dffbb232b58c34cc9d910a0b4277f7c6d74fb8"
+    }
+  ],
+  "containers": [
+    {
+      "id": "8612a17ba779b051e0f7f807f444378e47a4e77760ea6118783cdbc70b453a58",
+      "image": "sha256:5bbe38510fa192af2a937d03f5d3c2ef9b51a7cc165d9905cfcb4e02f9fc516f",
+      "name": "/single-store-app-1",
+      "started": "2026-12-29T09:18:04.745772166Z",
+      "running": true,
+      "health": "healthy"
+    },
+    {
+      "id": "a87ef7a05aea6763cd1b6951f27db04fcb215359d9e675c3053166338c5958e0",
+      "image": "sha256:ec6845e97e213875d88fe307ff2f318156a16ac737098adad773c6ec6fae512f",
+      "name": "/streetstore27-openwa-whatsapp-worker-1",
+      "started": "2026-12-29T09:08:58.789247989Z",
+      "running": true,
+      "health": null
+    },
+    {
+      "id": "cfee670f259ee239881e9dc49b2b4445d5f1d268345118c5afb7b8068f5f0ce9",
+      "image": "sha256:ec6845e97e213875d88fe307ff2f318156a16ac737098adad773c6ec6fae512f",
+      "name": "/streetstore27-openwa-streetstore-openwa-1",
+      "started": "2026-12-29T09:08:36.439122621Z",
+      "running": true,
+      "health": "healthy"
+    },
+    {
+      "id": "047404885fd8c2cca3afef72b26ed4998663193ff15296e4fd1db94c776c42d8",
+      "image": "sha256:c1ffc354206ea50547086c0619bc604bcd4ec5356e140df2f0ccca1cba2bd240",
+      "name": "/streetstore27-gopay-streetstore-gopay-1",
+      "started": "2026-12-21T06:41:31.084721852Z",
+      "running": true,
+      "health": "healthy"
+    },
+    {
+      "id": "d7c5f685d71d7ca1bb8e8d82c4f30f2b234024d84ae497b2249c4588d598a328",
+      "image": "sha256:a49f7438ba03589f9b1ca062f2da82e899b48ea1dc50d2449fa09a70be83ebca",
+      "name": "/single-store-db-1",
+      "started": "2026-12-21T06:41:31.086559745Z",
+      "running": true,
+      "health": "healthy"
+    },
+    {
+      "id": "b38096e62dc73a2410041225d549c7e4b457ab76b0a66217e95a7a420e32033a",
+      "image": "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
+      "name": "/single-store-proxy-1",
+      "started": "2026-12-29T09:08:59.184117008Z",
+      "running": true,
+      "health": null
+    }
+  ],
+  "image_accounting": [
+    {
+      "Id": "sha256:5bbe38510fa192af2a937d03f5d3c2ef9b51a7cc165d9905cfcb4e02f9fc516f",
+      "Size": 2379276925,
+      "SharedSize": 326110466,
+      "Containers": 1
+    },
+    {
+      "Id": "sha256:43e94d162fea2536cb337642ae6b6ebebbdbb0d913db97c55d40bf2264b0ae6d",
+      "Size": 2920757412,
+      "SharedSize": 326110466,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:ec6845e97e213875d88fe307ff2f318156a16ac737098adad773c6ec6fae512f",
+      "Size": 1883356460,
+      "SharedSize": 330761397,
+      "Containers": 2
+    },
+    {
+      "Id": "sha256:fca420610e9d4247aebf1853f15267b98946c50e81e1ce2fa0d7b3038a4e9d55",
+      "Size": 1883339381,
+      "SharedSize": 330761397,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:1b95a3465f3e80aa43084e54e9b58c923c55c510b140d6e17fef16853c6fbc0c",
+      "Size": 2373766404,
+      "SharedSize": 340132969,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:a2c7f3ae8ef41fdc5384a1d1ffe5be0e85a86c2e436a648d76ca9db7c9f916da",
+      "Size": 2915211053,
+      "SharedSize": 340132969,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:28e6dc17444477ba0cc06f3de5977b85c54015fe2c8616d1e4c3bc7b177af3e9",
+      "Size": 2358125821,
+      "SharedSize": 326110466,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:31f9ff9932f5838690b960b5251ee0ff92d82e660dac440581a7e1488fcc67d4",
+      "Size": 2350996890,
+      "SharedSize": 326110466,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:60931eaeb17eea589803fb2064944c61e80514a7583b7d700ed7f2baa2654245",
+      "Size": 1883275973,
+      "SharedSize": 1883212824,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:68f8e5e24861ca1cd721629e367a0a1305892dd8ab515245c82ad2dcb6e81b7a",
+      "Size": 1883227797,
+      "SharedSize": 1883212824,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:dd85c4c4827d92f0c6ce3e053d876f9bf8485509133492077a1d701a78ba8770",
+      "Size": 1883227658,
+      "SharedSize": 1883142317,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:c1ffc354206ea50547086c0619bc604bcd4ec5356e140df2f0ccca1cba2bd240",
+      "Size": 380740432,
+      "SharedSize": 380585948,
+      "Containers": 1
+    },
+    {
+      "Id": "sha256:b73c8af3a9d58e48025c9f8143bbd2d8fda99c3df683768a74cd4ce422395362",
+      "Size": 380740116,
+      "SharedSize": 380585948,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:eef9e6206ea22e47076013efd98b8e80caac564d66bb0621ca7a85c52d92de30",
+      "Size": 380739858,
+      "SharedSize": 380585948,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:490efae66d3d124970ab31b33ef94df082b287cfb50a9e44d7644eb13abacd94",
+      "Size": 380739806,
+      "SharedSize": 177263806,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:b87c19e33caaf499066e1e5c5e5aad56c277f3b6fe6991e333dd5350354f87a4",
+      "Size": 380739190,
+      "SharedSize": 380585631,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:5027294863abb56f455784e83480466daacd63bf5b5b1a150732a2065e72e0dd",
+      "Size": 380738971,
+      "SharedSize": 380585631,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:5fd6df8f0770d3b21ef34b75e9303a9d03b30b80454a69e8eff1a66f8121919e",
+      "Size": 2803018202,
+      "SharedSize": 326100628,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:7e1c52bcc9be16246b2112254ceff8ecd073742628de439d63af6f2a35f26ac0",
+      "Size": 380738130,
+      "SharedSize": 317530046,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070",
+      "Size": 328779100,
+      "SharedSize": 326100628,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:6e83026c293350ea257844cbf0541e87a384916b7d9db92bd8ae483eb9e0fada",
+      "Size": 2037911195,
+      "SharedSize": 340281869,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:ca549056c7c9ba81e3dc4b29827ef23dd2d3c8acec55f03ae0ce5693b46102fb",
+      "Size": 2569973684,
+      "SharedSize": 340281869,
+      "Containers": 0
+    },
+    {
+      "Id": "sha256:a49f7438ba03589f9b1ca062f2da82e899b48ea1dc50d2449fa09a70be83ebca",
+      "Size": 647898634,
+      "SharedSize": 113551278,
+      "Containers": 1
+    },
+    {
+      "Id": "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
+      "Size": 92009442,
+      "SharedSize": 32,
+      "Containers": 1
+    }
+  ],
+  "journals": {
+    "/etc/single-store/version.json": {
+      "metadata": {
+        "source_sha": "edae42a1ca74fad2783521ec6feadc40a3fc724d"
+      }
+    }
+  },
+  "operational": {
+    "updater_service": "active/enabled",
+    "maintenance_timer": "active/waiting",
+    "setup_service": "inactive/disabled",
+    "updater_job_count": 0,
+    "updater_integrity_baseline_root": "/opt/single-store/development-sources/streetstore-gh-82dffbb232b5",
+    "activated_marker_present": true,
+    "helper_sha256": "f0f72dd2566d7f88fadff97726a5b359d85f87ce3061db96a6c4824b0a6a145c",
+    "legacy_receipt": {
+      "phase": "active",
+      "sha": "df5714d473e54318f52908327acb862592b0b649",
+      "digest": "6fbd870db7ce3f727d2e1090fd9ebac2eba4c6064899c60f42a508de13b1383e",
+      "backup": "/var/backups/single-store/20261212-083736-e80c1752",
+      "previousImage": "sha256:6e83026c293350ea257844cbf0541e87a384916b7d9db92bd8ae483eb9e0fada",
+      "image": "sha256:e459d1f3851b997772adee0132dd206c71fd3a643a560c72118c29a6fd1b1aac",
+      "tools": "sha256:8c0fd5de1aa03f25113008c71d61115433e980d9533159db60553f0d9f421a43",
+      "scratchMigrationVerified": true,
+      "productionDataPreserved": true
+    },
+    "reference_path_count": 100,
+    "reference_image_rows": 199,
+    "installed_code_hashes": {
+      "/opt/single-store/manager/core.py": "1905368b6f1a4fc250868c5f7a7d18b6d1d8ae2fc7502036cdca99da096aaae7",
+      "/opt/single-store/manager/updater.py": "66a9d7538afdf6e14e691d436c000f9cd8f806d17c93c05579e9d58e8712f210",
+      "/opt/single-store/manager/update_service/activate.py": "359a1f447988ac9fb6f54728da1a274db2cbea31e91baee8cffd9b9b880ab93a",
+      "/opt/single-store/manager/update_service/engine.py": "99bd3eaa1601e2dc5681e59b1ca94526bf12c6d75d8eed6269ff3ebbea60a375",
+      "/opt/single-store/updater/core.py": "1905368b6f1a4fc250868c5f7a7d18b6d1d8ae2fc7502036cdca99da096aaae7",
+      "/opt/single-store/updater/updater.py": "66a9d7538afdf6e14e691d436c000f9cd8f806d17c93c05579e9d58e8712f210",
+      "/opt/single-store/updater/update_service/activate.py": "359a1f447988ac9fb6f54728da1a274db2cbea31e91baee8cffd9b9b880ab93a",
+      "/opt/single-store/updater/update_service/engine.py": "99bd3eaa1601e2dc5681e59b1ca94526bf12c6d75d8eed6269ff3ebbea60a375"
+    },
+    "installed_compose_for_function_matches_tested_source": true,
+    "legacy_helper_guard_check": {
+      "receipt_phase": "active",
+      "receipt_sha_matches_helper": true,
+      "guard_matches": {
+        "/etc/single-store/runtime.env": false,
+        "/etc/single-store/migration.env": true,
+        "/etc/single-store/postgres.env": true,
+        "/etc/single-store/Caddyfile": true,
+        "/etc/single-store/setup.json": true,
+        "/etc/single-store/updater/config.json": true,
+        "/etc/single-store/updater/trust.json": true
+      },
+      "all_guards_match": false
+    }
+  },
+  "dependency_observed_at": "2026-12-30T02:32:43.930284+00:00",
+  "final_verification": {
+    "containers_images_start_times_health_unchanged": true,
+    "all_image_ids_unchanged": true,
+    "helper_hash_unchanged": true,
+    "runtime_source_sha": "edae42a1ca74fad2783521ec6feadc40a3fc724d"
+  }
+}

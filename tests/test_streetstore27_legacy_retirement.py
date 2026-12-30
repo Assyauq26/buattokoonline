@@ -1,4 +1,5 @@
 """Isolated tests: no connection to production, no Docker required."""
+import ast
 import copy
 import importlib.util
 import json
@@ -7,8 +8,9 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, mock_open, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -25,6 +27,29 @@ core = load("legacy_core", ROOT / "installer/core.py")
 
 
 class LegacyRetirementTests(unittest.TestCase):
+    def test_activated_updater_does_not_replay_bootstrap_compose_snapshots(self):
+        # Execute the real function body with isolated IO. The installed activate
+        # module was byte-identical to this revision during the read-only audit.
+        path = ROOT / "installer/update_service/activate.py"
+        tree = ast.parse(path.read_text())
+        function = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "activate")
+        with tempfile.TemporaryDirectory() as folder:
+            config = Path(folder)
+            (config / "updater").mkdir()
+            (config / "updater/activated.json").write_text("{}")
+            (config / "updater/status-route.caddy").write_text("synthetic route")
+            (config / "Caddyfile").write_text("synthetic route")
+            operations = SimpleNamespace(CONFIG=config, run=Mock(), read_json=Mock(return_value={"synthetic": True}))
+            listener = Mock()
+            scope = {"core": operations, "os": SimpleNamespace(geteuid=lambda: 0),
+                     "fcntl": SimpleNamespace(flock=Mock(), LOCK_EX=1, LOCK_NB=2),
+                     "open": mock_open(), "listener_ready": listener}
+            exec(compile(ast.Module(body=[function], type_ignores=[]), str(path), "exec"), scope)
+            scope["activate"](Path("unused-service-unit"))
+            operations.read_json.assert_called_once_with(config / "updater/config.json")
+            operations.run.assert_called_once_with(["systemctl", "is-active", "--quiet", "single-store-updater.service"])
+            listener.assert_called_once()
+
     def test_all_legacy_actions_fail_without_writing_or_executing_tools(self):
         with tempfile.TemporaryDirectory() as folder:
             marker = Path(folder) / "retained-config"
@@ -83,6 +108,24 @@ class LegacyRetirementTests(unittest.TestCase):
         self.assertEqual(local["required_free_mib"] - external["required_free_mib"], 1024)
         self.assertFalse(external["sufficient"])
         self.assertGreater(external["required_free_mib"], 6144)
+
+    def test_observed_packet_cannot_authorize_deletion_and_rejects_baseline_drift(self):
+        evidence = ROOT / "docs/evidence/streetstore27-release"
+        audit = json.loads((evidence / "capacity-dependencies-20261230.json").read_text())
+        layers = json.loads((evidence / "capacity-layer-budget-20261230.json").read_text())
+        result = capacity.plan(audit, layers)
+        self.assertFalse(result["production_authorized"])
+        self.assertFalse(result["deletion_authorized"])
+        self.assertFalse(result["release_scenarios"]["external_backup_and_restore"]["sufficient"])
+        for mode in ("installed", "revision", "health"):
+            changed = copy.deepcopy(audit)
+            if mode == "installed":
+                changed["journals"]["/etc/single-store/version.json"]["metadata"]["source_sha"] = "bad"
+            if mode == "revision":
+                next(i for i in changed["images"] if i["id"] == capacity.KEEP[1])["revision"] = "bad"
+            if mode == "health":
+                changed["containers"][0]["health"] = "unhealthy"
+            with self.assertRaises(ValueError): capacity.plan(changed, layers)
 
 
 if __name__ == "__main__":

@@ -63,6 +63,13 @@ def budget(free_bytes, reclaim_bytes, compressed_mib, unpacked_mib):
 
 
 def plan(audit, layers):
+    installed = audit["journals"]["/etc/single-store/version.json"]["metadata"]
+    if installed.get("source_sha") != CURRENT:
+        raise ValueError("Runtime baseline changed; repeat dependency audit")
+    if not audit["containers"] or any(not c["running"] or c["health"] not in (None, "healthy") for c in audit["containers"]):
+        raise ValueError("Runtime must be running and healthy")
+    if any(i.get("revision") != CURRENT for i in audit["images"] if i["id"] in KEEP[:3]):
+        raise ValueError("Baseline app/tools/OpenWA image source differs")
     estimate = unique_estimate(audit["images"], audit["image_accounting"], audit["containers"])
     return {"candidate_sha": CANDIDATE, "production_authorized": False,
             "deletion_authorized": False,

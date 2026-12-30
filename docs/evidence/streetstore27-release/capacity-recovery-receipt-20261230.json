@@ -1,0 +1,31 @@
+{
+  "production_access": false,
+  "synthetic_only": true,
+  "baseline_sha": "edae42a1ca74fad2783521ec6feadc40a3fc724d",
+  "candidate_sha": "d234ff6489856b9836fe4088e2a7359a487f23be",
+  "images": {
+    "baseline_app": "ghcr.io/assyauq26/streetstore27-app@sha256:5bbe38510fa192af2a937d03f5d3c2ef9b51a7cc165d9905cfcb4e02f9fc516f",
+    "baseline_tools": "ghcr.io/assyauq26/streetstore27-tools@sha256:43e94d162fea2536cb337642ae6b6ebebbdbb0d913db97c55d40bf2264b0ae6d",
+    "candidate_app": "ghcr.io/assyauq26/streetstore27-app@sha256:65c42ee644ef59ba5d07156ab040986c0bfbb645995fd8588c50c5b4b75a1e91",
+    "candidate_tools": "ghcr.io/assyauq26/streetstore27-tools@sha256:5a6cb2e2bce1b05c8e83e35be1f7ea4477b172a71bfdf2aad8b42a72bf77e375",
+    "postgres": "postgres@sha256:a49f7438ba03589f9b1ca062f2da82e899b48ea1dc50d2449fa09a70be83ebca"
+  },
+  "checks": [
+    "baseline_87_tools_40_migrations_and_application_ready",
+    "external_synthetic_backup_restore_and_bank_fixture_match",
+    "candidate_ready_then_baseline_87_code_recovery_ready_on_41_migrations",
+    "bank_fixture_media_and_additive_schema_retained"
+  ],
+  "limits": [
+    "Synthetic data only; fresh production backup restore still required",
+    "Baseline code fallback only before new ST/refund traffic; no automatic data rollback",
+    "WA/worker/GoPay containers and pairing are retained, not recreated or rehearsed"
+  ],
+  "passed": true,
+  "workflow_run": "https://github.com/Assyauq26/buattokoonline/actions/runs/52664223235",
+  "tested_preparation_commit": "c44c97cc465c3272829e5bfd2530bdc7b5fe309b",
+  "tested_file_sha256": {
+    "deploy/streetstore27-retired-client-upgrade.py": "c726ffaa033a7cdebdff571684c7e563531dbe77bf2ef167abd1ddf521ce1ece",
+    "tests/streetstore27-capacity-rehearsal.py": "6288cda5aef1e8a4ad9ce5c082da2f7c003772cacac4bea9ef75864794365a27"
+  }
+}
