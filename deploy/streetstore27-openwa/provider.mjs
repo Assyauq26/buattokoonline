@@ -1,4 +1,6 @@
-import { readFile, writeFile, rm, mkdir } from 'node:fs/promises';
+import { readFile, rm, mkdir } from 'node:fs/promises';
+import { inspectCheckpoint, writeConnectionIntent } from './checkpoint-file.mjs';
+import { SessionDurability } from './durability.mjs';
 import { ServiceError } from './service.mjs';
 
 async function launchSDK(options) {
@@ -14,6 +16,8 @@ async function encodeQR(value) {
 
 const failures = {
   runtime_dependency_missing: 'Dependensi zstd belum tersedia. Perbarui image layanan OpenWA di VPS.',
+  session_checkpoint_unreadable: 'Checkpoint sesi tidak dapat dipulihkan. Pemeriksaan operator diperlukan; data sesi dipertahankan.',
+  session_checkpoint_missing: 'Checkpoint sesi belum tersimpan. Pemulihan otomatis ditahan; pemeriksaan operator diperlukan.',
   session_storage_unavailable: 'Penyimpanan sesi WhatsApp tidak dapat ditulis. Periksa volume layanan OpenWA.',
   browser_missing: 'Chromium belum tersedia pada layanan OpenWA. Perbarui image layanan.',
   browser_launch_failed: 'Chromium gagal dimulai. Periksa kapasitas RAM dan konfigurasi layanan OpenWA.',
@@ -27,6 +31,7 @@ export function classifyFailure(error) {
   // Inspect only to choose a fixed message. Never expose the raw exception,
   // browser output, QR content, session bytes, phone, or provider credentials.
   const value = String(error?.code || '') + ' ' + String(error?.message || '');
+  if (/SESSION_CHECKPOINT_UNREADABLE/.test(value)) return 'session_checkpoint_unreadable';
   if (/can not access zstd|zstd.*(?:not found|not installed|ENOENT)/i.test(value)) return 'runtime_dependency_missing';
   if (/EACCES|EROFS|PORTABLE_SESSION_(STORE|CONFIG|LOCK)|permission denied/i.test(value)) return 'session_storage_unavailable';
   if (/ENOENT|executable.*(missing|not found)|could not find.*chrome|chromium.*not found/i.test(value)) return 'browser_missing';
@@ -46,11 +51,16 @@ export class OpenWAProvider {
     this.starting = null; this.qrCode = null; this.qrExpires = 0;
     this.incoming = () => {}; this.generation = 0;
     this.qrVersion = 0;
-    this.errorCode = null;
+    this.errorCode = null; this.durability = new SessionDurability();
   }
   async restore() {
     try {
-      if (await readFile(this.directory + '/connect', 'utf8') === '1') await this.connect();
+      if (await readFile(this.directory + '/connect', 'utf8') === '1') {
+        try {
+          if (await inspectCheckpoint(this.directory) === 'missing') { this.state = 'failed'; this.errorCode = 'session_checkpoint_missing'; return; }
+        } catch { this.state = 'failed'; this.errorCode = 'session_checkpoint_unreadable'; return; }
+        await this.connect();
+      }
     } catch (e) { if (e.code !== 'ENOENT') throw e; }
   }
   async connect() {
@@ -62,10 +72,11 @@ export class OpenWAProvider {
     this.state = 'initializing'; this.qrCode = null;
     // Startup continues while the authenticated dashboard polls the private QR.
     this.starting = (async () => {
-      await writeFile(this.directory + '/connect', '1', { mode: 0o600 });
+      await inspectCheckpoint(this.directory);
+      await writeConnectionIntent(this.directory, true);
       if (generation === this.generation) await this.start(generation);
     })().catch(async error => {
-      if (generation !== this.generation) return;
+      if (generation !== this.generation) { if (this.stopping) this.shutdownFailure = true; return; }
       this.errorCode = classifyFailure(error);
       console.warn('[openwa-startup]', { code: this.errorCode });
       this.state = 'failed'; this.qrCode = null;
@@ -89,6 +100,8 @@ export class OpenWAProvider {
       qrTimeoutMs: 180000, authTimeoutMs: 180000,
     });
     if (generation !== this.generation) { await client.stop(); return; }
+    this.durability = new SessionDurability();
+    this.durability.attach(runtime, () => this.runtime === runtime);
     this.runtime = runtime; this.client = client;
     runtime.events.on('launch.auth.qr.generated', async event => {
       if (generation !== this.generation || !event.details?.qr) return;
@@ -116,10 +129,9 @@ export class OpenWAProvider {
     if (runtime.getState() !== 'READY') throw Error('not_ready');
     const number = String(await client.getHostNumber()).replace(/@c\.us$/, '').replace(/^\+/, '');
     if ('+' + number !== this.expectedPhone) {
-      this.state = 'failed';
+      this.state = 'failed'; this.durability = new SessionDurability();
       await client.stop();
-      await rm(this.directory + '/browser', { recursive: true, force: true });
-      await rm(this.directory + '/sessions', { recursive: true, force: true });
+      // Preserve session evidence/checkpoints; an identity mismatch is not permission to delete them.
       throw Error('paired_number_mismatch');
     }
     this.state = 'ready'; this.qrCode = null;
@@ -135,6 +147,7 @@ export class OpenWAProvider {
       return { status: this.state === 'ready' && this.runtime.getState() === 'READY' && '+' + number === this.expectedPhone ? 'ready' : 'disconnected', phone: '+' + number };
     } catch { return { status: 'disconnected', phone: null }; }
   }
+  durabilityStatus() { return this.durability.status(); }
   async qr() {
     if (!this.qrCode || this.state !== 'qr_ready' || this.qrExpires < Date.now()) throw new ServiceError('qr_unavailable');
     return this.qrCode;
@@ -153,11 +166,27 @@ export class OpenWAProvider {
     this.errorCode = null;
     const client = this.client, starting = this.starting;
     this.client = null; this.runtime = null; this.starting = null;
-    await writeFile(this.directory + '/connect', '0', { mode: 0o600 });
+    await writeConnectionIntent(this.directory, false);
     await client?.stop();
     await starting;
     await rm(this.directory + '/browser', { recursive: true, force: true });
     await rm(this.directory + '/sessions', { recursive: true, force: true });
   }
-  async stop() { ++this.generation; await this.client?.stop(); }
+  async stop() {
+    if (this.stopping) return this.stopping;
+    this.stopping = (async () => {
+      ++this.generation; this.qrCode = null; this.state = 'disconnecting';
+      await this.starting;
+      const client = this.client;
+      try {
+        if (this.shutdownFailure) throw Error('startup_shutdown_failed');
+        await client?.stop();
+        if (this.durability.status().state === 'failed') throw Error('checkpoint_not_saved');
+        this.state = 'disconnected';
+      }
+      catch { this.state = 'failed'; throw new Error('SESSION_SHUTDOWN_FAILED'); }
+      finally { this.client = null; this.runtime = null; }
+    })();
+    return this.stopping;
+  }
 }

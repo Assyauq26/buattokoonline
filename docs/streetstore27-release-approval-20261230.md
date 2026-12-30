@@ -207,3 +207,7 @@ migration, penggantian OpenWA/worker dan app by digest. Persetujuan merge bukan
 persetujuan deploy. COD J&T production tetap memerlukan persetujuan layanan akun
 dan konfigurasi terpisah. Tidak ada blocker akses SSH; blocker aktual saat audit
 adalah kapasitas, serta tindakan backup/migration/deploy yang memang belum diizinkan.
+
+## Addendum kandidat durabilitas — 30 Desember 2026
+
+Bukti backup/kapasitas terbaru berada di branch prep yang dirujuk PR #89. Kapasitas dan backup data sudah ditangani; jangan mengulang cleanup. Native checkpoint masih gagal dan phase/detail tidak diketahui. Kandidat hardening terpisah dari `d234ff6`, dibahas di [audit durabilitas](streetstore27-wa-durability-20261230.md), tidak mengubah runtime, guard, schema atau pin SDK. Ia **belum menyelesaikan incomplete native identity** dan tidak menutup blocker no-QR recovery. Paket CI/image lama tidak berlaku untuk source baru; workflow durability membangun exact SHA baru setelah CI hijau. Persetujuan produksi tetap terpisah.

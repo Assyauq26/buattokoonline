@@ -1,0 +1,95 @@
+name: OpenWA durability and candidate images
+on:
+  pull_request:
+    paths:
+      - deploy/streetstore27-openwa/**
+      - .github/workflows/openwa-durability.yml
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sdk-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: deploy/streetstore27-openwa
+      - run: npm test
+        working-directory: deploy/streetstore27-openwa
+  exact-management:
+    if: github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'fix/streetstore27-wa-durable-session-')
+    needs: sdk-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Wait for full management verification on the exact source SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SOURCE: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for attempt in $(seq 1 55); do
+            gh api "repos/$REPO/actions/workflows/management.yml/runs?head_sha=$SOURCE&event=pull_request&per_page=100" > runs.json
+            state=$(jq -r --arg sha "$SOURCE" '[.workflow_runs[] | select(.head_sha == $sha)] | sort_by(.id) | last | if . == null then "waiting" elif .status == "completed" then .conclusion else "waiting" end' runs.json)
+            if [ "$state" = success ]; then exit 0; fi
+            if [ "$state" != waiting ]; then echo 'Management verification did not pass'; exit 1; fi
+            sleep 30
+          done
+          echo 'Exact-source management verification timed out'; exit 1
+  images:
+    needs: exact-management
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {kind: app, context: ./app, target: runtime}
+          - {kind: tools, context: ./app, target: tools}
+          - {kind: openwa, context: ./deploy/streetstore27-openwa, target: ''}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v6
+        id: build
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.target }}
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/assyauq26/streetstore27-${{ matrix.kind }}:durability-${{ github.event.pull_request.head.sha }}-${{ github.run_id }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.event.pull_request.head.sha }}
+            org.opencontainers.image.source=https://github.com/Assyauq26/buattokoonline
+      - name: Safe image identity record
+        env:
+          SOURCE: ${{ github.event.pull_request.head.sha }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          KIND: ${{ matrix.kind }}
+        run: |
+          python3 - <<'PY'
+          import json,os,re
+          from pathlib import Path
+          assert re.fullmatch(r'sha256:[a-f0-9]{64}',os.environ['DIGEST'])
+          Path('image.json').write_text(json.dumps({'source_sha':os.environ['SOURCE'],'image':'ghcr.io/assyauq26/streetstore27-'+os.environ['KIND']+'@'+os.environ['DIGEST'],'deployed':False,'wa_recovery_proven':False}))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: durability-image-${{ matrix.kind }}-${{ github.event.pull_request.head.sha }}
+          path: image.json

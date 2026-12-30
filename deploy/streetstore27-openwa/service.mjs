@@ -88,7 +88,7 @@ export class WhatsAppService {
       const state = await this.provider.status();
       if (state.status === 'ready' && state.phone !== this.expectedPhone)
         return { status: 'failed', phone: null, expectedPhone: this.expectedPhone, senderEditable: true };
-      return { ...state, expectedPhone: this.expectedPhone, senderEditable: true, recoveryCheckoutVersion: 1, commerceVerificationVersion: 2, refundLinkVersion: 1, orderCodeVersion: 1 };
+      return { ...state, ...(this.provider.durabilityStatus ? { sessionDurability: this.provider.durabilityStatus() } : {}), expectedPhone: this.expectedPhone, senderEditable: true, recoveryCheckoutVersion: 1, commerceVerificationVersion: 2, refundLinkVersion: 1, orderCodeVersion: 1 };
     }
     if (path === 'session/connect') {
       if (!this.expectedPhone) fail('phone_required');
