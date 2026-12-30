@@ -1,0 +1,5 @@
+{
+  "services": {
+    "streetstore-gopay": {"logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}}
+  }
+}

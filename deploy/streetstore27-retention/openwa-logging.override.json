@@ -1,0 +1,6 @@
+{
+  "services": {
+    "streetstore-openwa": {"logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}},
+    "whatsapp-worker": {"logging": {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}}
+  }
+}
