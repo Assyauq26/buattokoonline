@@ -1,0 +1,20 @@
+.auth-ui.auth-street.checkout-wa{min-height:0;max-width:420px;margin:24px auto;padding:24px;border:1px solid #55534f;border-radius:14px}
+.checkout-wa .auth-heading{margin:20px 0}
+.checkout-wa .auth-heading h1{font-size:22px;line-height:1.25}
+.checkout-wa-back{min-height:44px;display:inline-flex;align-items:center;color:#e2b969;font-size:13px}
+.checkout-wa dl{margin:0;display:grid;gap:12px;font-size:13px}
+.checkout-wa dl>div{display:grid;gap:4px}
+.checkout-wa dt{color:#bdbbb6}
+.checkout-wa dd{margin:0;overflow-wrap:anywhere;color:#f5f3ee;font-weight:600}
+.checkout-wa-instruction,.checkout-wa-note{font-size:13px;line-height:1.65;color:#bdbbb6;margin:20px 0 12px}
+.checkout-wa blockquote{margin:0;border:1px solid #787771;border-radius:10px;padding:14px;font-size:13px;line-height:1.7;overflow-wrap:anywhere;color:#f5f3ee}
+.checkout-wa-copy{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 0;font-size:13px;color:#e2b969;cursor:pointer}
+.checkout-wa-open{min-height:48px;display:flex;align-items:center;justify-content:center;gap:10px;margin-top:18px;border-radius:12px;background:#d8af63;color:#090909!important;font-size:14px;font-weight:700;padding:12px}
+.checkout-wa-open svg{width:20px;height:20px}
+.checkout-wa-status{display:flex;align-items:center;justify-content:center;gap:8px;margin:18px 0 0;font-size:13px;line-height:1.6;text-align:center}
+.checkout-wa-status svg{flex:none}
+.checkout-wa-spinner{animation:checkout-wa-wait 1.2s linear infinite}
+@keyframes checkout-wa-wait{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.checkout-wa-spinner{animation:none}}
+.checkout-wa-note{margin-bottom:0;text-align:center;font-size:12px}
+.checkout-wa :is(button,a):focus-visible{outline:2px solid #e2b969;outline-offset:3px}

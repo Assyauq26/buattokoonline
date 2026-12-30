@@ -1,5 +1,7 @@
 "use client";
 
+import { STREETSTORE_GOPAY_LABEL } from "@/modules/payments/streetstore-gopay/policy";
+
 import { useFormState, useFormStatus } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import { Truck, CreditCard, Ticket, Info } from "lucide-react";
@@ -17,6 +19,7 @@ import { createOrderAction } from "@/modules/checkout/checkout.actions";
 import type { CheckoutLines } from "@/modules/checkout/checkout.validation";
 import { useAppearance } from "@/components/appearance/context";
 import { cn } from "@/lib/utils";
+import { takeSharedVoucher } from "@/modules/promotions/shared-voucher";
 
 interface Rate {
   courier: string;
@@ -66,7 +69,7 @@ type QuoteState =
   | { key: string; status: "error"; message: string }
   | { key: string; status: "ready"; data: CheckoutQuote };
 
-function PlaceOrderBtn({ disabled }: { disabled: boolean }) {
+function PlaceOrderBtn({ disabled, requireWhatsApp = false }: { disabled: boolean; requireWhatsApp?: boolean }) {
   const { pending } = useFormStatus();
   return (
     <Button
@@ -76,7 +79,7 @@ function PlaceOrderBtn({ disabled }: { disabled: boolean }) {
       disabled={pending || disabled}
       data-testid="place-order-btn"
     >
-      {pending ? "Memproses..." : "Buat Pesanan"}
+      {pending ? "Memproses..." : requireWhatsApp ? "Lanjut" : "Buat Pesanan"}
     </Button>
   );
 }
@@ -86,9 +89,13 @@ export function CheckoutClient({
   expectedLines,
   selectedIds,
   requestId,
+  requireWhatsApp = false,
+  codEnabled = false,
+  checkoutVerification = "message",
   intentId,
   banks,
   midtransAvailable = false,
+  gopayAvailable = false,
   address,
   jntCheckout = false,
 }: {
@@ -96,9 +103,13 @@ export function CheckoutClient({
   expectedLines: CheckoutLines;
   selectedIds?: string[];
   requestId: string;
+  requireWhatsApp?: boolean;
+  codEnabled?: boolean;
+  checkoutVerification?: "otp" | "message" | "both";
   intentId?: string;
   banks: Bank[];
   midtransAvailable?: boolean;
+  gopayAvailable?: boolean;
   address: Addr | null;
   jntCheckout?: boolean;
 }) {
@@ -134,10 +145,21 @@ export function CheckoutClient({
   const [phone, setPhone] = useState(address?.phone || "");
   const [street, setStreet] = useState(address?.line || "");
   const [now, setNow] = useState(0);
-  const [midtrans, setMidtrans] = useState(midtransAvailable);
+  const [paymentMethod, setPaymentMethod] = useState(codEnabled && !midtransAvailable && !gopayAvailable && !banks.length ? "cod" : midtransAvailable ? "midtrans" : banks.length || !gopayAvailable ? "manual" : "streetstore_gopay");
+  const midtrans = paymentMethod === "midtrans";
+  const manual = paymentMethod === "manual";
   const [bankId, setBankId] = useState(banks[0]?.id ?? "");
   const [couponCode, setCouponCode] = useState("");
   const [couponDraft, setCouponDraft] = useState("");
+  const sharedVoucherLoaded = useRef(false);
+  useEffect(() => {
+    if (sharedVoucherLoaded.current) return;
+    sharedVoucherLoaded.current = true;
+    try {
+      const code = takeSharedVoucher(window.sessionStorage);
+      if (code) { setCouponDraft(code); setCouponCode(code); }
+    } catch { /* Manual code entry remains available. */ }
+  }, []);
   const [retry, setRetry] = useState(0);
   const [quote, setQuote] = useState<QuoteState | null>(null);
   const shippingKey = JSON.stringify([intentId, selectedIds, expectedLines, location]);
@@ -304,7 +326,7 @@ export function CheckoutClient({
     !changedQuote &&
     !expired &&
     addressValid &&
-    (midtrans || !!bankId);
+    (!manual || !!bankId);
   function refreshShipping() {
     wanted.current = rate || rates[rateIdx];
     setRateContext("");
@@ -372,7 +394,7 @@ export function CheckoutClient({
               />
             </div>
             <div>
-              <Label htmlFor="checkout-phone">Nomor WhatsApp/HP</Label>
+              <Label htmlFor="checkout-phone">{requireWhatsApp ? "Nomor WhatsApp Anda" : "Nomor WhatsApp/HP"}</Label>
               <Input
                 name="phone"
                 id="checkout-phone"
@@ -384,6 +406,7 @@ export function CheckoutClient({
                 required
                 data-testid="input-phone"
               />
+              {requireWhatsApp && <p className="mt-2 text-xs text-ink-soft">Gunakan nomor yang akan mengirim pesan konfirmasi pesanan.</p>}
             </div>
           </div>
         </section>
@@ -552,24 +575,32 @@ export function CheckoutClient({
           <h2 className="flex items-center gap-2 font-display text-lg font-bold text-ink">
             <CreditCard size={18} /> Metode Pembayaran
           </h2>
-          {!midtransAvailable && banks.length === 0 && (
+          {!codEnabled && !midtransAvailable && !gopayAvailable && banks.length === 0 && (
             <p role="alert" className="text-sm text-destructive">
               Metode pembayaran belum tersedia. Hubungi toko untuk melanjutkan.
             </p>
           )}
           <div className="space-y-2">
-            <input type="hidden" name="paymentMethod" value={midtrans ? "midtrans" : "manual"} />
-            {midtrans && <input type="hidden" name="bankAccountId" value="" />}
+            {requireWhatsApp && <label className="block">Verifikasi WhatsApp<select name="verificationMethod" className="mt-2 block w-full rounded border p-3" defaultValue={checkoutVerification === "otp" ? "otp" : "message"}>{checkoutVerification !== "otp" && <option value="message">Kirim pesan ke WhatsApp toko</option>}{checkoutVerification !== "message" && <option value="otp">Terima OTP melalui WhatsApp</option>}</select></label>}
+            {codEnabled && <label className="flex min-h-16 items-start gap-3 rounded-xl border p-3"><input type="radio" name="payment-choice" checked={paymentMethod === "cod"} onChange={() => setPaymentMethod("cod")} /><span><strong>COD — Bayar kepada kurir</strong><span className="block text-sm">Tagihan termasuk ongkir dan diskon, tanpa pembayaran online.</span></span></label>}
+            <input type="hidden" name="paymentMethod" value={paymentMethod} />
+            {!manual && <input type="hidden" name="bankAccountId" value="" />}
             {midtransAvailable && <label className={cn("flex min-h-16 cursor-pointer items-start gap-3 rounded-xl border p-3", midtrans ? "checkout-option-selected" : "border-line")}>
-              <input type="radio" name="payment-choice" checked={midtrans} onChange={() => { setMidtrans(true); }} className="checkout-radio mt-1" />
+              <input type="radio" name="payment-choice" checked={midtrans} onChange={() => { setPaymentMethod("midtrans"); }} className="checkout-radio mt-1" />
               <span><strong className="block text-sm">Midtrans</strong><span className="text-xs text-ink-muted">QRIS, e-wallet, dan bank yang tersedia. Tanpa kode unik atau unggah bukti. Pilih kanal setelah pesanan dibuat.</span></span>
+            </label>}
+            {gopayAvailable && <label className={cn("flex min-h-16 cursor-pointer items-start gap-3 rounded-xl border p-3", paymentMethod === "streetstore_gopay" ? "checkout-option-selected" : "border-line")}>
+              <input type="radio" name="payment-choice" className="checkout-radio mt-1"
+                checked={paymentMethod === "streetstore_gopay"} onChange={() => setPaymentMethod("streetstore_gopay")} />
+              <span><strong className="block text-sm">{STREETSTORE_GOPAY_LABEL}</strong>
+                <span className="text-xs text-ink-muted">Nominal QRIS mencakup kode unik Rp1 sampai Rp999. Jumlah yang harus dibayar tampil setelah pesanan dibuat.</span></span>
             </label>}
             {banks.map((b) => (
               <label
                 key={b.id}
                 className={cn(
                   "flex cursor-pointer items-center gap-3 rounded-xl border p-3",
-                  !midtrans && bankId === b.id ? "checkout-option-selected" : "border-line",
+                  manual && bankId === b.id ? "checkout-option-selected" : "border-line",
                 )}
                 data-testid={`bank-option-${b.id}`}
               >
@@ -577,10 +608,10 @@ export function CheckoutClient({
                   type="radio"
                   name="bankAccountId"
                   value={b.id}
-                  checked={!midtrans && bankId === b.id}
-                  onChange={() => { setMidtrans(false); setBankId(b.id); }}
+                  checked={manual && bankId === b.id}
+                  onChange={() => { setPaymentMethod("manual"); setBankId(b.id); }}
                   className="checkout-radio"
-                  required={!midtrans}
+                  required={manual}
                 />
                 <div>
                   <p className="text-sm font-semibold text-ink">
@@ -780,7 +811,7 @@ export function CheckoutClient({
             {currentQuote?.shippingValid ? formatIDR(currentQuote.total) : "—"}
           </strong>
         </div>
-        <PlaceOrderBtn disabled={!canSubmit} />
+        <PlaceOrderBtn requireWhatsApp={requireWhatsApp} disabled={!canSubmit} />
       </div>
     </form>
   );

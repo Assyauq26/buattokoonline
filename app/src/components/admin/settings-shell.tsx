@@ -18,6 +18,7 @@ const items = [
   ["seller", "Informasi Seller", UserRound],
   ["store", "Informasi Toko", Store],
   ["shipping", "Pengiriman", Truck],
+  ["checkout", "Checkout & Verifikasi", CreditCard],
   ["payment-methods", "Metode Pembayaran", CreditCard],
   ["bank-accounts", "Rekening Bank", Landmark],
   ["email-otp", "Email & OTP", Mail],

@@ -1,0 +1,85 @@
+name: Admin UI non-browser verification
+on:
+  push:
+    branches:
+      - fix/admin-control-contrast-20261214
+permissions:
+  contents: read
+concurrency:
+  group: admin-ui-verify
+  cancel-in-progress: true
+jobs:
+  check:
+    name: Typecheck, lint, Rupiah input unit tests, production build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install pinned dependencies without lifecycle scripts
+        working-directory: app
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node node_modules/@prisma/engines/scripts/postinstall.js
+          npm run security:prepare
+          npx prisma generate
+      - name: Guarded client deployment script syntax
+        run: python3 -m py_compile deploy/streetstore27-ui-cutover.py
+      - name: TypeScript
+        working-directory: app
+        run: npm run typecheck
+      - name: Lint
+        working-directory: app
+        run: npm run lint
+      - name: UI money input tests
+        working-directory: app
+        env:
+          CI: ''
+        run: npm test -- tests/unit/rupiah-input.test.ts
+      - name: Production build
+        working-directory: app
+        run: npm run build
+
+  rupiah-persistence:
+    name: Disposable PostgreSQL draft product/voucher round-trip
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-rupiah-only
+          POSTGRES_DB: product_editor_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d product_editor_test"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      DATABASE_URL: postgresql://postgres:disposable-rupiah-only@127.0.0.1:5432/product_editor_test
+      DIRECT_URL: postgresql://postgres:disposable-rupiah-only@127.0.0.1:5432/product_editor_test
+      TEST_DATABASE_ENABLED: "yes"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Install dependencies and migrate disposable DB
+        working-directory: app
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node node_modules/@prisma/engines/scripts/postinstall.js
+          npm run security:prepare
+          npx prisma generate
+          npm run db:migrate
+      - name: Product draft and voucher amount save/reopen integration
+        working-directory: app
+        env:
+          CI: ""
+        run: npm test -- tests/database/rupiah-amount-persistence.test.ts

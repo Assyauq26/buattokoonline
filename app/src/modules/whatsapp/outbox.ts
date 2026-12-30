@@ -1,4 +1,5 @@
 import "server-only";
+import { refundAccessUrl } from "@/modules/orders/refund-access";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
@@ -13,6 +14,7 @@ const payloadSchema = z.object({
   type: z.string(),
   phone: z.string(),
   occurredAt: z.string(),
+  refundAccess: z.object({ id: z.string(), hash: z.string() }).optional(),
 });
 
 // A durable 45s lease spans the bounded 12s relay call. Payload is committed
@@ -54,22 +56,9 @@ async function drain() {
     orderBy: [{ granted: "asc" }, { revision: "asc" }],
   });
   if (consent) {
-    if (consent.granted && Date.now() - consent.changedAt.getTime() > 300000) {
-      await prisma.$transaction(async (tx) => {
-        await tx.whatsAppConsentEvent.update({
-          where: { revision: consent.revision },
-          data: { state: "expired" },
-        });
-        await tx.whatsAppConsent.updateMany({
-          where: {
-            userId: consent.userId,
-            phone: consent.phone,
-            changedAt: consent.changedAt,
-          },
-          data: { granted: false, changedAt: new Date(), deliveredAt: null },
-        });
-      });
-      return { state: "consent_expired" };
+    if (consent.granted) {
+      await prisma.whatsAppConsentEvent.update({ where: { revision: consent.revision }, data: { state: "legacy_grant_skipped" } });
+      return { state: "legacy_grant_skipped" };
     }
     try {
       const result = await whatsappRelay<{ saved: boolean }>(
@@ -138,6 +127,8 @@ async function drain() {
       });
       return { state };
     };
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Order" WHERE id=${item.orderId} FOR UPDATE`;
+    if (!locked.length) return finish("superseded");
     const order = await tx.order.findUnique({
       where: { id: item.orderId },
       include: {
@@ -151,24 +142,18 @@ async function drain() {
       where: { orderId: item.orderId, revision: { gt: item.revision } },
     });
     if (!order?.address || newer) return finish("superseded");
-    const permission = await tx.whatsAppConsent.findUnique({
-      where: { userId: order.userId },
-    });
     let phone;
     try {
       phone = normalizeRegistrationPhone(order.address.phone);
     } catch {
       phone = null;
     }
-    if (
-      !phone ||
-      !permission?.granted ||
-      permission.phone !== phone ||
-      !permission.deliveredAt
-    )
-      return finish("no_consent");
+    if (!phone) return finish("invalid_phone");
     const type = whatsappOrderEvent(order);
     if (!type) return finish("ignored");
+    const refundCase = order.resolutions.find(c => c.refundAmount > 0 &&
+      ["WAITING_BANK", "WAITING_RETURN", "READY"].includes(c.state));
+    const refundUrl = refundCase ? refundAccessUrl(refundCase) : null;
     const fingerprint = createHash("sha256")
       .update(
         JSON.stringify([
@@ -176,6 +161,7 @@ async function drain() {
           phone,
           order.jntShipmentRequest?.awb || null,
           order.resolutions[0]?.id || null,
+          ...(refundUrl ? [refundCase!.bankAccessHash] : []),
         ]),
       )
       .digest("hex");
@@ -193,15 +179,20 @@ async function drain() {
         type,
         phone,
         occurredAt: item.createdAt.toISOString(),
+        ...(refundUrl ? { refundAccess: { id: refundCase!.id, hash: refundCase!.bankAccessHash! } } : {}),
       },
     );
     // Never change a payload whose event ID may already have reached the relay.
     if (payload.phone !== phone) return finish("superseded");
+    if (payload.refundAccess && (!refundUrl || payload.refundAccess.id !== refundCase?.id ||
+        payload.refundAccess.hash !== refundCase?.bankAccessHash)) return finish("superseded");
     await tx.whatsAppOutbox.update({
       where: { revision: item.revision },
       data: { payload },
     });
-    return { state: "prepared", item, payload, fingerprint };
+    const { refundAccess, ...publicPayload } = payload;
+    const delivery = refundAccess ? { ...publicPayload, refundUrl } : publicPayload;
+    return { state: "prepared", item, payload: delivery, fingerprint };
   });
   if (
     !("item" in prepared) ||
@@ -212,6 +203,10 @@ async function drain() {
     return { state: prepared.state };
   const { item, payload, fingerprint } = prepared;
   try {
+    if ("refundUrl" in payload && payload.refundUrl) {
+      const capabilities = await whatsappRelay<{ refundLinkVersion?: number }>("session/status", {});
+      if (capabilities.refundLinkVersion !== 1) throw new Error("Refund link delivery unavailable");
+    }
     const result = await whatsappRelay<{ state: string }>(
       "notifications/event",
       payload,

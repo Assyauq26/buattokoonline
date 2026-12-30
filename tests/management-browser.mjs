@@ -17,6 +17,24 @@ const appearance = makeDefault();
 const out = resolve(process.env.MANAGEMENT_EVIDENCE || 'management-evidence'); mkdirSync(out, { recursive: true });
 let browser, child;
 const checks = [];
+async function assertAuthFieldGeometry(page) {
+  const rows = await page.locator('.auth-input-wrap,.auth-phone-wrap').evaluateAll(elements => elements.map(el => {
+    const box=el.getBoundingClientRect();
+    const input=el.querySelector(':scope > input');
+    return {height:box.height, inputBorder:input ? getComputedStyle(input).borderTopWidth : null,
+      controls:[...el.children].map(child => {const r=child.getBoundingClientRect(); return {
+        centered:Math.abs(r.y+r.height/2-(box.y+box.height/2))<2,
+        contained:r.x>=box.x && r.right<=box.right+1 && r.y>=box.y && r.bottom<=box.bottom+1,
+      };})};
+  }));
+  assert.ok(rows.length>0);
+  for(const row of rows){
+    assert.equal(row.height,48,'auth field stays one 48px row');
+    assert.equal(row.inputBorder,'0px','input has no duplicate border');
+    assert.ok(row.controls.every(c=>c.centered && c.contained),'field icons, input and toggle stay centered inside the field');
+  }
+}
+
 try {
   const adminRole = await db.role.upsert({ where: { name: 'Admin' }, update: {}, create: { name:'Admin',label:'Admin' } });
   const permissionKeys = ['product.read','product.create','product.update','product.delete','inventory.read','order.read','customer.read','customer.update','customer.delete','bank.manage','store.customize.read','store.customize.update','store.customize.publish'];
@@ -35,7 +53,7 @@ try {
   const media = process.platform === 'win32' ? '/Users/HYPE AI/Documents/ChatGPT/Buat Toko Online/audit-tools/management-v130-media' : resolve(out, 'media');
   mkdirSync(media, { recursive: true });
   const log = createWriteStream(resolve(out, 'preview.log'));
-  child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', '3102'], { cwd: resolve('app'), windowsHide: true, stdio: ['ignore','pipe','pipe'], env: { ...process.env, APP_ORIGIN: origin, STORAGE_LOCAL_ROOT: media, MAINTENANCE_MODE: '0', JWT_SECRET: secret, STORE_MAIL_RELAY_TOKEN: '', RESEND_API_KEY: '', STORE_MAIL_MODE: '', REGISTRATION_OTP_TEST_SINK: '', NODE_ENV: 'production' } });
+  child = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'start', '-H', '127.0.0.1', '-p', '3102'], { cwd: resolve('app'), windowsHide: true, stdio: ['ignore','pipe','pipe'], env: { ...process.env, APP_ORIGIN: origin, STORAGE_LOCAL_ROOT: media, MAINTENANCE_MODE: '0', JWT_SECRET: secret, STORE_MAIL_RELAY_TOKEN: '', RESEND_API_KEY: '', STORE_MAIL_MODE: '', REGISTRATION_OTP_TEST_SINK: '', NODE_ENV: 'production', STORE_WHATSAPP_AUTH_ENABLED: '1', STORE_WHATSAPP_RECOVERY_CHECKOUT_ENABLED: '1' } });
   child.stdout.pipe(log); child.stderr.pipe(log);
   for (let i = 0; i < 90; i++) { try { if ((await fetch(origin + '/api/v1/ready')).ok) break; } catch {} if (i === 89) throw Error('Preview failed'); await new Promise(r => setTimeout(r, 1000)); }
   browser = await chromium.launch({ headless: true, ...(process.platform === 'win32' ? { channel: 'chrome' } : {}) });
@@ -58,6 +76,7 @@ try {
       await page.setViewportSize({ width, height: 900 });
       const response = await page.goto(origin + path); assert.equal(response.status(), 200, `${name} HTTP`); await page.waitForLoadState('networkidle');
       if(path!=='/login') assert.ok(!page.url().includes('/login'), `Session on ${path}`);
+      else await assertAuthFieldGeometry(page);
       await page.screenshot({ path: resolve(out, `${name}-${width}.png`), fullPage: true });
       const overflows = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
       if (overflows) writeFileSync(resolve(out, `${name}-${width}-overflow.json`), JSON.stringify(await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth, elements: [...document.querySelectorAll('body *')].filter(e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().right > innerWidth + 1).map(e => ({ tag: e.tagName, class: e.className, right: e.getBoundingClientRect().right, width: e.getBoundingClientRect().width, scroll: e.scrollWidth })).slice(-30) })), null, 2));
@@ -65,6 +84,53 @@ try {
       checks.push(`${name} ${width}: no overflow`);
     }
   }
+  // Auth surface evidence is isolated: no external WhatsApp or account creation.
+  await accountPage.addInitScript(() => { window.open = () => null; });
+  let activationConfirmed = false;
+  await accountPage.route('**/api/v1/auth/phone', async route => {
+    const input = route.request().postDataJSON();
+    const data = input.action === 'register' ? {
+      state: 'awaiting_message', registrationId: '11111111-1111-4111-8111-111111111111', phone: '••••7890',
+      expiresAt: new Date(Date.now()+600000).toISOString(),
+      whatsappUrl: 'https://wa.me/6281111111111?text=fixture',
+      message: 'Halo Street.id, Saya ingin daftar akun menggunakan WhatsApp. Berikut kode aktivasinya "A1B2C3D4"',
+    } : {state: activationConfirmed ? 'profile_required' : 'awaiting_message'};
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({data})});
+  });
+  for (const width of [390,1280]) {
+    await accountPage.setViewportSize({width,height:844});
+    await accountPage.goto(origin+'/login');
+    const buttons = await accountPage.locator('.auth-social').evaluate(el => [...el.children].map(child => {
+      const r=child.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width};
+    }));
+    assert.equal(buttons.length,2);assert.ok(Math.abs(buttons[0].y-buttons[1].y)<1);
+    assert.ok(Math.abs(buttons[0].width-buttons[1].width)<1);
+    assert.equal(await accountPage.getByText('atau masuk dengan',{exact:true}).count(),1);
+    await accountPage.getByRole('link',{name:'Lanjut dengan WhatsApp',exact:true}).click();
+    await accountPage.getByLabel('Nomor WhatsApp',{exact:true}).waitFor();
+    await assertAuthFieldGeometry(accountPage);
+    await accountPage.screenshot({path:resolve(out,`phone-login-${width}.png`),fullPage:true});
+    activationConfirmed=false;
+    await accountPage.goto(origin+'/register');
+    await assertAuthFieldGeometry(accountPage);
+    await accountPage.screenshot({path:resolve(out,`phone-registration-${width}.png`),fullPage:true});
+    await accountPage.getByLabel('Nomor WhatsApp',{exact:true}).fill('81234567890');
+    await accountPage.getByLabel('Password',{exact:true}).fill('fixture-password');
+    await accountPage.getByLabel('Konfirmasi password',{exact:true}).fill('fixture-password');
+    await accountPage.getByRole('button',{name:'Lanjut',exact:true}).click();
+    await accountPage.getByRole('link',{name:'Buka WhatsApp',exact:true}).waitFor();
+    assert.equal(await accountPage.getByRole('dialog').count(),0);
+    await accountPage.screenshot({path:resolve(out,`phone-activation-wait-${width}.png`),fullPage:true});
+    activationConfirmed=true;
+    await accountPage.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await accountPage.getByRole('dialog').waitFor();
+    await accountPage.screenshot({path:resolve(out,`phone-profile-${width}.png`),fullPage:true});
+    assert.equal(await accountPage.getByRole('dialog').getByLabel('Nama lengkap').count(),1);
+    assert.equal(await accountPage.getByRole('dialog').locator('input').count(),1);
+    assert.equal(await accountPage.evaluate(() => document.documentElement.scrollWidth>innerWidth+1),false);
+  }
+  await accountPage.unroute('**/api/v1/auth/phone');
+  checks.push('Auth icon row, phone login, inbound waiting and name-only popup at mobile/desktop');
   await staffPage.goto(origin+'/admin/orders'); await staffPage.getByRole('button',{name:'Filter pesanan',exact:true}).click();
   await staffPage.getByRole('dialog').waitFor();await staffPage.keyboard.press('Escape');await staffPage.getByRole('dialog').waitFor({state:'hidden'});checks.push('Order filter Escape dismissal');
   await accountPage.goto(origin+'/login');assert.equal(await accountPage.getByText('Lupa password akun seller?',{exact:true}).count(),0);checks.push('No seller recovery on customer login');
@@ -98,6 +164,49 @@ try {
   assert.equal((await db.user.findUniqueOrThrow({ where: { id: customer.id } })).name, 'Profil Browser Diperbarui'); checks.push('Customer profile through UI');
   await accountPage.goto(origin + '/account/settings?section=addresses');
   await accountPage.getByRole('button', { name: 'Jadikan Utama' }).first().click(); await accountPage.getByRole('status').filter({ hasText: 'Alamat utama diperbarui.' }).waitFor(); checks.push('Customer default address through UI');
+  // Synthetic provider replies; real DB/browser ownership is covered below and by database tests.
+  const recoveryPage = await browser.newPage();
+  await recoveryPage.route('**/api/v1/auth/wa-recovery', route => {
+    const input=route.request().postDataJSON();
+    const data=input.action==='request'?{id:'44444444-4444-4444-8444-444444444444',expiresAt:new Date(Date.now()+180000).toISOString(),resendAt:Date.now()+60000}
+      :input.action==='verify'?{state:'verified'}:{state:'completed'};
+    return route.fulfill({json:{success:true,data}});
+  });
+  for(const width of [390,1280]){
+    await recoveryPage.setViewportSize({width,height:844});await recoveryPage.goto(origin+'/forgot-password');
+    await recoveryPage.getByLabel('Email atau nomor WhatsApp').fill('fixture@example.test');
+    await assertAuthFieldGeometry(recoveryPage);
+    await recoveryPage.getByRole('button',{name:'Kirim OTP',exact:true}).click();
+    await recoveryPage.getByLabel('Kode OTP 4 angka').waitFor();
+    assert.equal(await recoveryPage.locator('.auth-otp-slot').count(),4);
+    assert(await recoveryPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await recoveryPage.screenshot({path:resolve(out,'wa-recovery-otp-'+width+'.png'),fullPage:true});
+    await recoveryPage.getByLabel('Kode OTP 4 angka').fill('1234');
+    await recoveryPage.getByRole('button',{name:'Validasi OTP',exact:true}).click();
+    await recoveryPage.getByLabel('Konfirmasi password',{exact:true}).waitFor();await assertAuthFieldGeometry(recoveryPage);
+    await recoveryPage.screenshot({path:resolve(out,'wa-recovery-password-'+width+'.png'),fullPage:true});
+    await recoveryPage.getByLabel('Password',{exact:true}).fill('synthetic-password-123');
+    await recoveryPage.getByLabel('Konfirmasi password',{exact:true}).fill('synthetic-password-123');
+    await recoveryPage.getByRole('button',{name:'Simpan password',exact:true}).click();
+    await recoveryPage.getByRole('heading',{name:'Password diperbarui',exact:true}).waitFor();
+  }
+  await recoveryPage.close();checks.push('WA recovery 4-digit OTP and compact password screens mobile/desktop');
+  const confirmationId=randomUUID(), confirmationProof=randomBytes(32).toString('hex');
+  const {createHash}=await import('node:crypto');
+  const orderNumber='ORD-'+confirmationId.replaceAll('-','').toUpperCase();
+  await db.storeVerification.create({data:{id:confirmationId,purpose:'checkout',browserHash:createHash('sha256').update(confirmationProof).digest('hex'),
+    userId:customer.id,phone:'+628111111111',expiresAt:new Date(Date.now()+600000),payload:{input:{},orderNumber,message:'Halo Street.id, Saya ingin mengonfirmasi pesanan "'+orderNumber+'". Kode verifikasi "AABBCCDD".',whatsappUrl:'https://wa.me/6282222222222?text=synthetic-checkout'}}});
+  // Seed a Secure host cookie with an HTTPS source; Chromium permits its use on trusted loopback.
+  await accountPage.context().addCookies([{url:origin.replace('http:', 'https:')+'/',name:'__Host-store-checkout',value:confirmationId+'.'+confirmationProof,httpOnly:true,secure:true,sameSite:'Lax'}]);
+  await accountPage.route('**/api/v1/checkout/whatsapp',route=>route.fulfill({json:{success:true,data:{state:'pending'}}}));
+  for(const width of [390,1280]){
+    await accountPage.setViewportSize({width,height:844});await accountPage.goto(origin+'/checkout/confirm/'+confirmationId);
+    await accountPage.getByRole('heading',{name:'Konfirmasi WhatsApp',exact:true}).waitFor();
+    await accountPage.getByRole('link',{name:'Verifikasi WhatsApp',exact:true}).waitFor();
+    assert(await accountPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await accountPage.screenshot({path:resolve(out,'wa-checkout-confirmation-'+width+'.png'),fullPage:true});
+  }
+  checks.push('Browser-bound checkout confirmation page and WhatsApp action mobile/desktop');
   writeFileSync(resolve(out, 'results.json'), JSON.stringify({ passed: checks, productionWrites: false }, null, 2));
   console.log(JSON.stringify({ passed: checks.length, evidence: out }));
 } finally {

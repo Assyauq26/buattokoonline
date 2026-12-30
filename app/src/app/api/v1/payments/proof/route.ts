@@ -1,3 +1,5 @@
+import { requirePaymentActor } from "@/modules/checkout/guest-session";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
 import { handle, fail } from "@/lib/response";
 import { requireUser } from "@/lib/auth/session";
 import { getObject } from "@/lib/storage";
@@ -8,7 +10,7 @@ export const dynamic = "force-dynamic";
 /** Customers may retrieve only their own transfer confirmation, never an arbitrary storage path. */
 export async function GET(req: Request) {
   return handle(async () => {
-    const user = await requireUser();
+    const user = await (waOperationsEnabled() ? requirePaymentActor() : requireUser());
     const id = new URL(req.url).searchParams.get("id");
     if (!id) return fail("id diperlukan", 400);
     const confirmation = await prisma.paymentConfirmation.findFirst({

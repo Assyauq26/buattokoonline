@@ -341,7 +341,7 @@
 }
 .storefront-root[data-theme-active="true"]
   [data-theme-role="price"][data-discount="true"] {
-  color: var(--store-discount);
+  color: var(--store-sale-price, var(--store-discount));
 }
 .storefront-root[data-theme-active="true"] > header {
   background-color: var(--store-gradient-header-fallback, var(--store-header));

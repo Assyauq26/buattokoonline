@@ -57,15 +57,18 @@ it("blocks checkout until a pending quantity change settles and restores failed 
     subtotal: 10000,
     count: 1,
   };
-  render(React.createElement(CartClient, { initial }));
+  render(React.createElement(CartClient, { initial, shipping: { mode: "manual", cost: 2500 } }));
+  expect(screen.getByTestId("cart-shipping")).toHaveTextContent("Rp 2.500");
+  expect(screen.getByTestId("cart-total")).toHaveTextContent("Rp 12.500");
   fireEvent.click(screen.getByTestId("cart-inc-line"));
   expect(screen.getByTestId("cart-quantity-line")).toHaveTextContent("2");
+  expect(screen.getByTestId("cart-total")).toHaveTextContent("Rp 22.500");
   expect(screen.getByTestId("checkout-btn")).toBeDisabled();
   fireEvent.click(screen.getByTestId("checkout-btn"));
   expect(mocks.push).not.toHaveBeenCalled();
   await act(async () => resolve({ ok: false, error: "Stock conflict" }));
   expect(screen.getByTestId("cart-quantity-line")).toHaveTextContent("1");
-  expect(screen.getByTestId("cart-total")).toHaveTextContent("Rp 10.000");
+  expect(screen.getByTestId("cart-total")).toHaveTextContent("Rp 12.500");
   expect(screen.getByTestId("checkout-btn")).toBeEnabled();
   expect(screen.getByRole("alert")).toHaveTextContent("Stock conflict");
 });

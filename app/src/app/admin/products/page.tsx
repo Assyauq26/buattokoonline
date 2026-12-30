@@ -234,6 +234,7 @@ async function ProductsContent({
                   <p className="mt-2 text-zinc-600">Stok {stock} tersedia</p>
                 </div>
                 <ProductListActions
+                  canCreate={canCreate}
                   id={p.id}
                   image={p.images[0]?.url}
                   slug={p.slug}
@@ -281,3 +282,4 @@ async function ProductsContent({
     </div>
   );
 }
+

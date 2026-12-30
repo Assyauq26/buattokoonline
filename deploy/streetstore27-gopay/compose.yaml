@@ -1,0 +1,29 @@
+name: streetstore27-gopay
+services:
+  streetstore-gopay:
+    build: ./backend
+    restart: unless-stopped
+    env_file: /etc/single-store/streetstore27-gopay-gateway.env
+    volumes:
+      - ledger:/data
+    networks:
+      - store-web
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    cpus: 0.5
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  ledger:
+networks:
+  store-web:
+    external: true
+    name: single-store_web

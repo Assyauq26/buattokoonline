@@ -24,7 +24,7 @@ export function renderOtpMail({ purpose, to, value = "" }, store) {
       !/^[^\s<>,;@]+@[^\s<>,;@]+\.[^\s<>,;@]+$/.test(to))
     throw new Error("invalid_mail");
   const seller = purpose === "seller-reset" || purpose === "seller-changed";
-  const brand = seller ? SELLER_BRAND : sanitizeMailBrand(store.brand);
+  const brand = seller && !store.standalone ? SELLER_BRAND : sanitizeMailBrand(store.brand);
   if (typeof value !== "string" ||
       (purpose === "customer-reset" ? !/^[a-f0-9]{64}$/.test(value) :
         purpose === "seller-reset" || purpose === "customer-registration" ? !/^\d{6}$/.test(value) : value !== ""))

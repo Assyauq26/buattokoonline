@@ -170,3 +170,21 @@ it("leaves a retryable error rather than an empty shipping box", async () => {
   ).toBeEnabled();
   expect(screen.getByTestId("place-order-btn")).toBeDisabled();
 });
+it.each([
+  [true, [], false, false, ['COD — Bayar kepada kurir']],
+  [false, props.banks, true, true, ['Transfer Bank Manual','Midtrans']],
+  [true, props.banks, true, true, ['COD — Bayar kepada kurir','Transfer Bank Manual','Midtrans']],
+])('shows only available payment choices with COD=%s',async(codEnabled,banks,midtransAvailable,gopayAvailable,labels)=>{
+  vi.stubGlobal('fetch',vi.fn(async(_u,options)=>result(JSON.parse(options.body))));
+  render(React.createElement(CheckoutClient,{...props,codEnabled,banks,midtransAvailable,gopayAvailable} as any));
+  for(const label of labels as string[])expect(screen.getByText(label)).toBeVisible();
+  if(!codEnabled)expect(screen.queryByText('COD — Bayar kepada kurir')).toBeNull();
+  if(!(banks as unknown[]).length)expect(screen.queryByText('Transfer Bank Manual')).toBeNull();
+  if(!midtransAvailable)expect(screen.queryByText('Midtrans')).toBeNull();
+});
+it.each(['otp','message','both'] as const)('checkout verification selector enforces the displayed %s choices',async(checkoutVerification)=>{
+  vi.stubGlobal('fetch',vi.fn(async(_u,options)=>result(JSON.parse(options.body))));
+  render(React.createElement(CheckoutClient,{...props,requireWhatsApp:true,checkoutVerification}));
+  const choices=screen.getByRole('combobox',{name:'Verifikasi WhatsApp'}).querySelectorAll('option');
+  expect([...choices].map(o=>o.value)).toEqual(checkoutVerification==='both'?['message','otp']:[checkoutVerification]);
+});

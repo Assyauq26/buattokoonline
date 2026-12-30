@@ -1,3 +1,5 @@
+import { getPaymentActor } from "@/modules/checkout/guest-session";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
 import { orderFlow } from "@/modules/orders/flow-state";
 import { CompleteOrderButton } from "@/components/storefront/complete-order-button";
 import { shipmentHasLeftWarehouse } from "@/modules/shipping/jnt-cancellation-policy";
@@ -41,13 +43,14 @@ export default async function OrderDetailPage({
   params,
 }: OrderDetailRouteProps) {
   const { id } = await params;
-  const user = await getCurrentUser();
+  const user = await (waOperationsEnabled() ? getPaymentActor() : getCurrentUser());
   if (!user) redirect(`/login?redirectTo=/orders/${id}`);
   const order = await getOrderForUser(user.id, id).catch((error) => {
     if (error instanceof HttpError && error.status === 404) notFound();
     throw error;
   });
-  const automaticPayment = ["midtrans_snap","blu_email_transfer","gopay_merchant_qris"].includes(order.payment?.method || "");
+  const guest = "guest" in user && user.guest;
+  const automaticPayment = ["midtrans_snap","blu_email_transfer","gopay_merchant_qris", "streetstore_gopay_qris"].includes(order.payment?.method || "");
   const reviewItems = new Map(
     (await reviewableOrderItems(user.id, id)).map((item) => [item.id, item]),
   );
@@ -73,8 +76,8 @@ export default async function OrderDetailPage({
 
   return (
     <div className="customer-order-detail mx-auto max-w-3xl">
-      <Link href="/orders" className="customer-back">
-        <ChevronLeft size={18} /> Kembali ke pesanan
+      <Link href={guest ? "/shop" : "/orders"} className="customer-back">
+        <ChevronLeft size={18} /> {guest ? "Kembali belanja" : "Kembali ke pesanan"}
       </Link>
 
       <header className="customer-detail-heading">
@@ -137,10 +140,10 @@ export default async function OrderDetailPage({
             );
           })}
       </section>
-      {order.status === "DELIVERED" && !activeCase && (
+      {!guest && order.status === "DELIVERED" && !activeCase && (
         <CompleteOrderButton orderId={id} />
       )}
-      {order.paymentStatus === "PAID" && leftWarehouse && !activeCase && (
+      {!guest && order.paymentStatus === "PAID" && leftWarehouse && !activeCase && (
         <Link
           className="block rounded-xl border p-4 underline"
           href={`/orders/${id}/resolution`}
@@ -302,7 +305,7 @@ export default async function OrderDetailPage({
               <CreditCard size={18} />
               {automaticPayment ? "Pembayaran otomatis" : "Pembayaran & bukti transfer"}
             </summary>
-            <p className="text-sm text-ink-soft">{order.payment.method === "midtrans_snap" ? "Midtrans Snap" : order.payment.method === "gopay_merchant_qris" ? "QRIS GoPay Merchant" : order.payment.method === "blu_email_transfer" ? "Transfer blu otomatis" : "Transfer Bank Manual"}</p>
+            <p className="text-sm text-ink-soft">{order.payment.method === "midtrans_snap" ? "Midtrans Snap" : ["gopay_merchant_qris", "streetstore_gopay_qris"].includes(order.payment.method) ? "QRIS GoPay Merchant" : order.payment.method === "blu_email_transfer" ? "Transfer blu otomatis" : "Transfer Bank Manual"}</p>
             <p className="text-sm">
               Status:{" "}
               <Badge

@@ -1,3 +1,5 @@
+import { requirePaymentActor } from "@/modules/checkout/guest-session";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
 import { requireUser } from "@/lib/auth/session";
 import { consumeAuthBucket } from "@/lib/auth/rate-limit";
 import { assertSameOrigin } from "@/lib/mutation-origin";
@@ -8,12 +10,12 @@ import { authorizeOrder, paymentView, openSnap, checkPayment } from "@/modules/p
 export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string }> };
 export async function GET(req: Request, { params }: Context) { return handle(async () => {
-  const user = await requireUser(), { id } = await params;
+  const user = await (waOperationsEnabled() ? requirePaymentActor() : requireUser()), { id } = await params;
   await authorizeOrder(id, user.id, new URL(req.url).searchParams.get("staff") === "1");
   const response = ok(await paymentView(id)); response.headers.set("Cache-Control", "private, no-store"); return response;
 }); }
 export async function POST(req: Request, { params }: Context) { return handle(async () => {
-  assertSameOrigin(req); const user = await requireUser(), { id } = await params;
+  assertSameOrigin(req); const user = await (waOperationsEnabled() ? requirePaymentActor() : requireUser()), { id } = await params;
   const input = await jsonBody(req, 1000);
   if (!["open", "check"].includes(String(input.action))) throw new HttpError("Aksi tidak valid", 422);
   const staff = input.staff === true;

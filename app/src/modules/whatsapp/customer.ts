@@ -13,6 +13,10 @@ import { normalizeRegistrationPhone } from "@/modules/auth/registration-otp";
 import { whatsappEnabled, whatsappRelay } from "./relay";
 
 const COOKIE = "__Host-btos-wa";
+/** Existing installation wire setting, shared by both customer verification flows. */
+export function whatsappInstallationScope() {
+  return process.env.STORE_WHATSAPP_TENANT_ID;
+}
 const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 const denied = () =>
@@ -90,6 +94,7 @@ export async function startWhatsApp(input: {
       id: z.string().uuid(),
       expiresAt: z.coerce.date(),
       whatsappUrl: z.string().url(),
+      mode: z.enum(["otp", "link"]).optional(),
     })
     .parse(
       await whatsappRelay("auth/start", {
@@ -126,6 +131,7 @@ export async function startWhatsApp(input: {
   });
   return {
     whatsappUrl: challenge.whatsappUrl,
+    mode: challenge.mode ?? "link",
     expiresAt: challenge.expiresAt,
     phone: "••••" + phone.slice(-4),
   };

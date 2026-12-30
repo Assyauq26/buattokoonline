@@ -16,6 +16,8 @@ import { GOPAY_CHECKOUT_METHOD } from "@/modules/payments/evidence/gopay-checkou
 import { BLU_CHECKOUT_METHOD } from "@/modules/payments/evidence/blu-checkout";
 import { MidtransPayment } from "@/components/storefront/midtrans-payment";
 import { paymentView } from "@/modules/payments/midtrans/service";
+import { prisma } from "@/lib/prisma";
+import { STREETSTORE_GOPAY_METHOD, STREETSTORE_GOPAY_LABEL } from "@/modules/payments/streetstore-gopay/policy";
 export default async function Page({
   params,
 }: {
@@ -38,6 +40,21 @@ async function PaymentContent({
   const { id } = await params,
     o = await getOrderById(id);
   if (!o?.payment) notFound();
+  if (o.payment.method === STREETSTORE_GOPAY_METHOD) {
+    const invoice = await prisma.streetstoreQrisInvoice.findUnique({ where: { paymentId: o.payment.id },
+      select: { state: true, merchantName: true, payableAmount: true, expiresAt: true } });
+    return <div className="mx-auto max-w-2xl space-y-4">
+      <Link href={`/admin/orders/${id}`} className="flow-back"><ArrowLeft size={20} /> Detail pesanan</Link>
+      <h1 className="text-xl font-bold">Pembayaran · {o.orderNumber}</h1>
+      <section className="order-panel space-y-2">
+        <h2>{STREETSTORE_GOPAY_LABEL}</h2>
+        <p>{invoice?.state === "REVIEW" ? "Perlu pemeriksaan merchant" : paymentDisplayStatus(o.payment.status)}</p>
+        {invoice?.merchantName && <p>Merchant · {invoice.merchantName}</p>}
+        {invoice?.payableAmount != null && <p>Nominal QRIS · {formatIDR(invoice.payableAmount)}</p>}
+        {invoice?.expiresAt && <p>Batas invoice · {invoice.expiresAt.toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB</p>}
+      </section>
+    </div>;
+  }
   if (o.payment.method === "midtrans_snap") return <div className="mx-auto max-w-2xl space-y-5"><h1 className="text-2xl font-bold">Pembayaran · {o.orderNumber}</h1><MidtransPayment staff orderId={o.id} initial={JSON.parse(JSON.stringify(await paymentView(o.id)))} /></div>;
   const p = o.payment,
     c = p.confirmations[0];

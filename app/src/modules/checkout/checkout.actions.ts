@@ -7,6 +7,9 @@ import { requireUser } from "@/lib/auth/session";
 import { runAction } from "@/lib/action";
 import { selectedCartLines, checkoutLinesSchema, checkoutQuoteSchema } from "./checkout.validation";
 import { checkoutIntentId } from "./checkout-intent";
+import { requireCommerceActor } from "./guest-session";
+import { startCheckoutConfirmation } from "./whatsapp-confirmation";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
 import { createOrder } from "./checkout.service";
 import { addressSchema } from "@/modules/regions/region.validation";
 import { shippingCourierSchema } from "@/modules/shipping/shipping-settings-input";
@@ -25,7 +28,8 @@ const schema = z.object({
   quoteToken: z.string().min(1).max(4096),
   provinceCode: z.string(), cityCode: z.string(), districtCode: z.string(), villageCode: z.string(),
   bankAccountId: z.string().max(100),
-  paymentMethod: z.enum(["manual", "midtrans"]).default("manual"),
+  verificationMethod: z.enum(["otp", "message"]).default("message"),
+  paymentMethod: z.enum(["manual", "midtrans", "streetstore_gopay", "cod"]).default("manual"),
   paymentEvidenceSourceId: z.preprocess(v => v === "" ? undefined : v, z.string().min(1).max(100).optional()),
   codeConsent: z.preprocess(v => v === "on" || v === "true", z.boolean()),
   couponCode: z.string().optional(),
@@ -44,8 +48,8 @@ export async function createOrderAction(_prev: unknown, formData: FormData) {
   }
   const d = parsed.data;
   const res = await runAction(async () => {
-    const user = await requireUser();
-    const order = await createOrder(user.id, {
+    const user = await (waOperationsEnabled() ? requireCommerceActor() : requireUser());
+    const input = {
       address: {
         ...addressSchema.parse(d),
         recipientName: d.recipientName,
@@ -67,10 +71,13 @@ export async function createOrderAction(_prev: unknown, formData: FormData) {
       requestId: d.requestId,
       intentId: d.intentId,
       selectedIds: d.selectedIds,
-    });
+    };
+    if (waOperationsEnabled()) return "wa:" + (await startCheckoutConfirmation(input, d.verificationMethod)).verificationId;
+    const order = await createOrder(user.id, input);
     return order.id;
   });
-  if (!res.ok) return res;
+  if (!res.ok || !res.data) return res;
   revalidatePath("/orders");
+  if (res.data.startsWith("wa:")) redirect(`/checkout/confirm/${res.data.slice(3)}`);
   redirect(`/checkout/payment/${res.data}`);
 }

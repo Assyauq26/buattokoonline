@@ -1,3 +1,4 @@
+import { bankEditableStates, newRefundAccess, refundAccessUrl, refundTokenHash, refundTokenPattern } from "./refund-access";
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
@@ -117,7 +118,9 @@ async function event(
 }
 function paid(o: Order) {
   return (
-    o.payment?.provider === "manual" &&
+    !!o.payment &&
+    ["manual", "midtrans", "streetstore_gopay", "cod"].includes(o.payment.provider) &&
+    o.payment.amount === o.total && o.total > 0 &&
     o.payment.status === "PAID" &&
     o.paymentStatus === "PAID"
   );
@@ -355,7 +358,7 @@ export async function commandResolution(
           "Pesanan dibatalkan. Refund penuh termasuk ongkir diperlukan; dana belum dikembalikan.";
       } else {
         if (
-          o.status !== "PENDING_PAYMENT" ||
+          (o.status !== "PENDING_PAYMENT" && !(o.payment?.method === "cod" && ["PROCESSING", "PACKED"].includes(o.status))) ||
           !["PENDING_PAYMENT", "REJECTED", "WAITING_VERIFICATION"].includes(
             o.payment?.status || "",
           )
@@ -456,11 +459,12 @@ export async function commandResolution(
       )
         fail("Refund belum siap ditinjau untuk transfer");
       data.state = "TRANSFER_PENDING";
+      data.bankAccessCipher = null;
       note =
         "Seller meninjau dan mengunci rekening serta nominal sebelum transfer manual. Jika hasil belum pasti, periksa transfer pertama; jangan transfer ulang.";
     } else if (input.action === "bank") {
       if (
-        !["WAITING_BANK", "WAITING_RETURN", "READY"].includes(c.state) ||
+        !bankEditableStates.includes(c.state) ||
         c.transfer ||
         c.refundAmount <= 0 ||
         !paid(o)
@@ -526,6 +530,12 @@ export async function commandResolution(
         fail("Kasus belum memerlukan tindak lanjut transfer");
       note = input.note;
     }
+    // Only approval creates a link. Reads, previews, retries and bank submissions
+    // do not rotate the capability or enqueue a second request for bank details.
+    if (["confirm-cancel", "approve-return"].includes(input.action) &&
+        bankEditableStates.includes(String(data.state)) && !c.bankAccessHash) {
+      Object.assign(data, newRefundAccess(c.id, `approval:${c.id}`));
+    }
     const saved = await tx.orderResolution.update({ where: { id }, data });
     await event(tx, c, a, input.action, note);
     if (input.action === "received")
@@ -536,6 +546,80 @@ export async function commandResolution(
       revision: saved.revision,
       hasBank: !!saved.bankCipher,
     };
+  });
+}
+/** Seller can issue, rotate or revoke only after financial authorization. A lost
+ * response with the same request ID returns the same link, never another token. */
+export async function manageRefundAccess(id: string, a: ResolutionActor, value: unknown) {
+  const input = z.object({ action: z.enum(["issue", "revoke"]), requestId: z.string().uuid() }).strict().parse(value);
+  if (!a.staff) throw new HttpError("Akses pengelola diperlukan", 403);
+  return transaction(async tx => {
+    const { o, c } = await loadCase(tx, id, a, PERMISSIONS.PAYMENT_VERIFY);
+    await assertStaffPermission(tx, a.id, PERMISSIONS.ORDER_READ);
+    if (!bankEditableStates.includes(c.state) || c.transfer || c.refundAmount <= 0 || !paid(o))
+      fail("Kasus tidak menerima perubahan link rekening");
+    const prior = await tx.auditLog.findFirst({ where: { entity: "OrderResolution", entityId: id,
+      action: { startsWith: "order.resolution.bank-link." }, meta: { path: ["requestId"], equals: input.requestId } } });
+    if (prior && (prior.userId !== a.id || prior.action !== `order.resolution.bank-link.${input.action}` || c.bankAccessRequestKey !== input.requestId))
+      fail("Permintaan link sudah digunakan atau digantikan. Muat ulang sebelum membuat link baru.");
+    if (c.bankAccessRequestKey === input.requestId) {
+      if ((input.action === "revoke") !== !!c.bankAccessRevokedAt) fail("Request ID sudah digunakan");
+      return { url: refundAccessUrl(c), expiresAt: c.bankAccessExpiresAt };
+    }
+    const data = input.action === "issue" ? newRefundAccess(id, input.requestId)
+      : { bankAccessRevokedAt: new Date(), bankAccessCipher: null, bankAccessRequestKey: input.requestId };
+    const saved = await tx.orderResolution.update({ where: { id }, data });
+    await writeAudit({ userId: a.id, action: `order.resolution.bank-link.${input.action}`,
+      entity: "OrderResolution", entityId: id, meta: { requestId: input.requestId } }, tx);
+    return { url: refundAccessUrl(saved), expiresAt: saved.bankAccessExpiresAt };
+  });
+}
+
+async function refundAccessContext(tx: Tx, id: string, token: string) {
+  const invalid = () => new HttpError("Link refund tidak valid atau tidak tersedia. Minta link terbaru dari toko.", 404);
+  if (!refundTokenPattern.test(token)) throw invalid();
+  const initial = await tx.orderResolution.findUnique({ where: { id }, select: { orderId: true } });
+  if (!initial) throw invalid();
+  await lockOrder(tx, initial.orderId);
+  const o = await tx.order.findUniqueOrThrow({ where: { id: initial.orderId }, include });
+  const c = o.resolutions.find(c => c.id === id);
+  if (!c || c.bankAccessHash !== refundTokenHash(token)) throw invalid();
+  if (c.bankAccessRevokedAt) throw new HttpError("Link refund telah dicabut. Minta link terbaru dari toko.", 410);
+  if (!c.bankAccessExpiresAt || c.bankAccessExpiresAt <= new Date())
+    throw new HttpError("Link refund kedaluwarsa. Minta link terbaru dari toko.", 410);
+  if (!bankEditableStates.includes(c.state) || c.transfer || c.refundAmount <= 0 || !paid(o))
+    throw new HttpError("Pengisian rekening refund sudah ditutup. Hubungi toko untuk informasi selanjutnya.", 409);
+  return { o, c };
+}
+const refundAccessView = (o: Order, c: Case) => ({
+  orderNumber: o.orderNumber, amount: c.refundAmount, revision: c.revision,
+  hasBank: !!c.bankCipher,
+});
+/** No bank details, address, account, sibling cases or transfer evidence exposed. */
+export async function readRefundAccess(id: string, token: string) {
+  return transaction(async tx => {
+    const { o, c } = await refundAccessContext(tx, id, token);
+    return refundAccessView(o, c);
+  });
+}
+export async function submitRefundAccess(id: string, token: string, value: unknown) {
+  const input = z.object({ revision: z.number().int().nonnegative(), bank: refundBankSchema }).strict().parse(value);
+  return transaction(async tx => {
+    const { o, c } = await refundAccessContext(tx, id, token);
+    // Identical retries are acknowledged without an extra event or notification.
+    // Different edits require a fresh revision, also against seller transfer locks.
+    if (c.bankDigest === hash(input.bank)) return { ...refundAccessView(o, c), saved: true };
+    if (c.revision !== input.revision) fail("Status berubah. Buka kembali link sebelum mengubah rekening.");
+    const saved = await tx.orderResolution.update({ where: { id }, data: {
+      bankCipher: sealRefundBank(input.bank, id), bankDigest: hash(input.bank),
+      state: c.state === "WAITING_RETURN" ? "WAITING_RETURN" : "READY", revision: { increment: 1 },
+    } });
+    await tx.orderResolutionEvent.create({ data: { resolutionId: id, actorId: "refund-link", action: "bank",
+      note: "Data rekening diterima melalui link refund. Dana belum ditransfer." } });
+    await tx.notification.create({ data: { userId: o.userId, type: "order", title: "Rekening refund diterima",
+      body: "Data rekening refund sudah diterima. Seller akan meninjau dan memproses transfer secara terpisah." } });
+    await writeAudit({ action: "order.resolution.bank.guest", entity: "OrderResolution", entityId: id }, tx);
+    return { ...refundAccessView(o, { ...c, ...saved }), saved: true };
   });
 }
 const transferSchema = z

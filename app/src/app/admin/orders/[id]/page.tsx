@@ -1,4 +1,6 @@
 import "../orders.css";
+import { fulfillmentPaymentReady } from "@/modules/checkout/commerce-policy";
+import { CodCollection } from "@/components/admin/cod-collection";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -101,6 +103,7 @@ export default async function Page({
               {f.operation && <p role="status">{f.operation}</p>}
             </div>
           </section>
+          {p?.method === "cod" && <section className="order-panel space-y-3"><h2>COD · {formatIDR(p.amount)}</h2><p>Pembayaran {p.status === "PAID" ? "sudah diterima" : "belum lunas"}. Nominal termasuk ongkir dan diskon.</p>{o.status === "DELIVERED" && p.status === "PENDING_PAYMENT" && has(PERMISSIONS.PAYMENT_VERIFY) && <CodCollection orderId={id} amount={o.total} />}</section>}
           {f.action === "verify" && p && has(PERMISSIONS.PAYMENT_READ) && (
             <section className="order-panel simple-proof" id="order-payment">
               <h2>Bukti dari pembeli</h2>
@@ -144,7 +147,7 @@ export default async function Page({
           {["ready", "packing"].includes(f.key) &&
             ["prepare", "create"].includes(f.action) &&
             !hold &&
-            o.paymentStatus === "PAID" && (
+            fulfillmentPaymentReady(o) && (
               <section className="order-panel simple-next">
                 <Package size={28} />
                 <div>
@@ -160,7 +163,7 @@ export default async function Page({
                   </p>
                   <OrderMainAction
                     orderId={id}
-                    action={f.action}
+                    action={p?.method === "cod" && !official && o.status === "PROCESSING" ? "prepare" : f.action}
                     label={f.cta}
                     permissions={a.permissions}
                     official={official}
@@ -198,7 +201,7 @@ export default async function Page({
                   isOfficial
                   service={o.shippingService}
                   status={o.status}
-                  hasPaid={o.paymentStatus === "PAID" && p?.status === "PAID"}
+                  hasPaid={fulfillmentPaymentReady(o)}
                   canCreate={false}
                   canUpdate={has(PERMISSIONS.SHIPPING_UPDATE)}
                   fulfillmentHeld={hold}
@@ -345,7 +348,7 @@ export default async function Page({
                   isOfficial
                   service={o.shippingService}
                   status={o.status}
-                  hasPaid={o.paymentStatus === "PAID" && p?.status === "PAID"}
+                  hasPaid={fulfillmentPaymentReady(o)}
                   canCreate={false}
                   canUpdate={has(PERMISSIONS.SHIPPING_UPDATE)}
                   fulfillmentHeld={hold || o.paymentStatus === "REFUNDED"}
@@ -370,7 +373,7 @@ export default async function Page({
                         : manualShipmentOptions({
                             status: o.status,
                             paymentStatus: o.paymentStatus,
-                            paymentStatusActual: p?.status,
+                            paymentStatusActual: p?.status, paymentMethod: p?.method,
                             shipmentStatus: s?.status || null,
                           })
                     }

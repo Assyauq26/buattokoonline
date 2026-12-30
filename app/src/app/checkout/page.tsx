@@ -1,3 +1,8 @@
+import { claimBrowserGuestCart } from "@/modules/checkout/guest-cart-claim";
+import { readCommercePolicy } from "@/modules/checkout/commerce-settings";
+import { getCommerceActor } from "@/modules/checkout/guest-session";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
+import { checkoutAvailable as streetstoreGoPayAvailable } from "@/modules/payments/streetstore-gopay/gateway";
 import { readShippingSettings } from "@/modules/shipping/shipping-settings.service";
 import { cookies } from "next/headers";
 import { CHECKOUT_INTENT_COOKIE, checkoutIntentId, claimCheckoutIntent, getIntentCheckoutView } from "@/modules/checkout/checkout-intent";
@@ -25,8 +30,12 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
   if (intent !== undefined && !checkoutIntentId.safeParse(intent).success) {
     return <p role="alert">Checkout tidak valid. Silakan pilih produk kembali.</p>;
   }
-  const user = await getCurrentUser();
+  const user = waOperationsEnabled() ? await getCommerceActor() : await getCurrentUser();
+  const policy = await readCommercePolicy();
+  if (policy.requireLogin && (!user || ("guest" in user && user.guest))) redirect(`/login?redirectTo=${encodeURIComponent(intent ? `/checkout?intent=${intent}` : selectedIds ? "/checkout?items="+selectedIds.join(",") : "/checkout")}`);
+  if (!user && waOperationsEnabled()) redirect("/api/v1/checkout/guest?next=" + encodeURIComponent(intent ? "/checkout?intent="+intent : selectedIds ? "/checkout?items="+selectedIds.join(",") : "/checkout"));
   if (!user) redirect(`/login?redirectTo=${encodeURIComponent(intent ? `/checkout?intent=${intent}` : selectedIds ? "/checkout?items="+selectedIds.join(",") : "/checkout")}`);
+  if (!("guest" in user && user.guest)) await claimBrowserGuestCart(user.id, intent);
   let directView: Awaited<ReturnType<typeof getIntentCheckoutView>> | undefined;
   if (intent) {
     try {
@@ -39,7 +48,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
     }
   }
 
-  const [cart, banks, customer, shippingSettings, midtransAvailable] = await Promise.all([
+  const [cart, banks, customer, shippingSettings, midtransAvailable, gopayAvailable] = await Promise.all([
     intent ? directView! : getCartView(user.id, prisma, selectedIds).catch(error=>{if(error instanceof HttpError && error.status === 409) redirect("/cart?changed=1"); throw error;}),
     listActiveBankAccounts(),
     prisma.customer.findUnique({
@@ -48,6 +57,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
     }),
     readShippingSettings(),
     checkoutAvailable(),
+    streetstoreGoPayAvailable(user.id),
   ]);
   if (cart.lines.length === 0) redirect("/cart");
 
@@ -76,6 +86,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         {intent && <p className="checkout-cart-note"><ShoppingCart size={19} aria-hidden="true" /> Keranjang lainnya tetap tersimpan.</p>}
       </section>
       <CheckoutClient
+        codEnabled={policy.codEnabled}
+        checkoutVerification={policy.checkout}
+        requireWhatsApp={waOperationsEnabled()}
         key={intent || "cart"}
         selectedIds={selectedIds}
         intentId={intent}
@@ -83,8 +96,9 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
         requestId={randomUUID()}
         subtotal={cart.subtotal}
         expectedLines={cart.lines.map(({ variantId, quantity, unitPrice }) => ({ variantId, quantity, unitPrice }))}
-        banks={banks}
-        midtransAvailable={midtransAvailable}
+        banks={policy.nonCodEnabled ? banks : []}
+        midtransAvailable={policy.nonCodEnabled && midtransAvailable}
+        gopayAvailable={policy.nonCodEnabled && gopayAvailable}
         address={addr ? {
           recipientName: addr.recipientName,
           phone: addr.phone,

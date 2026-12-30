@@ -4,6 +4,7 @@ export function whatsappOrderEvent(order: FlowOrder) {
     (r) =>
       [
         "WAITING_BANK",
+        "WAITING_RETURN",
         "READY",
         "TRANSFER_PENDING",
         "TRANSFER_RECORDED",

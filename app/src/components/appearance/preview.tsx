@@ -1,9 +1,13 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FashionFrame } from "@/modules/catalog/fashion-catalog";
+import type { PublicPromoVoucher } from "@/modules/promotions/dark-jeans-voucher";
 import { FashionShell } from "@/components/fashion/shell";
 import { FashionCatalog } from "@/components/fashion/catalog";
 import "@/components/fashion/fashion.css";
+import { DarkJeansShell } from "@/components/dark-jeans/shell";
+import { DarkJeansCatalog } from "@/components/dark-jeans/catalog";
+import "@/components/dark-jeans/dark-jeans.css";
 import { AppearanceProvider, StoreLogo } from "./context";
 import { StorefrontHeader } from "@/components/storefront/header";
 import { PurchasePreviewSamples } from "./purchase-preview-samples";
@@ -18,6 +22,9 @@ import {
 import { isLegacy, themeStyle } from "@/modules/appearance/runtime";
 export function AppearancePreview() {
   const [frame,setFrame] = useState<FashionFrame|null>(null);
+  const [djVoucher, setDjVoucher] = useState<PublicPromoVoucher | null>(null);
+  const [djAssets, setDjAssets] = useState<Record<string, string>>({});
+  const djAssetCache = useRef<Record<string, string>>({});
   const [config, setConfig] = useState<StoreAppearanceV1>(makeDefault()),
     [logo, setLogo] = useState<string>();
   useEffect(() => {
@@ -25,6 +32,22 @@ export function AppearancePreview() {
       origin = new URL(location.href).origin;
     let blobUrl: string | undefined;
     let blobId: string | null = null;
+    const requestDjAsset = (id: string) => {
+      if (!id || djAssetCache.current[id]) return;
+      djAssetCache.current[id] = "loading";
+      const channel = new MessageChannel();
+      channel.port1.onmessage = (ev) => {
+        channel.port1.close();
+        if (ev.data?.ok && ev.data.value instanceof ArrayBuffer) {
+          const url = URL.createObjectURL(new Blob([ev.data.value], { type: "image/webp" }));
+          djAssetCache.current[id] = url;
+          setDjAssets((prev) => ({ ...prev, [id]: url }));
+        } else {
+          delete djAssetCache.current[id];
+        }
+      };
+      parent.postMessage({ type: "dark-jeans-asset", nonce, id }, origin, [channel.port2]);
+    };
     const receive = (event: MessageEvent) => {
       if (
         event.source !== parent ||
@@ -37,6 +60,15 @@ export function AppearancePreview() {
         const v = parseAppearance(event.data.config);
         setConfig(v);
         setFrame(event.data.frame ?? null);
+        setDjVoucher(event.data.djVoucher ?? null);
+        if (v.themeId === "dark-jeans") {
+          if (v.darkJeans?.promoBanner?.desktopAssetId)
+            requestDjAsset(v.darkJeans.promoBanner.desktopAssetId);
+          if (v.darkJeans?.promoBanner?.mobileAssetId)
+            requestDjAsset(v.darkJeans.promoBanner.mobileAssetId);
+          if (v.darkJeans?.closingBackgroundAssetId)
+            requestDjAsset(v.darkJeans.closingBackgroundAssetId);
+        }
         if (v.identity.logoAssetId !== blobId) {
           if (blobUrl) URL.revokeObjectURL(blobUrl);
           blobUrl = undefined;
@@ -75,6 +107,7 @@ export function AppearancePreview() {
     };
   }, []);
   if(config.themeId === "immersive-fashion") return <AppearanceProvider config={config} preview logoUrl={logo}><div className="storefront-root fashion" data-theme-active="true" style={themeStyle(config)}><FashionShell>{frame ? <FashionCatalog frame={frame} previewConfig={config}/> : <p className="fashion-empty" role="status">Memuat preview koleksi…</p>}</FashionShell></div></AppearanceProvider>;
+  if(config.themeId === "dark-jeans") return <AppearanceProvider config={config} preview logoUrl={logo}><div className="storefront-root dark-jeans" data-theme-active="true" style={themeStyle(config)}><DarkJeansShell count={2} signedIn={false}><DarkJeansCatalog config={config} promoVoucher={djVoucher} preview={true} previewAssets={djAssets} /></DarkJeansShell></div></AppearanceProvider>;
   return (
     <AppearanceProvider config={config} preview logoUrl={logo}>
       <div

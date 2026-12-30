@@ -7,7 +7,8 @@ vi.mock("@/modules/appearance/service", () => ({
   }),
 }));
 import { prisma } from "@/lib/prisma";
-import { verifyRegistrationOtp } from "@/modules/auth/auth.service";
+import { verifyRegistrationOtp, registerCustomerWithoutOtp, authenticate, requestPasswordReset } from "@/modules/auth/auth.service";
+import { customerOtpPaused } from "@/modules/auth/customer-otp-policy";
 import { hashRegistrationOtp } from "@/modules/auth/registration-otp";
 const url = new URL(process.env.DATABASE_URL || "http://invalid");
 if (url.hostname !== "127.0.0.1" || url.pathname !== "/management_v130_test")
@@ -119,3 +120,32 @@ it.each(["wrong_browser", "expired"] as const)(
     ).toBeNull();
   },
 );
+
+it("permits only explicitly scoped unverified customer registration and preserves password authentication", async () => {
+  const email = randomUUID() + "@example.test";
+  emails.push(email);
+  const phone = "+628" + String(BigInt("0x" + randomBytes(5).toString("hex"))).slice(0, 10);
+  const input = { name: "Temporary customer", email, phone, password: "synthetic-password", confirmPassword: "synthetic-password", terms: true };
+  vi.stubEnv("APP_ORIGIN", "https://other.example.test");
+  vi.stubEnv("STREETSTORE_CUSTOMER_OTP_PAUSED", "1");
+  try {
+    expect(customerOtpPaused()).toBe(false);
+    await expect(registerCustomerWithoutOtp(input)).rejects.toMatchObject({ status: 409 });
+    vi.stubEnv("APP_ORIGIN", "https://streetstore27.id");
+    vi.stubEnv("STREETSTORE_CUSTOMER_OTP_PAUSED", "0");
+    await expect(registerCustomerWithoutOtp(input)).rejects.toMatchObject({ status: 409 });
+    vi.stubEnv("STREETSTORE_CUSTOMER_OTP_PAUSED", "1");
+    const user = await registerCustomerWithoutOtp(input);
+    expect(user.emailVerifiedAt).toBeNull();
+    expect(user.passwordHash).not.toBe(input.password);
+    expect(await prisma.whatsAppIdentity.findUnique({ where: { userId: user.id } })).toBeNull();
+    expect((await prisma.userRole.findMany({ where: { userId: user.id }, include: { role: true } })).map(r => r.role.name)).toEqual(["Customer"]);
+    expect(await prisma.auditLog.findFirst({where:{userId:user.id,action:"auth.register.unverified"}})).not.toBeNull();
+    expect((await authenticate(email, input.password)).id).toBe(user.id);
+    await expect(authenticate(email, "wrong-password")).rejects.toMatchObject({ status: 401 });
+    await expect(registerCustomerWithoutOtp(input)).rejects.toMatchObject({ status: 409 });
+    await expect(requestPasswordReset(email)).rejects.toMatchObject({status:503});
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

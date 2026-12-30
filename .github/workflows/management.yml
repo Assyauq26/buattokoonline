@@ -41,6 +41,8 @@ jobs:
       PAYMENT_EVIDENCE_TEST_DATABASE_URL: postgresql://postgres:disposable-management-only@127.0.0.1:5432/hubify_payment_evidence_test
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with: {node-version: '22'}
       - name: Source boundary and template branding
@@ -74,6 +76,16 @@ jobs:
           npm test
       - name: Email relay regression
         run: node --test services/mail-relay/*.test.mjs
+      - name: Release candidate safety and exact source contracts
+        if: startsWith(github.head_ref || github.ref_name, 'release/streetstore27-commerce-refund-candidate-')
+        env:
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 -m pip install --quiet cryptography==46.0.3
+          python3 -m unittest discover -s tests -p 'test_streetstore27*.py' -v
+          git diff --exit-code "$CANDIDATE_SHA" HEAD -- app deploy/streetstore27-openwa deploy/streetstore27-gh-deploy.py .github/workflows/deploy-streetstore27.yml .github/workflows/commerce-images.yml
+          mkdir -p output
+          python3 deploy/streetstore27-release-plan.py --audit docs/evidence/streetstore27-release/runtime-20261230.json --candidate-sha "$CANDIDATE_SHA" --controller-sha fce47fb9b0dd85ca25f81dec73ddb5db3dc082d8 > output/streetstore27-release-plan.json
       - name: Validate operator upgrade syntax
         env:
           PROMOTION_BASELINE_ARCHIVE: promotion-evidence/store-v1.7.4.tar.gz
@@ -108,6 +120,8 @@ jobs:
             node node_modules/playwright/cli.js install --with-deps chromium
             cd ..
             node tests/management-browser.mjs
+            node tests/streetstore-qris-browser.mjs
+            node tests/guest-refund-browser.mjs
           fi
       - name: Fixed PDF and barcode evidence
         run: |
@@ -120,6 +134,8 @@ jobs:
           name: management-evidence-${{ github.sha }}
           path: |
             management-evidence/
+            output/guest-refund-browser/
+            output/streetstore27-release-plan.json
             promotion-evidence/release-upgrade/result.json
             promotion-evidence/release-upgrade-legacy/result.json
             promotion-evidence/executor-rehearsal/result.json

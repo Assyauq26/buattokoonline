@@ -1,0 +1,626 @@
+/* ==========================================================================
+   Dark Jeans Theme - High-Fashion Streetwear Aesthetic
+   Designed with Emil Kowalski's Design-Engineering Philosophy:
+   - Snappy active press states (:active { transform: scale(0.97) })
+   - Cubic-bezier easing (0.23, 1, 0.32, 1)
+   - Fine micro-interactions under 200ms
+   - No scale(0), no sluggish ease-in
+   - High visual fidelity to target automotive streetwear aesthetic
+   ========================================================================== */
+
+.storefront-root.dark-jeans {
+  --dj-bg: var(--store-pageBg, #080808);
+  --dj-surface: var(--store-surface, #111111);
+  --dj-card: var(--store-card, #111111);
+  --dj-card-inner: #161616;
+  --dj-border: #242428;
+  --dj-border-gold: rgba(217, 172, 97, 0.35);
+  --dj-gold: var(--store-primary, #D9AC61);
+  --dj-gold-light: #F6D48A;
+  --dj-gold-dark: #94703A;
+  --dj-gold-glow: rgba(217, 172, 97, 0.22);
+  --dj-text: var(--store-text, #F5F5F5);
+  --dj-text-muted: var(--store-secondaryText, #B5B5B5);
+  --dj-text-subtle: #737373;
+
+  /* Emil's Easing Curves */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-spring: cubic-bezier(0.175, 0.885, 0.32, 1.15);
+}
+
+.storefront-root.dark-jeans {
+  background-color: var(--dj-bg);
+  color: var(--dj-text);
+  font-family: inherit;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: clip; /* clip avoids creating a scroll container, preserving position: sticky */
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Subtle Denim Twill Texture Overlay */
+.dark-jeans-twill-bg {
+  background-color: var(--dj-bg);
+  background-image: 
+    radial-gradient(ellipse at 50% 0%, rgba(20, 28, 40, 0.35) 0%, transparent 70%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.012) 0px,
+      rgba(255, 255, 255, 0.012) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+}
+
+/* --------------------------------------------------------------------------
+   Announcement Bar
+   -------------------------------------------------------------------------- */
+.dj-announcement {
+  background-color: #080808;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  color: var(--dj-text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.02em;
+}
+
+.dj-announcement-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  transition: color 150ms var(--ease-out);
+}
+
+.dj-announcement-item:hover {
+  color: #FFFFFF;
+}
+
+/* --------------------------------------------------------------------------
+   Navigation Bar & Sticky Header
+   -------------------------------------------------------------------------- */
+.dj-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background-color: rgba(8, 8, 8, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  transition: background-color 200ms var(--ease-out), border-color 200ms var(--ease-out);
+}
+
+.dj-nav-link {
+  position: relative;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #D1D5DB;
+  padding: 0.375rem 0.25rem;
+  transition: color 140ms var(--ease-out);
+}
+
+.dj-nav-link:hover {
+  color: #FFFFFF;
+}
+
+.dj-nav-link.active {
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+.dj-nav-link.active::after {
+  content: "";
+  position: absolute;
+  bottom: -2px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--dj-gold-light), var(--dj-gold));
+  border-radius: 9999px;
+  box-shadow: 0 0 8px var(--dj-gold);
+}
+
+.dj-search-pill {
+  background-color: #141416;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 9999px;
+  padding: 0.4rem 0.85rem;
+  font-size: 0.8125rem;
+  color: #FFFFFF;
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out), box-shadow 160ms var(--ease-out);
+}
+
+.dj-search-pill:focus-within {
+  border-color: var(--dj-gold);
+  background-color: #18181C;
+  box-shadow: 0 0 0 3px rgba(217, 172, 97, 0.18);
+}
+
+/* --------------------------------------------------------------------------
+   Interactive Buttons (Emil's active scale + custom easing)
+   -------------------------------------------------------------------------- */
+.dj-btn-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.6rem 1.5rem;
+  border-radius: 9999px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #FFFFFF;
+  background: linear-gradient(180deg, #18191E 0%, #0E0F12 100%);
+  border: 1px solid var(--dj-border-gold);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: 
+    transform 120ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    box-shadow 180ms var(--ease-out),
+    background 180ms var(--ease-out);
+  user-select: none;
+}
+
+.dj-btn-pill:hover {
+  border-color: var(--dj-gold);
+  box-shadow: 0 0 16px var(--dj-gold-glow), 0 4px 14px rgba(0, 0, 0, 0.6);
+  background: linear-gradient(180deg, #202229 0%, #121318 100%);
+}
+
+.dj-btn-pill:active {
+  transform: scale(0.97);
+}
+
+.dj-btn-gold {
+  background: linear-gradient(135deg, var(--dj-gold-light) 0%, var(--dj-gold) 60%, var(--dj-gold-dark) 100%);
+  color: #080808;
+  border: 1px solid #FFE4A0;
+  box-shadow: 0 2px 12px rgba(217, 172, 97, 0.35);
+  font-weight: 800;
+}
+
+.dj-btn-gold:hover {
+  box-shadow: 0 0 20px rgba(217, 172, 97, 0.55), 0 4px 16px rgba(0, 0, 0, 0.4);
+  filter: brightness(1.05);
+}
+
+.dj-btn-gold:active {
+  transform: scale(0.97);
+}
+
+.dj-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 9999px;
+  background-color: #141416;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+  cursor: pointer;
+  transition: 
+    transform 100ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    background-color 140ms var(--ease-out),
+    color 140ms var(--ease-out);
+}
+
+.dj-icon-btn:hover {
+  border-color: var(--dj-gold);
+  color: var(--dj-gold);
+  background-color: #1A1A1E;
+}
+
+.dj-icon-btn:active {
+  transform: scale(0.95);
+}
+
+/* --------------------------------------------------------------------------
+   Hero Section
+   -------------------------------------------------------------------------- */
+.dj-hero {
+  position: relative;
+  background: radial-gradient(circle at 75% 30%, rgba(217, 172, 97, 0.08) 0%, transparent 60%),
+              radial-gradient(circle at 20% 50%, rgba(18, 26, 38, 0.35) 0%, transparent 70%),
+              #080808;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+/* --------------------------------------------------------------------------
+   Category Silhouette Bar
+   -------------------------------------------------------------------------- */
+.dj-category-bar {
+  background: #111111;
+  border: 1px solid rgba(217, 172, 97, 0.25);
+  border-radius: 1rem;
+}
+
+/* --------------------------------------------------------------------------
+   Product Cards (Dark Jeans Shared Presentation)
+   -------------------------------------------------------------------------- */
+.storefront-root.dark-jeans .product-card,
+.dj-card {
+  background-color: var(--dj-card);
+  border: 1px solid var(--dj-border);
+  border-radius: 0.875rem;
+  overflow: hidden;
+  transition: 
+    transform 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
+  position: relative;
+}
+
+.storefront-root.dark-jeans .product-card:hover,
+.dj-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(217, 172, 97, 0.45);
+  box-shadow: 0 10px 24px -4px rgba(0, 0, 0, 0.7), 0 0 14px var(--dj-gold-glow);
+}
+
+.storefront-root.dark-jeans .product-card:active,
+.dj-card:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* --------------------------------------------------------------------------
+   Special Promo Banner
+   -------------------------------------------------------------------------- */
+.dj-promo-banner {
+  position: relative;
+  border: 1px solid rgba(217, 172, 97, 0.35);
+  border-radius: 1.25rem;
+  overflow: hidden;
+}
+
+/* --------------------------------------------------------------------------
+   Trust Pillars & Calligraphy
+   -------------------------------------------------------------------------- */
+.dj-cursive-script {
+  font-family: "Brush Script MT", "Caveat", "Segoe Script", cursive;
+  color: var(--dj-gold);
+  letter-spacing: 0.04em;
+  transform: rotate(-2deg);
+  text-shadow: 0 0 14px rgba(217, 172, 97, 0.35);
+}
+
+/* --------------------------------------------------------------------------
+   Custom Slim Scrollbars
+   -------------------------------------------------------------------------- */
+.dark-jeans ::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.dark-jeans ::-webkit-scrollbar-track {
+  background: #080808;
+}
+
+.dark-jeans ::-webkit-scrollbar-thumb {
+  background: #242428;
+  border-radius: 9999px;
+}
+
+.dark-jeans ::-webkit-scrollbar-thumb:hover {
+  background: var(--dj-gold);
+}
+
+/* --------------------------------------------------------------------------
+   Storefront Scoped Styling for Other Pages (/shop, /category, /cart, /account)
+   -------------------------------------------------------------------------- */
+.storefront-root.dark-jeans h1,
+.storefront-root.dark-jeans h2,
+.storefront-root.dark-jeans h3,
+.storefront-root.dark-jeans h4 {
+  color: var(--dj-text);
+}
+
+.storefront-root.dark-jeans .text-ink {
+  color: var(--dj-text);
+}
+
+.storefront-root.dark-jeans .text-ink-soft,
+.storefront-root.dark-jeans .text-ink-muted {
+  color: var(--dj-text-muted);
+}
+
+.storefront-root.dark-jeans input,
+.storefront-root.dark-jeans select,
+.storefront-root.dark-jeans textarea {
+  background-color: var(--store-field, var(--dj-card));
+  border-color: var(--store-border, #707070);
+  color: var(--store-fieldText, var(--dj-text));
+}
+
+.storefront-root.dark-jeans input:focus,
+.storefront-root.dark-jeans select:focus,
+.storefront-root.dark-jeans textarea:focus {
+  border-color: var(--dj-gold);
+  box-shadow: 0 0 0 2px rgba(217, 172, 97, 0.2);
+}
+
+/* Streetwear composition. Geometry is theme-only; all commerce controls remain shared. */
+.dark-jeans .dj-container { width:calc(100% - 64px);max-width:1440px;margin-inline:auto; }
+.dark-jeans .dj-shell { background:var(--dj-bg);color:var(--dj-text); }
+.dark-jeans .dj-announcement { padding:7px 0;font-size:11px; }
+.dark-jeans .dj-announcement-inner > div:first-child { flex:1;justify-content:space-between;max-width:65%;font-size:11px; }
+.dark-jeans .dj-announcement-inner > div:first-child > span { display:none; }
+.dark-jeans .dj-header { background:var(--store-header,var(--dj-bg));backdrop-filter:none; }
+.dark-jeans .dj-header-inner { min-height:70px;display:flex;align-items:center;justify-content:space-between;gap:24px; }
+.dark-jeans .dj-header-brand { min-width:0;max-width:220px; }
+.dark-jeans .dj-header-nav { min-width:0;flex:1;overflow-x:auto;scrollbar-width:none;gap:clamp(14px,2.4vw,36px);padding-block:4px; }
+.dark-jeans .dj-header-nav::-webkit-scrollbar { display:none; }
+.dark-jeans .dj-nav-link { white-space:nowrap;color:var(--dj-text);font-size:13px; }
+.dark-jeans .dj-nav-link.active { color:var(--dj-gold); }
+.dark-jeans .dj-nav-link.active::after { height:1px;box-shadow:none; }
+.dark-jeans .dj-header-actions { gap:8px; }
+.dark-jeans .dj-search-pill { width:clamp(150px,18vw,230px);border:0; }
+.dark-jeans .dj-header .dj-icon-btn { background:transparent;border:0; }
+.dark-jeans .dj-header .dj-search-pill input { background:transparent;box-shadow:none; }
+.dark-jeans .dj-header-brand img { max-height:48px; }
+.storefront-root.dark-jeans[data-theme-active="true"] .dj-shell :is(.dj-header,.dj-footer) a { color:var(--dj-text); }
+.storefront-root.dark-jeans[data-theme-active="true"] .dj-shell .dj-nav-link.active { color:var(--dj-gold); }
+.storefront-root.dark-jeans[data-theme-active="true"] .dj-category-bar a { color:var(--dj-text); }
+.storefront-root.dark-jeans[data-theme-active="true"] .dj-shell :is(.dj-header,.dj-footer,.dj-category-bar) a:hover { color:var(--dj-gold); }
+.dark-jeans .dj-hero-controls { color:var(--dj-gold);background:none;border:0;border-radius:0;left:4%;bottom:6%; }
+.dark-jeans .dj-hero-controls button { min-width:36px;min-height:36px; }
+.dark-jeans .dj-categories { padding:0 0 12px;position:relative; }
+.dark-jeans .dj-category-bar { border-radius:5px;background:linear-gradient(170deg,var(--dj-surface),var(--dj-bg)); }
+.dark-jeans .dj-category-bar a { min-height:80px;color:var(--dj-text);font-weight:400; }
+.dark-jeans .dj-category-bar a > div { width:38px;height:42px; }
+.dark-jeans .dj-category-bar svg { width:100%;height:100%;color:var(--dj-gold); }
+.dark-jeans .dj-category-bar a > span { white-space:normal;max-width:86px; }
+.dark-jeans .dj-arrivals { padding:22px 0 26px;position:relative;isolation:isolate; }
+.dark-jeans .dj-arrivals::before,.dark-jeans .dj-footer::before { content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(137deg,transparent 15%,color-mix(in srgb,var(--dj-gold) 10%,transparent) 15.1%,transparent 15.4%),repeating-linear-gradient(135deg,transparent 0 8px,rgb(255 255 255/.015) 8px 9px);mask-image:linear-gradient(90deg,#000,transparent 65%); }
+.dark-jeans .dj-arrivals-layout { display:grid;grid-template-columns:minmax(0,1fr) minmax(0,3fr);gap:18px;align-items:start; }
+.dark-jeans .dj-arrivals-intro { padding-top:16px;min-width:0; }
+.dark-jeans .dj-eyebrow { display:block;color:var(--dj-gold);font-size:12px;letter-spacing:.14em;margin-bottom:12px; }
+.dark-jeans .dj-arrivals-intro h2 { font-size:clamp(25px,2.6vw,38px);line-height:1.08;font-weight:750;letter-spacing:-.02em; }
+.dark-jeans .dj-arrivals-intro h2 span { display:block; }
+.dark-jeans .dj-arrivals-intro p { font-size:12px;line-height:1.65;color:var(--dj-text-muted);max-width:24ch;margin:12px 0 18px; }
+.dark-jeans .dj-gold { color:var(--dj-gold); }
+.dark-jeans .dj-arrivals-products { min-width:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px; }
+.dark-jeans .dj-btn-pill { border-radius:11px;background:transparent;color:var(--dj-gold);border-color:var(--dj-gold);padding:7px 18px;font-size:12px;line-height:1.2;letter-spacing:.025em;box-shadow:none;min-height:36px; }
+.dark-jeans .dark-jeans-card { border-radius:6px;padding:6px;background:linear-gradient(145deg,var(--dj-card),var(--dj-bg));box-shadow:none;min-width:0; }
+.dark-jeans .dark-jeans-card .dj-card-image { aspect-ratio:1/1;border-radius:4px; }
+.dark-jeans .dark-jeans-card .dj-card-image img { object-fit:cover; }
+.dark-jeans .dark-jeans-card .dj-card-body { background:none;padding:6px 2px 1px;gap:5px; }
+.dark-jeans .dark-jeans-card h3 { font-size:clamp(11px,.95vw,14px);line-height:1.4; }
+.dark-jeans .dark-jeans-card .dj-card-buy { padding-top:0;border:0;min-height:32px; }
+.dark-jeans .dark-jeans-card .dj-card-buy > div { min-width:0; }
+.dark-jeans .dark-jeans-card .product-card-prices { flex:1;display:flex;align-items:center;gap:4px;--product-price-normal:12px; }
+.dark-jeans .dark-jeans-card .product-card-price { color:var(--store-price,var(--dj-gold));font-family:inherit;font-size:calc(var(--product-price-normal) * var(--product-price-scale,1));white-space:nowrap; }
+.dark-jeans .dark-jeans-card .product-card-original { color:var(--dj-text-muted);font-size:calc(9px * var(--product-price-scale,1)); }
+.dark-jeans .dark-jeans-card [data-stacked-prices] { flex-direction:column;align-items:flex-start; }
+.dark-jeans .dark-jeans-card [data-stacked-prices] .product-card-original { order:-1; }
+.dark-jeans .dark-jeans-card .dj-card-buy > button { min-width:36px;min-height:36px; }
+.dark-jeans .dark-jeans-card .dj-card-buy > button { color:var(--dj-gold);background:var(--dj-card);border-color:var(--dj-gold); }
+.dark-jeans .product-card .wishlist-button { width:36px;height:36px;min-height:36px;padding:0;border-radius:9px;background:rgb(8 8 8 / .72);border:1px solid rgb(255 255 255 / .25);color:#fff;box-shadow:none;backdrop-filter:blur(6px);transition:background-color 150ms ease,border-color 150ms ease,transform 120ms ease; }
+.dark-jeans .product-card .wishlist-button svg { color:#fff;fill:none;width:18px;height:18px; }
+.dark-jeans .product-card .wishlist-button[aria-pressed="true"] svg { color:var(--dj-gold);fill:var(--dj-gold); }
+.dark-jeans .product-card .wishlist-button:disabled { opacity:.7;cursor:wait; }
+@media (hover:hover) and (pointer:fine) {
+ .dark-jeans .product-card .wishlist-button:hover { background:rgb(8 8 8 / .9);border-color:var(--dj-gold); }
+}
+.dark-jeans .catalog-directory-link { background:var(--dj-card);border-color:var(--dj-border-gold);color:var(--dj-text); }
+.dark-jeans .catalog-directory-link:hover { border-color:var(--dj-gold);color:var(--dj-gold); }
+@media(max-width:767px) {
+ /* The product topbar owns mobile navigation. display:none removes both the
+    shell header's layout box and its focusable controls, with no duplicate gap. */
+ .dark-jeans .dj-shell[data-product-page="true"] > :is(.dj-header,.dj-announcement) { display:none; }
+ .dark-jeans .dj-product-content { padding:0;max-width:none; }
+}
+.dark-jeans .dj-promo-section { padding:14px 0 0; }
+.dark-jeans .dj-promo-banner { border-radius:3px;border-color:var(--dj-border-gold);box-shadow:none; }
+.dark-jeans .dj-trust-section { padding:10px 0 14px;border-bottom:1px solid var(--dj-border-gold); }
+.dark-jeans .dj-trust-panel { border:0;border-radius:0;padding:16px 0;background:transparent;box-shadow:none; }
+.dark-jeans .dj-trust-panel > div:first-child { gap:0; }
+.dark-jeans .dj-trust-panel > div:first-child > div { flex-direction:column;text-align:center;align-items:center;padding:4px 16px; }
+.dark-jeans .dj-trust-panel > div:first-child > div svg { width:30px;height:30px; }
+.dark-jeans .dj-trust-panel > div:first-child > div span:first-child { font-size:12px; }
+.dark-jeans .dj-footer { background:var(--store-footer,var(--dj-bg));padding:30px 0 18px;position:relative;isolation:isolate;border-bottom:1px solid var(--dj-border-gold); }
+.dark-jeans .dj-footer-columns { display:grid;grid-template-columns:1.4fr 1fr 1.3fr;gap:26px;padding-bottom:26px; }
+.dark-jeans .dj-footer-columns > div+div { border-left:1px solid var(--dj-border);padding-left:28px; }
+.dark-jeans .dj-footer h4 { text-transform:none;letter-spacing:0; }
+.dark-jeans .dj-footer-bottom { border-top:1px solid var(--dj-border);padding-top:12px;color:var(--dj-text-muted);font-size:11px; }
+.dark-jeans :is(a,button,input,select,textarea):focus-visible { outline:2px solid var(--dj-gold);outline-offset:3px; }
+@media(hover:none) { .dark-jeans .product-card:hover { transform:none;box-shadow:none; } }
+@media(min-width:1024px) { .dark-jeans .dj-header .dj-mobile-only { display:none; } }
+@media(max-width:1023px) {
+ .dark-jeans .dj-header .dj-desktop-only { display:none; }
+ .dark-jeans .dj-header-actions { margin-left:auto;gap:4px; }
+ .dark-jeans .dj-arrivals-products { display:flex;overflow-x:auto;scroll-snap-type:x proximity;gap:9px;scrollbar-width:thin;padding-bottom:5px; }
+ .dark-jeans .dj-arrivals-products > article { flex:0 0 172px;scroll-snap-align:start; }
+}
+@media(max-width:767px) {
+ .dark-jeans .dj-container { width:calc(100% - 24px); }
+ .dark-jeans .dj-announcement-inner > div:first-child { max-width:100%;justify-content:flex-start;gap:24px; }
+ .dark-jeans .dj-category-bar a { min-height:66px; }
+ .dark-jeans .dj-category-bar a > div { width:26px;height:28px; }
+ .dark-jeans .dark-jeans-card .dj-card-buy { flex-wrap:wrap; }
+ .dark-jeans .dark-jeans-card .dj-card-buy > button { margin-left:auto; }
+ .dark-jeans .dj-arrivals { padding:18px 0; }
+ .dark-jeans .dj-arrivals-layout { grid-template-columns:112px minmax(0,1fr);gap:12px; }
+ .dark-jeans .dj-arrivals-intro { padding-top:4px; }
+ .dark-jeans .dj-eyebrow { font-size:9px;letter-spacing:.06em;margin-bottom:8px; }
+ .dark-jeans .dj-arrivals-intro h2 { font-size:19px; }
+ .dark-jeans .dj-arrivals-intro p { font-size:11px;line-height:1.5;margin:9px 0 12px; }
+ .dark-jeans .dj-arrivals-intro .dj-btn-pill { padding:7px 10px;font-size:10px;min-height:40px;gap:5px; }
+ .dark-jeans .dj-arrivals-products { display:flex;overflow-x:auto;scroll-snap-type:x proximity;gap:9px;scrollbar-width:thin;padding-bottom:5px; }
+ .dark-jeans .dj-arrivals-products > article { flex-basis:172px; }
+ .dark-jeans .dj-promo-section { padding-top:4px; }
+ .dark-jeans .dj-footer { padding-top:24px; }
+ .dark-jeans .dj-footer-columns { grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 16px; }
+ .dark-jeans .dj-footer-columns > div+div { border:0;padding-left:0; }
+ .dark-jeans .dj-footer-columns > div { min-width:0;overflow-wrap:anywhere; }
+}
+@media(prefers-reduced-motion:reduce) {
+ .dark-jeans :is(.product-card,.dj-btn-pill,.dj-icon-btn,.dj-nav-link,.dj-hero img) { transition:none;transform:none; }
+}
+
+/* Desktop navigation is a text link, not a filled CTA. Keep active/hover/focus
+ * paired with the header palette even when the shell is nested inside main. */
+.storefront-root.dark-jeans[data-theme-active="true"] .dj-shell .dj-header-nav a.dj-nav-link {
+  background: transparent;
+  color: var(--store-headerText, var(--dj-text));
+}
+.storefront-root.dark-jeans[data-theme-active="true"] .dj-shell .dj-header-nav a.dj-nav-link:is(:hover, :active, :focus-visible, [aria-current="page"]) {
+  background: transparent;
+  color: var(--dj-gold);
+}
+.storefront-root.dark-jeans[data-theme-active="true"] .dj-shell .dj-header-nav a.dj-nav-link:focus-visible {
+  outline-color: var(--store-focus, var(--dj-gold));
+}
+
+/* Homepage editorial composition. Scoped so catalog, PDP, cart and checkout stay unchanged. */
+.dark-jeans .dj-home { gap: clamp(14px, 2vw, 30px); padding-bottom: 12px; }
+.dark-jeans .dj-home .dj-container { width:calc(100% - 40px); max-width:1240px; }
+.dark-jeans .dj-home-heading { position:relative; margin:0 0 12px; padding-bottom:7px; color:var(--dj-text); font-size:clamp(18px,2.5vw,30px); line-height:1.18; font-weight:850; letter-spacing:-.025em; overflow-wrap:anywhere; }
+.dark-jeans .dj-home-heading::after { content:""; position:absolute; bottom:0; left:0; width:74px; height:3px; border-radius:90%; background:linear-gradient(90deg,var(--dj-gold),transparent); }
+.dark-jeans .dj-home .dj-hero { border:0; }
+.dark-jeans .dj-home .dj-hero-copy h1 { font-style:italic; text-transform:none; font-weight:900; line-height:1.06; }
+.dark-jeans .dj-home .dj-hero-copy p { line-height:1.35; }
+.dark-jeans .dj-home .dj-hero-copy .dj-btn-pill,.dark-jeans .dj-home a.dj-home-gold-button { background:linear-gradient(180deg,color-mix(in srgb,var(--dj-gold) 65%,#fff),var(--dj-gold) 65%,color-mix(in srgb,var(--dj-gold) 85%,#9a5510)); color:#111; border:1px solid var(--dj-gold); border-radius:999px; font-weight:800; box-shadow:0 3px 10px #0005; }
+.dark-jeans .dj-home .dj-hero-copy .dj-btn-pill svg,.dark-jeans .dj-home .dj-home-gold-button svg { color:currentColor; }
+.dark-jeans .dj-home .dj-categories { padding:0; }
+.dark-jeans .dj-home-category-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+.dark-jeans .dj-home-category-tile { display:grid; grid-template-columns:56px minmax(0,1fr) 25px; align-items:center; gap:9px; min-height:68px; padding:6px 10px; border:1px solid var(--dj-border); background:linear-gradient(145deg,var(--dj-card),var(--dj-bg)); border-radius:12px; color:var(--dj-text); }
+.dark-jeans .dj-home-category-tile:hover { border-color:var(--dj-gold); }
+.dark-jeans .dj-home-category-image { display:grid; place-items:center; width:56px; height:52px; overflow:hidden; }
+.dark-jeans .dj-home-category-name { font-size:clamp(12px,1.3vw,16px); font-weight:700; line-height:1.2; overflow-wrap:anywhere; }
+.dark-jeans .dj-category-arrow { width:25px; height:25px; display:grid; place-items:center; background:var(--dj-gold); color:#111; border-radius:50%; }
+.dark-jeans .dj-home-all-categories { display:flex; justify-content:center; align-items:center; gap:9px; border:1px solid var(--dj-gold); color:var(--dj-text); margin-top:10px; min-height:42px; border-radius:10px; font-weight:700; font-size:14px; }
+.dark-jeans .dj-home-all-categories svg { color:var(--dj-gold); }
+.dark-jeans .dj-home-flash { border:1px solid var(--dj-gold); border-radius:16px; padding:12px; background:linear-gradient(145deg,var(--dj-card),var(--dj-bg)); }
+.dark-jeans .dj-home-flash-head,.dark-jeans .dj-home-review-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.dark-jeans .dj-home-flash-head h2 { display:flex; align-items:center; gap:8px; font-size:clamp(21px,2.8vw,34px); line-height:1.2; font-weight:850; font-style:italic; }
+.dark-jeans .dj-home-flash-head h2 svg { color:var(--dj-gold); width:26px; height:26px; }
+.dark-jeans .dj-home-flash-head a { display:flex; align-items:center; gap:5px; color:var(--dj-gold); font-size:13px; font-weight:700; white-space:nowrap; }
+.dark-jeans .dj-home-flash-clock { display:flex; flex-wrap:wrap; align-items:center; gap:9px; margin:8px 0 12px; font-size:12px; font-weight:700; }
+.dark-jeans .dj-home-flash-clock .flash-clock { color:var(--dj-text); }
+.dark-jeans .dj-home-flash-clock .flash-clock-time,.dark-jeans .dj-home-flash-clock .flash-clock-segment { display:flex; gap:4px; align-items:center; padding:0; }
+.dark-jeans .dj-home-flash-clock .flash-clock-unit strong { display:grid; place-items:center; background:linear-gradient(180deg,color-mix(in srgb,var(--dj-gold) 70%,#fff),var(--dj-gold)); color:#111; min-width:32px; min-height:27px; padding:3px 5px; border-radius:5px; font-size:14px; }
+.dark-jeans .dj-home-flash-clock .flash-clock-unit small { display:none; }
+.dark-jeans .dj-home-flash-products,.dark-jeans .dj-home .dj-arrivals-products { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; overflow:visible; padding:0; }
+.dark-jeans .dj-home .dj-arrivals { padding:0; }
+.dark-jeans .dj-home .dj-arrivals::before { display:none; }
+.dark-jeans .dj-home .dj-arrivals-layout { display:block; }
+.dark-jeans .dj-home .dj-arrivals-intro { padding:0; margin-bottom:12px; }
+.dark-jeans .dj-home .dj-eyebrow { font-size:11px; font-style:italic; font-weight:800; letter-spacing:.04em; margin-bottom:4px; }
+.dark-jeans .dj-home .dj-arrivals-intro h2 { font-size:clamp(21px,2.8vw,35px); font-weight:850; font-style:italic; line-height:1.15; }
+.dark-jeans .dj-home .dj-arrivals-intro h2 span { display:inline; }
+.dark-jeans .dj-home .dj-arrivals-intro h2 span+span::before { content:" "; }
+.dark-jeans .dj-home .dj-arrivals-intro p { max-width:65ch; margin:4px 0 10px; font-size:13px; line-height:1.4; }
+.dark-jeans .dj-home .dark-jeans-card { padding:0; border-radius:10px; overflow:hidden; }
+.dark-jeans .dj-home .dark-jeans-card .dj-card-image { aspect-ratio:1/1; border-radius:8px; background:var(--dj-card-inner); }
+.dark-jeans .dj-home .dark-jeans-card .dj-card-image img { object-fit:cover; object-position:center; }
+.dark-jeans .dj-home .dark-jeans-card .dj-card-image span { background:#bb3535; color:#fff; border:0; border-radius:999px; padding:3px 7px; }
+.dark-jeans .dj-home .dark-jeans-card .dj-card-image span::before { content:"-"; }
+.dark-jeans .dj-home .dark-jeans-card .dj-card-body { padding:6px 8px 7px; gap:3px; }
+.dark-jeans .dj-home .dark-jeans-card h3 { font-size:clamp(11px,1.1vw,15px); }
+.dark-jeans .dj-home .dark-jeans-card .dj-card-body > div:first-child > p { display:none; }
+.dark-jeans .dj-home .dark-jeans-card .dj-card-buy { flex-wrap:nowrap; gap:4px; min-height:32px; }
+.dark-jeans .dj-home .dark-jeans-card .dj-card-buy > button { color:#111; background:linear-gradient(180deg,color-mix(in srgb,var(--dj-gold) 70%,#fff),var(--dj-gold)); border-color:var(--dj-gold); }
+.dark-jeans .dj-home .product-card .wishlist-button { background:rgb(0 0 0 / .48); border-radius:50%; border:1px solid #fff5; }
+.dark-jeans .dj-home .dj-trust-section { padding:0; border:0; }
+.dark-jeans .dj-home .dj-trust-panel { padding:0; display:block; }
+.dark-jeans .dj-home .dj-trust-panel > div:first-child { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; }
+.dark-jeans .dj-home .dj-trust-panel > div:first-child > div { display:flex; flex-direction:row; text-align:left; align-items:center; padding:12px 10px; min-width:0; gap:10px; border-color:var(--dj-border); }
+.dark-jeans .dj-home .dj-trust-panel > div:first-child > div svg { width:32px;height:32px; }
+.dark-jeans .dj-home .dj-trust-panel > div:last-child:not(:first-child) { display:none; }
+.dark-jeans .dj-home-review-head { align-items:flex-start; }
+.dark-jeans .dj-home-review-controls { display:flex; gap:6px; }
+.dark-jeans .dj-home-review-controls button { display:grid; place-items:center; width:34px;height:34px; border-radius:50%; border:1px solid var(--dj-border); background:var(--dj-card); }
+.dark-jeans .dj-home-review-controls button:disabled { opacity:.4; }
+.dark-jeans .dj-home-review-list { display:grid; gap:5px; }
+.dark-jeans .dj-home-review { display:grid; grid-template-columns:36px minmax(72px, .8fr) minmax(0, 2.2fr); align-items:center; gap:9px; border:1px solid var(--dj-border); background:var(--dj-card); border-radius:10px; padding:9px; }
+.dark-jeans .dj-home-review-avatar { border-radius:50%; width:36px;height:36px; display:grid; place-items:center; background:var(--dj-card-inner); color:var(--dj-gold); }
+.dark-jeans .dj-home-review-person { font-size:12px; min-width:0; overflow-wrap:anywhere; }
+.dark-jeans .dj-home-review-stars { display:flex; gap:1px; color:var(--dj-gold); }
+.dark-jeans .dj-home-review-copy { min-width:0; font-size:12px; line-height:1.35; overflow-wrap:anywhere; }
+.dark-jeans .dj-home-review-copy p { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.dark-jeans .dj-home-review-copy a { color:var(--dj-gold); font-size:11px; }
+.dark-jeans .dj-home .dj-promo-section { padding:0; }
+.dark-jeans .dj-home .dj-promo-banner { border-radius:12px; }
+.dark-jeans .dj-home .dj-home-closing { text-align:center; padding:18px 0 24px; background:radial-gradient(ellipse at 0 100%,#23375055,transparent 48%),radial-gradient(ellipse at 100% 100%,#23375055,transparent 48%); }
+.dark-jeans .dj-home-closing-copy { width:100%; max-width:900px; margin-inline:auto; text-align:center; }
+.dark-jeans .dj-home-closing h2 { font-size:clamp(22px,3vw,36px); font-weight:850; line-height:1.15; font-style:italic; overflow-wrap:anywhere; }
+.dark-jeans .dj-home-closing p { margin:8px auto 14px; max-width:58ch; color:var(--dj-text-muted); font-size:13px; overflow-wrap:anywhere; white-space:pre-line; }
+.dark-jeans .dj-home-closing .dj-home-gold-button { margin-top:10px; min-height:42px; padding-inline:25px; }
+@media(max-width:1023px) {
+  .dark-jeans .dj-home-category-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .dark-jeans .dj-home .dj-arrivals-products,.dark-jeans .dj-home-flash-products { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:767px) {
+  .dark-jeans .dj-home .dj-container { width:calc(100% - 28px); }
+  .dark-jeans .dj-shell[data-home-page="true"] > .dj-announcement { display:none; }
+  .dark-jeans .dj-home-category-tile { grid-template-columns:44px minmax(0,1fr) 21px; gap:6px; padding:5px 7px; min-height:56px; }
+  .dark-jeans .dj-home-category-image { width:44px;height:43px; }
+  .dark-jeans .dj-category-arrow { width:21px;height:21px; }
+  .dark-jeans .dj-home-category-grid,.dark-jeans .dj-home-flash-products,.dark-jeans .dj-home .dj-arrivals-products { gap:7px; }
+  .dark-jeans .dj-home-flash { padding:9px; }
+  .dark-jeans .dj-home-flash-head a { font-size:11px; }
+  .dark-jeans .dj-home .dj-arrivals-intro p { font-size:12px; }
+  .dark-jeans .dj-home .dj-trust-panel > div:first-child { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .dark-jeans .dj-home .dj-trust-panel > div:first-child > div { padding:10px 6px; border:0; border-bottom:1px solid var(--dj-border); }
+  .dark-jeans .dj-home .dj-trust-panel > div:first-child > div:nth-child(even) { border-left:1px solid var(--dj-border); }
+  .dark-jeans .dj-home .dj-trust-panel > div:first-child > div svg { width:26px;height:26px; }
+  .dark-jeans .dj-home .dj-hero-copy { padding:12px 20px; }
+  .dark-jeans .dj-home .dj-hero-copy > div { max-width:57%; }
+  .dark-jeans .dj-home .dj-hero-copy h1 { font-size:clamp(16px,4.1vw,30px); }
+  .dark-jeans .dj-home .dj-hero-copy p { font-size:clamp(10px,2.5vw,14px); }
+}
+@media(max-width:360px) {
+  .dark-jeans .dj-home .dj-container { width:calc(100% - 20px); }
+  .dark-jeans .dj-home .dark-jeans-card .dj-card-body { padding-inline:5px; }
+  .dark-jeans .dj-home-category-tile { grid-template-columns:36px minmax(0,1fr) 18px; }
+  .dark-jeans .dj-home-category-image { width:36px; }
+}
+
+/* Limit the compact mobile Flash Sale preview to its first row; the full campaign remains available via Lihat Semua. */
+@media(max-width:767px) { .dark-jeans .dj-home-flash-products > article:nth-child(n+3) { display:none; } }
+
+/* Product imagery uses its own transparent background and remains uncropped. */
+.dark-jeans .dj-home-category-image img { width:100%; height:100%; object-fit:contain; }
+.dark-jeans .dj-home .dj-arrivals-intro p { margin-bottom:0; }
+
+/* Shared, full-width background extends behind the voucher and fades into
+   the preceding section and footer. Only the decorative layer is masked. */
+.dark-jeans .dj-home .dj-home-finale {
+  position:relative; isolation:isolate; display:flex; flex-direction:column;
+  gap:inherit; width:100%;
+}
+.dark-jeans .dj-home .dj-home-finale-background {
+  position:absolute; inset:calc(-1 * clamp(14px, 2vw, 30px)) 0 0;
+  z-index:-1; pointer-events:none; background-size:cover;
+  background-position:left bottom; background-repeat:no-repeat;
+  -webkit-mask-image:linear-gradient(to bottom, transparent 0%, rgb(0 0 0 / .18) 10%, rgb(0 0 0 / .65) 28%, #000 46%, #000 86%, transparent 100%);
+  mask-image:linear-gradient(to bottom, transparent 0%, rgb(0 0 0 / .18) 10%, rgb(0 0 0 / .65) 28%, #000 46%, #000 86%, transparent 100%);
+}
+.dark-jeans .dj-home .dj-home-closing[data-has-background="true"] {
+  min-height:170px; aspect-ratio:2/1; max-height:480px; width:100%;
+  display:flex; align-items:center; padding:18px 0; background:none;
+}
+.dark-jeans .dj-home-closing[data-has-background="true"] .dj-container { display:flex; justify-content:center; }
+.dark-jeans .dj-home-closing[data-has-background="true"] .dj-home-closing-copy {
+  width:100%; min-width:0; color:#fff; text-align:center;
+  text-shadow:0 2px 9px rgba(0,0,0,.85);
+}
+.dark-jeans .dj-home-closing[data-has-background="true"] h2 { font-size:clamp(19px,3vw,36px); color:#fff; overflow-wrap:anywhere; }
+.dark-jeans .dj-home-closing[data-has-background="true"] p { color:#eee; }
+.dark-jeans .dj-home-closing[data-has-background="true"] .dj-home-gold-button { text-shadow:none; }
+@media(max-width:767px) {
+  .dark-jeans .dj-home-closing[data-has-background="true"] h2 { font-size:clamp(16px,4.8vw,24px); }
+  .dark-jeans .dj-home-closing[data-has-background="true"] .dj-home-gold-button { min-height:38px; padding-inline:12px; font-size:11px; }
+}
+
+
+
+/* Mobile header geometry comes from the shared storefront component. */
+@media(max-width:1023px) {
+  .dark-jeans .dj-header { border:0; box-shadow:none; }
+  .dark-jeans .dj-header > .dj-header-inner { display:none; }
+}

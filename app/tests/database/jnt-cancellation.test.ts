@@ -1005,3 +1005,17 @@ it("the daily worker advances a due shipment with no page request and records re
   });
   expect(event.createdAt.getFullYear()).toBeGreaterThanOrEqual(2026);
 });
+it.each(['cod','bank_transfer'])('J&T dispatch uses server collection for %s without charging shipping twice',async(method)=>{
+ const order=await fixture();
+ await cancelJntAwb(order.id,staff,'Synthetic shipping correction');
+ await prisma.order.update({where:{id:order.id},data:{subtotal:10000,shippingCost:5000,discount:2000,total:13000,paymentStatus:method==='cod'?'PENDING_PAYMENT':'PAID'}});
+ await prisma.payment.update({where:{orderId:order.id},data:{method,provider:method==='cod'?'cod':'manual',amount:13000,status:method==='cod'?'PENDING_PAYMENT':'PAID'}});
+ const results=await Promise.allSettled([createJntAwb(order.id,staff),createJntAwb(order.id,staff)]);
+ expect(results.some(r=>r.status==='fulfilled')).toBe(true);
+ expect(carrier.create).toHaveBeenCalledTimes(1);
+ expect(carrier.create.mock.calls[0][0].cod).toBe(method==='cod'?13000:0);
+ const after=await prisma.order.findUniqueOrThrow({where:{id:order.id},include:{payment:true}});
+ expect(after.payment?.status).toBe(method==='cod'?'PENDING_PAYMENT':'PAID');
+ await handoverJntPackage(order.id,staff);
+ expect((await prisma.order.findUniqueOrThrow({where:{id:order.id}})).paymentStatus).toBe(method==='cod'?'PENDING_PAYMENT':'PAID');
+});

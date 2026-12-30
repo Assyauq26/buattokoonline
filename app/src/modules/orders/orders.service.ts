@@ -1,3 +1,4 @@
+import { fulfillmentPaymentReady } from "@/modules/checkout/commerce-policy";
 import { flowWhere } from "./flow-state";
 import { prisma } from "@/lib/prisma";
 import { OrderStatus, Prisma } from "@prisma/client";
@@ -259,7 +260,7 @@ export async function transitionOrderInTransaction(
     ["PROCESSING", "PACKED", "SHIPPED", "DELIVERED", "COMPLETED"].includes(
       to,
     ) &&
-    (order.paymentStatus !== "PAID" || order.payment?.status !== "PAID")
+    (!fulfillmentPaymentReady(order) || (to === "COMPLETED" && order.payment?.status !== "PAID"))
   )
     throw new HttpError("Pembayaran belum terverifikasi", 409);
   if (order.payment) await assertNoActiveRefund(tx, order.payment.id);

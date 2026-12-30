@@ -316,7 +316,7 @@ function JntEnvironmentSettings({
         results: { endpoint: Endpoint; message: string }[];
       }>(
         integration + "/test",
-        shippingJson("POST", { draft: draft(), endpoint: "all" }),
+        shippingJson("POST", { draft: { environment, endpoints }, endpoint: "all" }),
       );
       setTests(
         Object.fromEntries(

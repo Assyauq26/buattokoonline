@@ -4,16 +4,22 @@ import { REGISTRATION_RECOVERY_MS } from "@/modules/auth/registration-contract";
 import { HttpError } from "@/lib/response";
 
 type AuthOperation =
+  | "refundRead"
+  | "refundSubmit"
   | "login"
   | "register"
   | "registerConfirm"
   | "registerStatus"
+  | "waRegisterStatus"
   | "reset"
   | "sellerResetRequest"
   | "mailTest"
   | "accountSecurity"
   | "resetConfirm";
 const policies = {
+  refundRead: { perIdentity: 120, windowMs: 10 * 60_000, global: 600 },
+  refundSubmit: { perIdentity: 15, windowMs: 15 * 60_000, global: 120 },
+  waRegisterStatus: { perIdentity: 240, windowMs: 10 * 60_000, global: 600 },
   accountSecurity: { perIdentity: 5, windowMs: 15 * 60_000, global: 60 },
   login: { perIdentity: 10, windowMs: 15 * 60_000, global: 300 },
   register: { perIdentity: 3, windowMs: 60 * 60_000, global: 30 },
@@ -98,6 +104,13 @@ export async function enforceAuthRateLimit(
     await prisma.pendingRegistration.deleteMany({
       where: { expiresAt: { lt: new Date(now - REGISTRATION_RECOVERY_MS) } },
     });
+    if (process.env.STORE_WHATSAPP_RECOVERY_CHECKOUT_ENABLED === "1") {
+      // Bounded retention for private drafts/proofs only; orders/users are retained.
+      await prisma.$executeRaw`DELETE FROM "StoreVerification" WHERE id IN (
+        SELECT id FROM "StoreVerification" WHERE "expiresAt" < ${new Date(now - 86400_000)}
+        ORDER BY "expiresAt", id LIMIT 500 FOR UPDATE SKIP LOCKED
+      )`;
+    }
   }
   const identity = createHash("sha256")
     .update(identifier.toLowerCase().trim())

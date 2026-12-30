@@ -1,0 +1,11 @@
+{
+  "checks": [
+    "editor draft saved without publishing",
+    "isolated preview reflects draft",
+    "explicit publication reaches storefront",
+    "hero save and publish, restored local alt",
+    "Monochrome published and rendered without Dark Jeans tokens",
+    "Immersive Fashion published and rendered without Dark Jeans tokens"
+  ],
+  "errors": []
+}

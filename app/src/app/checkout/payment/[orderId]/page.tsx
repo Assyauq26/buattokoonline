@@ -1,3 +1,8 @@
+import { getPaymentActor } from "@/modules/checkout/guest-session";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
+import { StreetstoreGoPayPayment } from "@/components/storefront/streetstore-gopay-payment";
+import { STREETSTORE_GOPAY_METHOD } from "@/modules/payments/streetstore-gopay/policy";
+import { invoiceView as streetstoreInvoiceView } from "@/modules/payments/streetstore-gopay/service";
 import { paymentDisplayStatus } from "@/lib/order-status";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -28,11 +33,13 @@ type PaymentRouteProps = {
 
 export default async function PaymentPage({ params }: PaymentRouteProps) {
   const { orderId } = await params;
-  const user = await getCurrentUser();
+  const user = await (waOperationsEnabled() ? getPaymentActor() : getCurrentUser());
   if (!user) redirect(`/login?redirectTo=/checkout/payment/${orderId}`);
   const order = await getOrderForUser(user.id, orderId);
   const payment = order.payment!;
+  if (payment.method === "cod") return <section className="mx-auto max-w-2xl space-y-4 rounded-xl border p-6"><h1 className="text-xl font-bold">Pesanan COD · {order.orderNumber}</h1><p>Bayar kepada kurir: <strong>{formatIDR(payment.amount)}</strong></p><p>Nominal sudah termasuk ongkir dan diskon. Pembayaran {payment.status === "PAID" ? "sudah diterima" : "belum lunas"}. Status pesanan: {order.status}.</p></section>;
   if (payment.method === "midtrans_snap") return <div className="mx-auto max-w-2xl space-y-5"><h1 className="text-2xl font-bold">Pembayaran · {order.orderNumber}</h1><MidtransPayment orderId={order.id} initial={JSON.parse(JSON.stringify(await paymentView(order.id)))} /></div>;
+  if (payment.method === STREETSTORE_GOPAY_METHOD) return <StreetstoreGoPayPayment orderId={order.id} orderNumber={order.orderNumber} initial={await streetstoreInvoiceView(order.id, user.id)} />;
   if (payment.method === BLU_TEST_METHOD) redirect("/admin/payments/evidence/test");
   const bank = payment.bankAccount;
   const attempt = [BLU_CHECKOUT_METHOD,GOPAY_CHECKOUT_METHOD].includes(payment.method) ? await prisma.paymentEvidenceAttempt.findUnique({ where: { paymentId: payment.id } }) : null;

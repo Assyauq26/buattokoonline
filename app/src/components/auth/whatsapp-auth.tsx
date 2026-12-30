@@ -21,6 +21,7 @@ export function WhatsAppAuth({
       whatsappUrl: string;
       expiresAt: string;
       phone: string;
+      mode?: "otp" | "link";
     } | null>(null),
     [state, setState] = useState("");
   const guard = useRef(false);
@@ -96,6 +97,7 @@ export function WhatsAppAuth({
         setChallenge(result);
         setPassword("");
         setState("waiting");
+        setFallback(result.mode === "otp");
       } else if (
         [
           "profile_required",
@@ -167,7 +169,7 @@ export function WhatsAppAuth({
               : confirmation
                 ? "Satu langkah lagi"
                 : challenge
-                  ? "Lanjut di WhatsApp"
+                  ? challenge.mode === "otp" ? "Masukkan kode WhatsApp" : "Lanjut di WhatsApp"
                   : link
                     ? "Tautkan WhatsApp"
                     : accountType === "seller"
@@ -182,7 +184,9 @@ export function WhatsAppAuth({
               : confirmation
                 ? "Konfirmasi permintaan yang Anda mulai."
                 : challenge
-                  ? "Kirim pesan, lalu buka tautan balasannya."
+                  ? challenge.mode === "otp"
+                    ? "Masukkan 6 digit kode yang dikirim ke WhatsApp Anda."
+                    : "Kirim pesan, lalu buka tautan balasannya."
                   : "Gunakan nomor WhatsApp Anda."}
         </p>
       </div>
@@ -287,7 +291,7 @@ export function WhatsAppAuth({
               WhatsApp <strong>{challenge.phone}</strong>
             </span>
           </div>
-          {!ended && (
+          {!ended && challenge.mode !== "otp" && (
             <a
               className="wa-primary"
               href={challenge.whatsappUrl}
@@ -300,20 +304,22 @@ export function WhatsAppAuth({
           <p className="wa-caption" role="status">
             {ended
               ? "Permintaan berakhir. Silakan mulai kembali."
-              : state === "reply_sent"
+              : challenge.mode === "otp"
+                ? "Kode verifikasi dikirim ke WhatsApp Anda. Berlaku 3 menit."
+                : state === "reply_sent"
                 ? "Tautan konfirmasi sudah dikirim."
                 : "Menunggu konfirmasi Anda."}
           </p>
           {!ended && (
             <>
-              <button
+              {challenge.mode !== "otp" && <button
                 className="wa-text-button"
                 type="button"
                 aria-expanded={fallback}
                 onClick={() => setFallback(!fallback)}
               >
                 Gunakan kode cadangan
-              </button>
+              </button>}
               {fallback && (
                 <form
                   className="wa-fallback"

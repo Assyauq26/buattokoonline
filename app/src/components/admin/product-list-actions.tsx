@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import Link from "@/components/ui/navigation";
@@ -12,10 +12,12 @@ import {
   Trash2,
   X,
   Package,
+  Copy,
 } from "lucide-react";
 import {
   deleteProductAction,
   setProductStatusAction,
+  duplicateProductAction,
 } from "@/modules/catalog/product-management.actions";
 import type { ProductStatus } from "@prisma/client";
 
@@ -27,6 +29,7 @@ export function ProductListActions({
   updatedAt,
   canUpdate,
   canDelete,
+  canCreate = false,
   image,
 }: {
   id: string;
@@ -36,12 +39,41 @@ export function ProductListActions({
   updatedAt: string;
   canUpdate: boolean;
   canDelete: boolean;
+  canCreate?: boolean;
   image?: string;
 }) {
   const [open, setOpen] = useState(false),
     [pending, start] = useTransition(),
+    [duplicating, setDuplicating] = useState(false),
     [error, setError] = useState("");
   const router = useRouter();
+  const duplicateRequest = useRef<string | null>(null);
+  const duplicateInFlight = useRef(false);
+  useEffect(() => { duplicateRequest.current = null; }, [id, updatedAt]);
+  function duplicate() {
+    if (duplicateInFlight.current) return;
+    setError("");
+    setDuplicating(true);
+    duplicateInFlight.current = true;
+    duplicateRequest.current ??= crypto.randomUUID();
+    const requestId = duplicateRequest.current;
+    start(async () => {
+      try {
+        const result = await duplicateProductAction(id, updatedAt, requestId);
+        setError(result.ok ? "" : result.error || "Duplikat produk gagal.");
+        if (result.ok && result.data) {
+          setOpen(false);
+          router.push(`/admin/products/${result.data.id}`);
+          router.refresh();
+        }
+      } catch {
+        setError("Hasil duplikat belum terkonfirmasi. Coba lagi untuk memeriksa permintaan yang sama.");
+      } finally {
+        duplicateInFlight.current = false;
+        setDuplicating(false);
+      }
+    });
+  }
   function change(next: ProductStatus) {
     if (
       !window.confirm(
@@ -139,10 +171,16 @@ export function ProductListActions({
                   </span>
                 </span>
               )}
+              {canCreate && (
+                <button type="button" disabled={pending || duplicating} aria-busy={duplicating} onClick={duplicate}>
+                  <Copy size={19} />
+                  <span>{duplicating ? "Menduplikat produk…" : "Duplikat produk"}<small>Salin sebagai draft dengan stok nol</small></span>
+                </button>
+              )}
               {canUpdate && (
                 <button
                   type="button"
-                  disabled={pending}
+                  disabled={pending || duplicating}
                   onClick={() =>
                     change(status === "PUBLISHED" ? "DRAFT" : "PUBLISHED")
                   }
@@ -156,7 +194,7 @@ export function ProductListActions({
               {canDelete && status !== "ARCHIVED" && (
                 <button
                   type="button"
-                  disabled={pending}
+                  disabled={pending || duplicating}
                   onClick={() => change("ARCHIVED")}
                 >
                   <Archive size={19} />
@@ -164,7 +202,7 @@ export function ProductListActions({
                 </button>
               )}
               {canDelete && (
-                <button type="button" disabled={pending} onClick={remove}>
+                <button type="button" disabled={pending || duplicating} onClick={remove}>
                   <Trash2 size={19} />
                   Hapus produk
                 </button>
@@ -181,3 +219,4 @@ export function ProductListActions({
     </div>
   );
 }
+

@@ -1,8 +1,11 @@
+import { getCommerceActor } from "@/modules/checkout/guest-session";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
 import Link from "next/link";
 import { ShoppingCart } from "lucide-react";
 import { getCurrentUserBasic } from "@/lib/auth/session";
 import { getCartView } from "@/modules/cart/cart.service";
 import { CartClient } from "@/components/storefront/cart-client";
+import { readCartShipping } from "@/modules/shipping/shipping-settings.service";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 
@@ -10,8 +13,8 @@ export const metadata = { title: "Keranjang" };
 
 export default async function CartPage({searchParams}: {searchParams: Promise<{changed?:string}>}) {
   const {changed}=await searchParams;
-  const user = await getCurrentUserBasic();
-  if (!user) {
+  const user = waOperationsEnabled() ? await getCommerceActor() : await getCurrentUserBasic();
+  if (!user && !waOperationsEnabled()) {
     return (
       <EmptyState
         icon={<ShoppingCart size={40} />}
@@ -22,7 +25,8 @@ export default async function CartPage({searchParams}: {searchParams: Promise<{c
     );
   }
 
-  const view = await getCartView(user.id);
+  const view = user ? await getCartView(user.id) : { cartId: null, lines: [], subtotal: 0, count: 0 };
+  const shipping = view.lines.length ? await readCartShipping() : { mode: "checkout" as const };
 
   return (
     <div className="space-y-6">
@@ -36,7 +40,7 @@ export default async function CartPage({searchParams}: {searchParams: Promise<{c
           action={<Button asChild><Link href="/shop">Mulai Belanja</Link></Button>}
         />
       ) : (
-        <CartClient initial={view} />
+        <CartClient initial={view} shipping={shipping} />
       )}
     </div>
   );

@@ -1,0 +1,14 @@
+{
+  "candidateSha": "0eafb82da8f39d9429425f95b67f992a35d5e1d1",
+  "candidateVersion": "1.9.3",
+  "artifactSha256": "1193b79cdddc86742d54957fdd63a79993b7ca4c3bc6ec08254dfb5be2a8b295",
+  "artifactBytes": 14815622,
+  "filesVerified": 1096,
+  "migrationCount": 35,
+  "migrationBytesUnchanged": true,
+  "prismaSchemaUnchanged": true,
+  "dependenciesUnchanged": true,
+  "trustChange": "additive owner-authorized root recovery; never automatic on existing tenants",
+  "productionAppChanged": false,
+  "published": false
+}

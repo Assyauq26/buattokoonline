@@ -22,9 +22,16 @@
 }
 .admin-nav-row[data-active="true"],
 .admin-nav-row[aria-current="page"] {
-  background: var(--store-primary, #111);
-  color: var(--store-primaryText, #fff);
+  background: var(--admin-accent, #d9ac61);
+  color: var(--admin-accent-text, #201708);
   font-weight: 650;
+}
+@media (hover: hover) and (pointer: fine) {
+  .admin-nav-row[data-active="true"]:hover,
+  .admin-nav-row[aria-current="page"]:hover {
+    background: var(--admin-accent-hover, #c59648);
+    color: var(--admin-accent-text, #201708);
+  }
 }
 .admin-nav-row span {
   min-width: 0;
@@ -34,7 +41,7 @@
 }
 .admin-nav-row:focus-visible,
 .admin-nav-child:focus-visible {
-  outline: 2px solid var(--store-focus, #444);
+  outline: 2px solid var(--admin-focus, #81560e);
   outline-offset: 2px;
 }
 .admin-nav-chevron {
@@ -75,12 +82,18 @@
 }
 .admin-nav-child[aria-current="page"] {
   font-weight: 700;
-  background: #f4f4f5;
+  background: #f7e9d0;
+  color: #201708;
 }
 @media (hover: hover) and (pointer: fine) {
   .admin-nav-row:not([data-active="true"]):not([aria-current]):hover,
   .admin-nav-child:hover {
     background: #f4f4f5;
+    color: #18181b;
+  }
+  .admin-nav-child[aria-current="page"]:hover {
+    background: #ead5ae;
+    color: #201708;
   }
 }
 @media (prefers-reduced-motion: reduce) {

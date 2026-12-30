@@ -17,7 +17,7 @@ import { PERMISSIONS, ROLE_PERMISSIONS } from "@/lib/auth/permissions";
 import { resolveStorageObject } from "@/lib/storage-path";
 describe("store appearance contract", () => {
   it("all complete presets pass AA", () => {
-    expect(PRESETS).toHaveLength(12);
+    expect(PRESETS).toHaveLength(13);
     expect(PRESETS[0].name).toBe("Monochrome");
     expect(PRESETS[0].config).toEqual(makeDefault());
     for (const p of PRESETS) {
@@ -229,4 +229,15 @@ it("rejects low contrast inside a narrow gradient interval", () => {
   expect(contrastErrors(v).some((error) => error.includes("buttons"))).toBe(
     true,
   );
+});
+
+it("uses the seller's normal price color for every Dark Jeans sale price, preserving other theme colors", () => {
+  const dark=structuredClone(PRESETS.find(p=>p.name==="Dark Jeans")!.config);
+  dark.colors.price="#D9AC61";dark.colors.discount="#FFB4B4";
+  const before=JSON.stringify(dark);
+  expect(themeStyle(dark)).toHaveProperty("--store-sale-price","#D9AC61");
+  expect(themeStyle(dark)).toHaveProperty("--store-discount","#FFB4B4");
+  expect(JSON.stringify(dark)).toBe(before);
+  const other=structuredClone(PRESETS[0].config);
+  expect(themeStyle(other)).toHaveProperty("--store-sale-price",other.colors.discount);
 });

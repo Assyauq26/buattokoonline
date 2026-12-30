@@ -1,3 +1,5 @@
+import { requirePaymentActor } from "@/modules/checkout/guest-session";
+import { waOperationsEnabled } from "@/modules/whatsapp/operation-proof";
 import { assertSameOrigin } from "@/lib/mutation-origin";
 import { z } from "zod";
 import { ok, fail, handle } from "@/lib/response";
@@ -20,7 +22,7 @@ const fields = z.object({
 export async function POST(req: Request) {
   return handle(async () => {
     assertSameOrigin(req);
-    const user = await requireUser();
+    const user = await (waOperationsEnabled() ? requirePaymentActor() : requireUser());
     const form = await readUploadFormData(req, MAX_PROOF_BYTES + 128 * 1024);
     const parsed = fields.parse(Object.fromEntries(form));
     if (form.getAll("proof").length !== 1) return fail("Unggah satu bukti transfer", 422);

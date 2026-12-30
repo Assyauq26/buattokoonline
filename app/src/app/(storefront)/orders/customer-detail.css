@@ -367,3 +367,30 @@
   scroll-margin-top: 110px;
   scroll-margin-bottom: 110px;
 }
+
+/* Keep order-detail actions readable through hover/focus/press. */
+.storefront-root[data-theme-active="true"] .customer-order-detail .customer-primary:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--store-primaryHover);
+  color: var(--store-primaryText);
+}
+.storefront-root[data-theme-active="true"] .customer-order-detail .customer-primary:not(:disabled):active {
+  background: var(--store-primaryPressed);
+  color: var(--store-primaryText);
+}
+.storefront-root[data-theme-active="true"] .customer-order-detail .customer-secondary {
+  background: var(--store-outline);
+  color: var(--store-outlineText);
+  border-color: var(--store-border);
+}
+.storefront-root[data-theme-active="true"] .customer-order-detail .customer-secondary:not(:disabled):is(:hover, :focus-visible) {
+  background: var(--store-outlineHover);
+  color: var(--store-outlineText);
+}
+.storefront-root[data-theme-active="true"] .customer-order-detail :is(.customer-primary, .customer-secondary):disabled {
+  background: var(--store-disabled);
+  color: var(--store-disabledText);
+  opacity: 1;
+}
+.storefront-root[data-theme-active="true"] .customer-order-detail .customer-error {
+  color: var(--store-error);
+}

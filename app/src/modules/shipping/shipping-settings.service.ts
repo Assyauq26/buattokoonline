@@ -7,9 +7,19 @@ import { writeAudit } from "@/modules/audit/audit.service";
 import { activeJntConfig, decryptJntConfig, jntEnvironment, readJntSettings, requireCarrierEnvironment, requireEz, validateJntConfig, type JntEnvironment } from "@/infrastructure/shipping/jnt/official-config";
 import { mappedWarehouse, readActiveJntRelease } from "@/infrastructure/shipping/jnt/verified-mapping";
 import { flatShippingRate } from "./shipping-settings-input";
+import { cartShippingFromSettings } from "./cart-shipping-summary";
 
 export async function readShippingSettings(db: Prisma.TransactionClient = prisma) {
   return db.shippingSettings.findUniqueOrThrow({ where: { id: 1 }, include: { activeJnt: true } });
+}
+
+// Only expose the public shipping mode and flat cost; no carrier credentials.
+export async function readCartShipping() {
+  const settings = await prisma.shippingSettings.findUnique({
+    where: { id: 1 },
+    select: { activeJntId: true, manualFlat: true },
+  });
+  return cartShippingFromSettings(settings);
 }
 
 export async function lockShippingSettings(tx: Prisma.TransactionClient) {

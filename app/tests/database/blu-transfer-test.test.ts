@@ -45,7 +45,7 @@ it("issues atomically and retries without creating duplicate orders, stock or sh
   expect(a.payable).toBe(10001); expect(a.uniqueCode).toBe(1);
   expect(+a.expiresAt - +a.createdAt).toBe(600000);
   expect(a.payment.amount).toBe(a.payable); expect(a.payment.order.total).toBe(a.payable);
-  expect(a.payment.status).toBe("PENDING_PAYMENT"); expect(a.payment.order.orderNumber).toMatch(/^BLU-TEST-/);
+  expect(a.payment.status).toBe("PENDING_PAYMENT"); expect(a.payment.order.orderNumber).toMatch(/^ST[0-9]{10}$/);
   expect({ inventory: await prisma.inventory.count(), shipments: await prisma.shipment.count(), items: await prisma.orderItem.count() }).toEqual(before);
   await expect(approvePayment(a.payment.id, actor)).rejects.toThrow("Pesanan uji blu");
   await expect(submitConfirmation(actor, a.payment.orderId, { senderBank: "Fixture", senderName: "Fixture", amount: a.payable,

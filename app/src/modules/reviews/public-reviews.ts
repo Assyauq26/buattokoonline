@@ -85,3 +85,12 @@ export async function readProductReviewSummary(productId: string) {
 export async function listReviews(productId: string) {
   return (await readProductReviewSummary(productId)).reviews;
 }
+
+/** Homepage testimonials use exactly the same verified-purchase eligibility as product reviews. */
+export async function readHomeReviews() {
+  const rows = await prisma.$queryRaw<{ id: string; rating: number; body: string; name: string; slug: string; productName: string }[]>(Prisma.sql`
+    SELECT r.id,r.rating,r.body,u.name,pr.slug,pr.name AS "productName" ${joins}
+    JOIN "User" u ON u.id = r."userId"
+    WHERE ${eligible} ORDER BY r."createdAt" DESC, r.id DESC LIMIT 6`);
+  return rows.map(({name,...row}) => ({...row, name: reviewDisplayName(name)}));
+}

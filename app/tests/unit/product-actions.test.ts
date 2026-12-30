@@ -1,5 +1,6 @@
 vi.mock("@/lib/prisma", () => ({ prisma: { productVariant: { findMany: mocks.findSkus } } }));
 vi.mock("@/modules/catalog/product-editor-session", () => ({ productEditorSessionHash: async () => "a".repeat(64) }));
+vi.mock("@/modules/catalog/product-duplicate.service", () => ({ duplicateManagedProduct: vi.fn().mockResolvedValue({id:"copy"}) }));
 import { beforeEach, expect, it, vi } from "vitest";
 import { HttpError } from "@/lib/response";
 import { PERMISSIONS } from "@/lib/auth/permissions";
@@ -42,3 +43,4 @@ it("SKU generation resolves database collisions without returning existing produ
  const result=await allocateProductSkusAction([{key:"blue|m",sku:"MLP-BIREL-M"}]);
  expect(result.ok).toBe(true);expect(result.data?.[0].sku).toMatch(/^MLP-BIREL-M-[A-F0-9]{10}$/);expect(result.data?.[0].key).toBe("blue|m");
 });
+

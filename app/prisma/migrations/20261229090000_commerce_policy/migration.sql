@@ -1,0 +1,1 @@
+CREATE TABLE "CommerceSetting" ("id" INTEGER NOT NULL DEFAULT 1, "policy" JSONB NOT NULL, "updatedAt" TIMESTAMP(3) NOT NULL, CONSTRAINT "CommerceSetting_pkey" PRIMARY KEY ("id"), CONSTRAINT "CommerceSetting_singleton" CHECK ("id" = 1));

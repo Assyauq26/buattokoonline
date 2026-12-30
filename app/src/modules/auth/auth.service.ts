@@ -43,6 +43,7 @@ import {
 } from "./registration-contract";
 
 import { registrationIdentityQuery, recoveryIdentityQuery } from "./registration-identity";
+import { customerOtpPaused, assertCustomerEmailRecoveryAvailable } from "./customer-otp-policy";
 
 export class RegistrationError extends HttpError {
   constructor(
@@ -154,6 +155,41 @@ async function deliverRegistrationOtp(
       REGISTRATION_OTP_DELIVERY_FAILURE,
       503,
     );
+  }
+}
+
+/** Explicit temporary registration path: no proof is fabricated or linked. */
+export async function registerCustomerWithoutOtp(input: unknown) {
+  if (!customerOtpPaused()) throw new HttpError("Verifikasi email diperlukan.", 409);
+  const data = registrationSchema.parse(input);
+  const phone = normalizeRegistrationPhone(data.phone);
+  await enforceAuthRateLimit("register", data.email);
+  await enforceRegistrationPhoneLimit(phone);
+  await assertRegistrationIdentityAvailable(prisma, data.email, phone);
+  const passwordHash = await hashPassword(data.password);
+  try {
+    return await prisma.$transaction(async tx => {
+      await assertRegistrationIdentityAvailable(tx, data.email, phone);
+      // Do not displace an already-issued verification challenge.
+      const pending = await tx.pendingRegistration.findUnique({ where: { email: data.email } });
+      if (pending && pending.expiresAt > new Date())
+        throw new HttpError("Masih ada sesi verifikasi email. Tunggu hingga kedaluwarsa atau selesaikan verifikasi.", 409);
+      const role = await tx.role.findUnique({ where: { name: "Customer" } });
+      if (!role) throw new HttpError("Layanan pendaftaran belum tersedia.", 503);
+      const user = await tx.user.create({ data: {
+        name: data.name, email: data.email, phone, passwordHash, emailVerifiedAt: null,
+        customer: { create: { fullName: data.name, phone } },
+        cart: { create: {} }, wishlist: { create: {} },
+        roles: { create: { roleId: role.id } },
+      } });
+      await writeAudit({ userId: user.id, action: "auth.register.unverified",
+        entity: "User", entityId: user.id }, tx);
+      return user;
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")
+      throw new RegistrationError("REGISTRATION_CONFLICT", REGISTRATION_CONFLICT, 409);
+    throw error;
   }
 }
 
@@ -468,10 +504,16 @@ export async function requestPasswordReset(email: string) {
   // cannot silently claim that mail has been sent to existing accounts.
   const normalizedEmail = email.toLowerCase().trim();
   await enforceAuthRateLimit("reset", normalizedEmail);
+  assertCustomerEmailRecoveryAvailable();
   const config = resetMailConfig();
   const user = await recoveryUser(normalizedEmail, null);
   if (!user || !user.isActive) return; // keep the form response identical for unknown emails
   if (await prisma.user.findFirst({ where: { id: user.id, ...sellerAccount } })) return;
+  // A self-declared email is not an authorized recovery channel. Keep the
+  // legacy behavior for accounts created before this temporary mode.
+  if (!user.emailVerifiedAt && await prisma.auditLog.findFirst({
+    where: { userId: user.id, action: "auth.register.unverified" }, select: { id: true },
+  })) return;
   const token = randomBytes(32).toString("hex");
   const record = await prisma.passwordResetToken.create({
     data: {
@@ -493,6 +535,7 @@ export async function requestPasswordReset(email: string) {
 }
 
 export async function resetPassword(token: string, newPassword: string) {
+  assertCustomerEmailRecoveryAvailable();
   if (!/^[0-9a-f]{64}$/i.test(token))
     throw new HttpError("Token reset tidak valid atau kedaluwarsa", 400);
   await enforceAuthRateLimit("resetConfirm", tokenDigest(token));
@@ -506,6 +549,10 @@ export async function resetPassword(token: string, newPassword: string) {
     await lockRecoveryUser(tx, record.userId);
     if (await tx.user.findFirst({ where: { id: record.userId, ...sellerAccount } }))
       throw new HttpError("Gunakan reset OTP untuk akun seller.", 400);
+    const owner = await tx.user.findUnique({ where: { id: record.userId }, select: { emailVerifiedAt: true } });
+    if (!owner || (!owner.emailVerifiedAt && await tx.auditLog.findFirst({
+      where: { userId: record.userId, action: "auth.register.unverified" }, select: { id: true },
+    }))) throw new HttpError("Token reset tidak valid atau kedaluwarsa", 400);
     // Atomic consume prevents two parallel submissions of the same reset link.
     const consumed = await tx.passwordResetToken.updateMany({
       where: { id: record.id, usedAt: null, expiresAt: { gt: new Date() } },

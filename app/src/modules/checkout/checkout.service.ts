@@ -1,3 +1,10 @@
+import { createNumberedOrder } from "@/modules/orders/order-number";
+import { checkoutOrderId } from "./order-identity";
+import { assertOrderPolicy, requireJntCod } from "./commerce-policy";
+import { readCommercePolicy, lockCommercePolicy } from "./commerce-settings";
+import { checkoutVerificationGuard } from "./verification-guard";
+import { prepareCheckout, snapshotInvoice } from "@/modules/payments/streetstore-gopay/service";
+import { CHECKOUT_WINDOW_MS, MAX_BASE_AMOUNT, STREETSTORE_GOPAY_METHOD } from "@/modules/payments/streetstore-gopay/policy";
 import { validateJntLocation } from "@/infrastructure/shipping/jnt/mapping-regions";
 import { lockCampaignPricing } from "@/modules/promotions/campaign-pricing";
 import { lockSkuOffers } from "@/modules/promotions/promotion-offers";
@@ -40,12 +47,6 @@ export interface ShippingChoice {
   service: string;
   cost: number;
   quoteToken?: string;
-}
-
-function genOrderNumber(): string {
-  const t = Date.now().toString(36).toUpperCase();
-  const r = Math.random().toString(36).slice(2, 6).toUpperCase();
-  return `ORD-${t}-${r}`;
 }
 
 /**
@@ -129,7 +130,7 @@ export async function createOrder(
     shipping: ShippingChoice;
     couponCode?: string;
     bankAccountId: string;
-    paymentMethod?: "manual" | "midtrans";
+    paymentMethod?: "manual" | "midtrans" | "streetstore_gopay" | "cod";
     paymentEvidenceSourceId?: string;
     codeConsent?: boolean;
     note?: string;
@@ -139,10 +140,14 @@ export async function createOrder(
     intentId?: string;
     selectedIds?: string[];
   },
+  verificationId?: string,
 ) {
+  const verifiedOrderNumber = await checkoutVerificationGuard(userId, input, verificationId, prisma, { checkPolicy: false });
   if (input.intentId && input.selectedIds) throw new HttpError("Pilih satu sumber checkout.", 422);
-  if (input.paymentMethod !== undefined && !["manual", "midtrans"].includes(input.paymentMethod))
+  if (input.paymentMethod !== undefined && !["manual", "midtrans", "streetstore_gopay", "cod"].includes(input.paymentMethod))
     throw new HttpError("Metode pembayaran tidak didukung", 422);
+  if (input.paymentMethod === "streetstore_gopay" && !input.requestId && !input.intentId)
+    throw new HttpError("QRIS GoPay memerlukan ID checkout untuk menghindari pesanan ganda", 422);
   const confirmation = checkoutLinesSchema.safeParse(input.expectedLines);
   if (!confirmation.success) throw new HttpError("Muat ulang checkout dan konfirmasi harga sebelum membuat pesanan.", 409);
   const acceptedQuote = input.expectedQuote ? checkoutQuoteSchema.safeParse(input.expectedQuote) : null;
@@ -156,7 +161,7 @@ export async function createOrder(
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
   // Persist idempotency through the existing Order PK and transactional audit metadata.
   if (input.intentId) await readCheckoutIntent(input.intentId, userId, prisma, true);
-  const orderId = input.intentId ? `buy_${hash(`${userId}:${input.intentId}`).slice(0, 40)}` : input.requestId ? `chk_${hash(`${userId}:${input.requestId}`).slice(0, 40)}` : undefined;
+  const orderId = checkoutOrderId(userId, input);
   const requestDigest = hash(JSON.stringify({ paymentMethod: input.paymentMethod || "manual", ...(input.selectedIds ? { selectedIds: [...input.selectedIds].sort() } : {}), ...(input.intentId ? { intentId: input.intentId } : {}), ...(input.paymentEvidenceSourceId ? { paymentEvidenceSourceId: input.paymentEvidenceSourceId, codeConsent: input.codeConsent === true } : {}), address: Object.entries(input.address).sort(([a], [b]) => a.localeCompare(b)), shipping: { courier: input.shipping.courier, service: input.shipping.service }, bankAccountId: input.bankAccountId, couponCode: input.couponCode?.toUpperCase() || null, note: input.note || null, lines: checkoutSignature(confirmation.data), expectedQuote: acceptedQuote?.success ? acceptedQuote.data : null }));
   const replay = async (tx: Prisma.TransactionClient) => {
     if (!orderId) return null;
@@ -169,6 +174,7 @@ export async function createOrder(
   };
   const previous = await replay(prisma);
   if (previous) return previous;
+  await assertOrderPolicy(await readCommercePolicy(), userId, input.paymentMethod || "manual");
   const cartView = await (async () => {
     try { return input.intentId ? await getIntentCheckoutView(input.intentId, userId) : await getCartView(userId, prisma, input.selectedIds); }
     catch (error) {
@@ -192,12 +198,15 @@ export async function createOrder(
   }
   if (checkoutSignature(confirmation.data) !== checkoutSignature(cartView.lines)) throw new HttpError("Harga atau isi keranjang berubah. Muat ulang checkout dan konfirmasi ulang sebelum membuat pesanan.", 409);
 
+  const isCod = input.paymentMethod === "cod";
+  if (isCod && !input.requestId && !input.intentId) throw new HttpError("COD memerlukan ID checkout.", 422);
   const isMidtrans = input.paymentMethod === "midtrans";
   if (input.paymentEvidenceSourceId) throw new HttpError("Metode otomatis lama tidak menerima pesanan baru. Pilih Midtrans atau transfer manual.", 409);
-  const bank = isMidtrans ? null : await prisma.bankAccount.findFirst({
+  const gopay = input.paymentMethod === "streetstore_gopay" ? await prepareCheckout(userId) : null;
+  const bank = isCod || isMidtrans || gopay ? null : await prisma.bankAccount.findFirst({
     where: { id: input.bankAccountId, isActive: true, deletedAt: null },
   });
-  if (!bank && !isMidtrans) throw new HttpError("Rekening bank tidak valid", 400);
+  if (!bank && !isCod && !isMidtrans && !gopay) throw new HttpError("Rekening bank tidak valid", 400);
 
 
   const parsedAddress = addressSchema.parse(input.address);
@@ -219,10 +228,13 @@ export async function createOrder(
   if (!acceptedQuote?.success) throw new HttpError("Konfirmasi total dan ongkir diperlukan.", 409);
   const shippingCost = selectedRate.cost;
 
-  const orderNumber = genOrderNumber();
-  const expiresAt = new Date(Date.now() + (isMidtrans ? MIDTRANS_WINDOW_MS : 24 * 60 * 60 * 1000));
+  const expiresAt = isCod ? null : new Date(Date.now() + (isMidtrans ? MIDTRANS_WINDOW_MS : gopay ? CHECKOUT_WINDOW_MS : 24 * 60 * 60 * 1000));
 
   const result = await prisma.$transaction(async (tx) => {
+    if (verificationId) {
+      await tx.$queryRaw`SELECT id FROM "StoreVerification" WHERE id=${verificationId} FOR UPDATE`;
+      await checkoutVerificationGuard(userId, input, verificationId, tx, { checkPolicy: false });
+    }
     await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR SHARE`);
     if (!await tx.user.findFirst({ where: { id: userId, isActive: true, deletedAt: null }, select: { id: true } })) throw new HttpError("Akun tidak aktif. Silakan login kembali.", 401);
     await lockCampaignPricing(tx);
@@ -237,6 +249,11 @@ export async function createOrder(
     }
     const processed = await replay(tx);
     if (processed) return { order: processed, created: false };
+    await lockCommercePolicy(tx);
+    // Policy may have changed while waiting for the admin settings lock.
+    // Successful replays above remain valid even when new checkouts are disabled.
+    await checkoutVerificationGuard(userId, input, verificationId, tx);
+    assertOrderPolicy(await readCommercePolicy(tx), userId, input.paymentMethod || "manual");
     // Catalog locks match product management's Product -> Variant -> Inventory order.
     const productIds = [...new Set(cartView.lines.map(line => line.product.id))].sort();
     const published = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
@@ -256,6 +273,7 @@ export async function createOrder(
     // and expired quotes before any order, stock, payment, or cart mutation.
     await tx.$queryRaw`SELECT id FROM "ShippingSettings" WHERE id = 1 FOR SHARE`;
     const shippingSettings = await readShippingSettings(tx);
+    if (isCod && shippingSettings.activeJnt) requireJntCod(shippingSettings.activeJnt.environment);
     if (shippingSettings.activeJnt) requireEz(approvedRevision(shippingSettings.activeJnt).config);
     const lockedInquiry = shippingSettings.activeJnt ? await shippingInquiry(current, location, tx) : { destination: location, weightGram: 0, packages: [] };
     verifyShippingQuote(input.shipping.quoteToken, shippingFingerprint(userId, lockedInquiry, checkoutSignature(current.lines), shippingSettings.revision), selectedRate);
@@ -277,14 +295,14 @@ export async function createOrder(
       acceptedQuote.data.total !== total
     )) throw new HttpError("Harga, ongkir, atau kupon berubah. Muat ulang checkout dan konfirmasi ulang total pesanan.", 409);
     if (![current.subtotal, shippingCost, discount, total].every(n => Number.isSafeInteger(n) && n >= 0 && n <= 2_147_483_647)) throw new HttpError("Total pesanan tidak valid", 422);
+    if (isCod && (total < 1 || total > 99_999_999)) throw new HttpError("Nominal COD di luar rentang layanan.", 422);
     if (isMidtrans && total < 1) throw new HttpError("Midtrans memerlukan total pembayaran lebih dari Rp0. Periksa diskon atau pilih metode lain.", 422);
+    if (gopay && (total < 1 || total > MAX_BASE_AMOUNT)) throw new HttpError("Total di luar rentang QRIS GoPay.", 422);
     const payableTotal = total;
-    const created = await tx.order.create({
-      data: {
+    const created = await createNumberedOrder(tx, {
         ...(orderId ? { id: orderId } : {}),
-        orderNumber,
         userId,
-        status: "PENDING_PAYMENT",
+        status: isCod ? "PROCESSING" : "PENDING_PAYMENT",
         paymentStatus: "PENDING_PAYMENT",
         subtotal: current.subtotal,
         shippingCost,
@@ -313,10 +331,9 @@ export async function createOrder(
         shippingWeightGram: quotedShipping.revisionId ? lockedInquiry.weightGram : null,
         shippingQuoteReference: selectedRate.reference,
         history: {
-          create: { toStatus: "PENDING_PAYMENT", note: "Order dibuat", createdBy: userId },
+          create: { toStatus: isCod ? "PROCESSING" : "PENDING_PAYMENT", note: isCod ? "Order COD dibuat; belum lunas" : "Order dibuat", createdBy: userId },
         },
-      },
-    });
+    }, verifiedOrderNumber);
 
     for (const line of [...current.lines].sort((a, b) => a.variantId.localeCompare(b.variantId))) {
       await reserveStock(tx, line.variantId, line.quantity, created.orderNumber);
@@ -334,14 +351,15 @@ export async function createOrder(
     const payment = await tx.payment.create({
       data: {
         orderId: created.id,
-        provider: isMidtrans ? "midtrans" : "manual",
-        method: isMidtrans ? MIDTRANS_METHOD : "bank_transfer",
+        provider: isCod ? "cod" : isMidtrans ? "midtrans" : gopay ? "streetstore_gopay" : "manual",
+        method: isCod ? "cod" : isMidtrans ? MIDTRANS_METHOD : gopay ? STREETSTORE_GOPAY_METHOD : "bank_transfer",
         amount: payableTotal,
         status: "PENDING_PAYMENT",
         bankAccountId: bank?.id,
       },
     });
-    if (isMidtrans) await snapshotAttempt(tx, payment.id, payableTotal, expiresAt);
+    if (isMidtrans) await snapshotAttempt(tx, payment.id, payableTotal, expiresAt!);
+    if (gopay) await snapshotInvoice(tx, payment.id, payableTotal, gopay);
 
     if (input.intentId) {
       await tx.checkoutIntent.update({ where: { id: input.intentId }, data: { consumedAt: new Date(), orderId: created.id } });
@@ -351,7 +369,7 @@ export async function createOrder(
     }
 
     await writeAudit(
-      { userId, action: "order.create", entity: "Order", entityId: created.id, meta: { orderNumber, total: payableTotal, requestDigest } },
+      { userId, action: "order.create", entity: "Order", entityId: created.id, meta: { orderNumber: created.orderNumber, total: payableTotal, requestDigest } },
       tx,
     );
     return { order: created, created: true };
@@ -362,7 +380,7 @@ export async function createOrder(
   // Build payment instruction via provider abstraction (manual MVP).
   const provider = getPaymentProvider("manual");
   if(bank) await provider.createPayment({
-    orderNumber,
+    orderNumber: order.orderNumber,
     amount: order.total,
     bankAccount: {
       bankName: bank.bankName,
@@ -370,7 +388,7 @@ export async function createOrder(
       accountHolder: bank.accountHolder,
       displayName: bank.displayName,
     },
-    expiresAt: order.expiresAt ?? expiresAt,
+    expiresAt: order.expiresAt ?? expiresAt!,
   });
 
   return order;

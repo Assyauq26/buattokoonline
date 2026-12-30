@@ -6,7 +6,9 @@ import { readJntJson } from "@/infrastructure/shipping/jnt/request-body";
 import { whatsappRelay } from "@/modules/whatsapp/relay";
 import { prisma } from "@/lib/prisma";
 import { drainWhatsAppOutbox } from "@/modules/whatsapp/outbox";
+import { normalizeRegistrationPhone } from "@/modules/auth/registration-otp";
 const schema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("number"), phone: z.string().min(8).max(24) }).strict(),
   z.object({ action: z.literal("retry"), id: z.string().uuid() }).strict(),
   z
     .object({
@@ -45,6 +47,23 @@ export async function POST(req: Request) {
       ? "notifications/" +
         (input.action === "save" ? "preferences" : input.action)
       : "session/" + input.action;
+    if (input.action === "disconnect" || input.action === "number") {
+      const nextPhone = input.action === "number" ? normalizeRegistrationPhone(input.phone) : undefined;
+      // Persist the stop locally before contacting a potentially unavailable
+      // browser. Otherwise the dashboard and app outbox could remain enabled.
+      const values = {
+        enabled: false,
+        desiredEnabled: false,
+        changedAt: new Date(),
+        syncedAt: null,
+      };
+      await prisma.whatsAppPreference.upsert({
+        where: { id: 1 },
+        create: { id: 1, preparing: false, ...values },
+        update: values,
+      });
+      return ok(await whatsappRelay(path, nextPhone ? { phone: nextPhone } : {}));
+    }
     if (input.action === "save") {
       const values = {
         enabled: false,

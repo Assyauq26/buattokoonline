@@ -1,0 +1,17 @@
+{
+  "name": "streetstore27-openwa",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test *.test.mjs"
+  },
+  "dependencies": {
+    "@open-wa/driver-puppeteer": "5.15.2",
+    "@open-wa/wa-automate": "5.15.2",
+    "qrcode": "1.5.4"
+  }
+}

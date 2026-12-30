@@ -67,9 +67,10 @@ const validPaths: Record<keyof JntConfig["endpoints"], string> = {
   tracking: "/jandt_track/track/trackAction!tracking.action",
 };
 export function validateEndpoint(kind: keyof JntConfig["endpoints"], raw: string, env: JntEnvironment) {
+  const label = { order: "Order", tariff: "Tariff Check", tracking: "Tracking", cancellation: "Cancellation" }[kind];
   let u: URL;
   try { u = new URL(raw); }
-  catch { throw new HttpError("URL endpoint J&T tidak valid", 422); }
+  catch { throw new HttpError(`URL endpoint ${label} J&T tidak valid`, 422); }
   const hosts: Record<JntEnvironment, Record<keyof JntConfig["endpoints"], string>> = {
     sandbox: {
       order: "demo-ecommerce.inuat-jntexpress.id",
@@ -97,7 +98,7 @@ export function validateEndpoint(kind: keyof JntConfig["endpoints"], raw: string
   // An operator can pin a different URL only after verifying it directly with J&T.
   if (u.protocol !== "https:" || (!approvedDefault && !approvedProductionTracking && reviewed !== u.href) ||
       u.search || u.hash || u.port || u.username || u.password) {
-    throw new HttpError("Endpoint tidak sesuai allowlist resmi J&T untuk environment ini", 422);
+    throw new HttpError(`Endpoint ${label} tidak sesuai allowlist resmi J&T untuk environment ${env}. Periksa URL sesuai kontrak API.`, 422);
   }
 }
 function encryptionKey() {

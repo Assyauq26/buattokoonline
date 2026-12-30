@@ -169,6 +169,32 @@ model User {
   checkoutIntents CheckoutIntent[]
   whatsappIdentity WhatsAppIdentity?
   whatsappChallenges WhatsAppChallenge[]
+  storeVerifications StoreVerification[]
+}
+
+// Browser-scoped operations, never a general login credential. Payload is private
+// temporary checkout data; verified phone ownership is scoped to one purpose.
+model CommerceSetting {
+  id Int @id @default(1)
+  policy Json
+  updatedAt DateTime @updatedAt
+}
+
+model StoreVerification {
+  id String @id @default(uuid())
+  purpose String
+  browserHash String
+  phone String
+  centralId String? @unique
+  userId String?
+  sessionVersion Int?
+  state String @default("pending")
+  payload Json?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([expiresAt])
+  @@index([userId, purpose, state])
 }
 
 // Separate from legacy, unverified contact phone. Never infer ownership from User.phone.
@@ -664,6 +690,7 @@ model BankAccount {
 }
 
 model Payment {
+  streetstoreQris StreetstoreQrisInvoice?
   midtransAttempts MidtransAttempt[]
   evidenceAttempt PaymentEvidenceAttempt?
   id            String        @id @default(cuid())
@@ -680,6 +707,34 @@ model Payment {
   bankAccount  BankAccount?          @relation(fields: [bankAccountId], references: [id])
   confirmations PaymentConfirmation[]
   events       PaymentEvent[]
+}
+
+model StreetstoreQrisSetting {
+  id String @id
+  enabled Boolean @default(false)
+  binding String
+  staticPayload String?
+  merchantId String?
+  updatedAt DateTime @updatedAt
+}
+
+model StreetstoreQrisInvoice {
+  id String @id @db.Uuid
+  paymentId String @unique
+  merchantScope String
+  staticQrHash String
+  staticQrPayload String?
+  baseAmount Int
+  payableAmount Int?
+  qrPayload String?
+  merchantName String
+  openedAt DateTime?
+  expiresAt DateTime?
+  state String @default("NEW")
+  transactionIdentity String? @unique
+  lastCheckedAt DateTime?
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  @@index([state])
 }
 
 // Payment evidence sources activate only through an explicit seller opt-in.
@@ -1327,6 +1382,11 @@ model OrderResolution {
   returnState String @default("NONE")
   returnTracking String?
   bankCipher String?
+  bankAccessHash String? @unique
+  bankAccessCipher String?
+  bankAccessExpiresAt DateTime?
+  bankAccessRevokedAt DateTime?
+  bankAccessRequestKey String?
   bankDigest String?
   stockRestored Boolean @default(false)
   revision Int @default(0)
