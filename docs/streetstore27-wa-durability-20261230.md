@@ -55,6 +55,36 @@ Phase/detail sudah tersedia. Metadata berikutnya cukup **satu enum hasil read-on
 Script `checkpoint-diagnostics.mjs` tetap hanya memproyeksikan label/count JSON log; konteks non-JSON tidak di-echo.
 Selain label: permission/owner numerik dan tipe file/direktori sessions, mount tujuan `/data`, package versions/integrity hash, dan boolean keberadaan capsule cukup untuk audit filesystem. Tidak perlu isi capsule, QR, nomor telepon, auth key, private key, env, database atau backup pelanggan.
 
+## Probe getter read-only — disiapkan, BELUM dijalankan ke produksi
+
+`deploy/streetstore27-openwa/native-migration-probe.mjs` adalah helper operator terpisah, bukan endpoint service. Ia menemukan debugger loopback dari metadata `/proc` Chromium utama di container, menghubungkan `puppeteer.connect` ke **browser yang sudah aktif**, lalu memilih tepat satu halaman `https://web.whatsapp.com/`. Tidak ada `launch`, `newPage`, navigasi/reload, `init`, set IndexedDB/preference, export/checkpoint, logout atau restart. Profile/debugger address/command line tidak dicetak. Bila tidak ada debugger yang bisa diakses, browser ambigu, atau target tidak tunggal, helper gagal tertutup; jangan menyalakan port debugger atau browser baru untuk memaksanya berhasil.
+
+Di halaman aktif, getter dipanggil **satu kali**. `direct` mengklasifikasi hasil langsung; `awaited` mengklasifikasi hasil setelah Promise assimilation dengan timeout **3 detik**. Getter sinkron yang melempar atau `then` accessor yang melempar menghasilkan `read_failed`; rejection async hanya mengubah `awaited`. Tidak membaca seluruh store/identity, tidak mengeluarkan nilai string/objek atau exception. Hasil dibatasi ke `boolean_true`, `boolean_false`, `undefined`, `null`, `promise_thenable`, `other_type`, `read_failed`, `timeout`. Contoh sintetis: `{"direct":"promise_thenable","awaited":"boolean_true"}`. Boolean true setelah await **tidak** membuktikan producer SDK sinkron bisa memakainya; jangan mengganti nilai/adapter otomatis.
+
+**Perintah untuk operator pada host VPS dengan akses existing yang disetujui. Belum dieksekusi dari cloud.** Gunakan checkout PR #90 yang telah ditinjau pada komputer operator/host dengan file helper tersedia, tanpa memasukkan session/kredensial ke checkout. Isi nama container dari inventory existing; jangan recreate/copy session atau membuka browser kedua. Script dikirim melalui stdin dan tidak disalin ke filesystem container:
+
+```bash
+OPENWA_CONTAINER='nama-container-openwa-aktif-yang-sudah-diverifikasi'
+PROBE_SCRIPT='deploy/streetstore27-openwa/native-migration-probe.mjs'
+# Jalankan dari root checkout review. timeout di dalam container hanya membatasi proses helper.
+PROBE_RESULT=$(docker exec --user node --workdir /service -i "$OPENWA_CONTAINER" \
+  timeout --signal=TERM --kill-after=2s 15s node --input-type=module \
+  < "$PROBE_SCRIPT" 2>/dev/null) && PROBE_EXIT=0 || PROBE_EXIT=$?
+case "$PROBE_EXIT" in
+  0|1)
+    if [ -n "$PROBE_RESULT" ]; then printf '%s\n' "$PROBE_RESULT"
+    else printf '%s\n' '{"direct":"read_failed","awaited":"read_failed"}'; fi ;;
+  124|137) printf '%s\n' '{"direct":"timeout","awaited":"timeout"}' ;;
+  *) printf '%s\n' '{"direct":"read_failed","awaited":"read_failed"}' ;;
+esac
+```
+
+`timeout`/Node/puppeteer-core harus sudah tersedia dalam container existing. Jangan menginstal paket, mengubah konfigurasi Chromium, atau menjalankan helper sebagai root untuk melewati akses gagal. CDP protocol timeout 5 detik dan pembatas helper 15 detik melengkapi timeout await. Getter sinkron tidak bisa dipreempt timer JavaScript; pembatas proses hanya menghentikan helper, tidak mematikan browser. Helper selalu `disconnect()`, tidak `close()`. Kode keluar 0 berarti observasi selesai (bukan berarti checkpoint valid); 1 berarti transport/seleksi gagal, sehingga pasangan `read_failed` tidak membuktikan getter native gagal. Timeout transport/proses juga tidak membuktikan nilai preference. Tidak mengulang otomatis; laporkan hanya dua label dan exit code bila diperlukan.
+
+Pemanggilan lain **hanya bila DevTools runtime yang sama sudah dapat diakses**: evaluasi fungsi `probeMigrationGetter` dari helper di Console halaman WhatsApp aktif dan jalankan `await probeMigrationGetter()`. Jangan menempelkan seluruh file Node ke Console atau mencetak require/store. Jangan membuka port debug publik atau membuat akses browser baru. Perintah `docker exec` di atas menghindari kebutuhan akses UI/QR.
+
+Tes probe memakai VM/native getter fixture dan browser connector fixture, bukan akses CDP produksi nyata. Mencakup direct vs awaited, false/null/undefined/objek, getter/then accessor/rejection gagal, timeout, getter tepat sekali, stripping payload tambahan, target ambigu dan detach tanpa close/newPage.
+
 ## Prosedur pembuktian produksi yang MEMERLUKAN persetujuan berikutnya
 
 1. Selesaikan audit schema minimum dan perbaiki producer incomplete identity berbasis bukti terlebih dahulu; review ulang source/CI/image exact SHA. Jangan deploy hardening ini sebagai klaim solusi native identity. Guard kandidat lama yang mem-pin source #88 tidak boleh dilewati; persetujuan manifest source baru terpisah diperlukan.
@@ -68,4 +98,4 @@ Tidak ada persetujuan restart, merge, migration atau deploy yang diperoleh melal
 
 ### Hasil lokal kandidat ini
 
-75/75 tes service/provider/host SDK lulus pada Node 24.24.0, termasuk suite existing. `node --check` provider/server dan parsing YAML workflow lulus; `git diff --check` bersih. Asset producer SDK asli dijalankan dengan native fixture (hash asset dipin dalam tes), tanpa mengubah/deobfuscate asset. Tidak ada uji pairing browser/native WhatsApp nyata atau pemulihan session sungguhan. CI management dan image baru harus dibaca pada SHA PR ini, bukan pada #89 lama.
+82/82 tes service/provider/host SDK lulus pada Node 24.24.0, termasuk suite existing. `node --check` provider/server dan parsing YAML workflow lulus; `git diff --check` bersih. Asset producer SDK asli dijalankan dengan native fixture (hash asset dipin dalam tes), tanpa mengubah/deobfuscate asset. Tidak ada uji pairing browser/native WhatsApp nyata atau pemulihan session sungguhan. CI management dan image baru harus dibaca pada SHA PR ini, bukan pada #89 lama.
