@@ -1,4 +1,6 @@
 import importlib.util
+import datetime
+import json
 import os
 from pathlib import Path
 import stat
@@ -49,6 +51,16 @@ class DiskMaintenanceTests(unittest.TestCase):
             self.assertEqual(monitor.disk()['severity'], 'warning')
         with patch.object(monitor.shutil, 'disk_usage', return_value=(1000, 740, 260)):
             self.assertEqual(monitor.disk()['severity'], 'ok')
+
+    def test_offhost_missing_or_stale_is_reported_without_running_backups(self):
+        with tempfile.TemporaryDirectory() as folder:
+            receipt = Path(folder)/'receipt.json'
+            now = datetime.datetime(2026,12,30,tzinfo=datetime.timezone.utc)
+            with patch.object(monitor,'OFFHOST_RECEIPT',receipt):
+                self.assertEqual(monitor.offhost_state(now)['state'],'no_fresh_offhost_backup_receipt')
+                receipt.write_text(json.dumps({'time_utc':now.isoformat(),'postgres16_restore_verified':True}))
+                self.assertEqual(monitor.offhost_state(now)['state'],'current')
+                self.assertIn('stale',monitor.offhost_state(now+datetime.timedelta(days=4))['state'])
 
 
 if __name__ == '__main__':

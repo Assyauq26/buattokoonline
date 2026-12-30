@@ -1,5 +1,10 @@
 # StreetStore27: audit dependensi image lama dan rencana pensiun
 
+> Catatan historis sebelum tindakan. Tahap penataan berikutnya telah diizinkan
+> dan diselesaikan: lihat [hasil aktual](streetstore27-disk-cleanup-result-20261230.md).
+> Image #82 kini tersimpan di registry terverifikasi; source integrity #82 tetap
+> di VPS. Angka kapasitas dan daftar image pada audit di bawah bukan status akhir.
+
 Status: persiapan repository saja. Belum mengubah konfigurasi/helper/image VPS,
 restart, backup produksi, merge, migrasi atau deploy. Disk tetap 40 GiB.
 Kandidat tetap `d234ff6489856b9836fe4088e2a7359a487f23be` (PR #89),

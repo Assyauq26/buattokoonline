@@ -1,0 +1,118 @@
+{
+  "observed_at": "2026-12-30T03:14:53.245553+00:00",
+  "candidate_sha": "d234ff6489856b9836fe4088e2a7359a487f23be",
+  "runtime_sha": "edae42a1ca74fad2783521ec6feadc40a3fc724d",
+  "vps_physical_gib": 40,
+  "initial_free_bytes": 2968285184,
+  "final_free_bytes": 14647439360,
+  "net_free_increase_bytes": 11679154176,
+  "df_percent_used": 64,
+  "stages": [
+    {
+      "stage": "image 1b95a3465f3e",
+      "before_mib": 2828.4296875,
+      "after_mib": 4767.87109375,
+      "net_mib": 1939.44140625
+    },
+    {
+      "stage": "image 28e6dc174444",
+      "before_mib": 4767.8671875,
+      "after_mib": 6705.79296875,
+      "net_mib": 1937.92578125
+    },
+    {
+      "stage": "image 31f9ff9932f5",
+      "before_mib": 6705.79296875,
+      "after_mib": 8636.921875,
+      "net_mib": 1931.12890625
+    },
+    {
+      "stage": "image a2c7f3ae8ef4",
+      "before_mib": 8636.921875,
+      "after_mib": 11106.15625,
+      "net_mib": 2469.234375
+    },
+    {
+      "stage": "image fca420610e9d",
+      "before_mib": 11106.15234375,
+      "after_mib": 12586.8984375,
+      "net_mib": 1480.74609375
+    },
+    {
+      "stage": "historical_backups",
+      "before_mib": 12583.32421875,
+      "after_mib": 13144.96484375,
+      "net_mib": 561.640625
+    },
+    {
+      "stage": "unreferenced_source_checkouts",
+      "before_mib": 13144.9609375,
+      "after_mib": 13969.0390625,
+      "net_mib": 824.078125
+    }
+  ],
+  "removed_registry_images": [
+    {
+      "image_id": "sha256:1b95a3465f3e80aa43084e54e9b58c923c55c510b140d6e17fef16853c6fbc0c",
+      "registry_image": "ghcr.io/assyauq26/streetstore27-app@sha256:1b95a3465f3e80aa43084e54e9b58c923c55c510b140d6e17fef16853c6fbc0c",
+      "source_sha": "82dffbb232b58c34cc9d910a0b4277f7c6d74fb8",
+      "pull_verified_run": "https://github.com/Assyauq26/buattokoonline/actions/runs/52667675492"
+    },
+    {
+      "image_id": "sha256:28e6dc17444477ba0cc06f3de5977b85c54015fe2c8616d1e4c3bc7b177af3e9",
+      "registry_image": "ghcr.io/assyauq26/streetstore27-app@sha256:28e6dc17444477ba0cc06f3de5977b85c54015fe2c8616d1e4c3bc7b177af3e9",
+      "source_sha": "f146d391e40b3fd62563b76375441182783566d3",
+      "pull_verified_run": "https://github.com/Assyauq26/buattokoonline/actions/runs/52667675492"
+    },
+    {
+      "image_id": "sha256:31f9ff9932f5838690b960b5251ee0ff92d82e660dac440581a7e1488fcc67d4",
+      "registry_image": "ghcr.io/assyauq26/streetstore27-app@sha256:31f9ff9932f5838690b960b5251ee0ff92d82e660dac440581a7e1488fcc67d4",
+      "source_sha": "dac343cc8ca8efdeacd1d9d4f8f243b90f455591",
+      "pull_verified_run": "https://github.com/Assyauq26/buattokoonline/actions/runs/52667675492"
+    },
+    {
+      "image_id": "sha256:a2c7f3ae8ef41fdc5384a1d1ffe5be0e85a86c2e436a648d76ca9db7c9f916da",
+      "registry_image": "ghcr.io/assyauq26/streetstore27-tools@sha256:a2c7f3ae8ef41fdc5384a1d1ffe5be0e85a86c2e436a648d76ca9db7c9f916da",
+      "source_sha": "82dffbb232b58c34cc9d910a0b4277f7c6d74fb8",
+      "pull_verified_run": "https://github.com/Assyauq26/buattokoonline/actions/runs/52667675492"
+    },
+    {
+      "image_id": "sha256:fca420610e9d4247aebf1853f15267b98946c50e81e1ce2fa0d7b3038a4e9d55",
+      "registry_image": "ghcr.io/assyauq26/streetstore27-openwa@sha256:fca420610e9d4247aebf1853f15267b98946c50e81e1ce2fa0d7b3038a4e9d55",
+      "source_sha": "82dffbb232b58c34cc9d910a0b4277f7c6d74fb8",
+      "pull_verified_run": "https://github.com/Assyauq26/buattokoonline/actions/runs/52667675492"
+    }
+  ],
+  "removed_backup_root_count": 27,
+  "removed_source_root_count": 19,
+  "removed_file_or_symlink_count": 25093,
+  "verified_local_archive_bytes": 1920235520,
+  "verified_archive_members": 47247,
+  "verified_nested_archives": 93,
+  "verified_backup_manifests": 32,
+  "verified_pg16_restores": 35,
+  "all_pg16_restores_passed": true,
+  "containers_identical_mounts_starts_and_health": true,
+  "image_count": 19,
+  "retained_backup_root_count": 5,
+  "updater_integrity_baseline_preserved": true,
+  "database_metadata": {
+    "database_bytes": 24321047,
+    "finished_migrations": 40,
+    "unfinished_migrations": 0
+  },
+  "media_allocated_bytes": 77373440,
+  "configuration_allocated_bytes": 917504,
+  "option_A_retained": true,
+  "cache_deleted_this_turn": false,
+  "daily_disk_monitor_active": true,
+  "automatic_image_deletion": false,
+  "fresh_production_backup_created": false,
+  "logging_rotation_applied": false,
+  "release_budget_local_mib": 14232,
+  "release_budget_offhost_mib": 13208,
+  "local_shortfall_mib": 263.11328125,
+  "offhost_budget_headroom_mib": 760.88671875,
+  "remaining_free_after_offhost_operations_mib": 6904.88671875,
+  "no_release_executed": true
+}

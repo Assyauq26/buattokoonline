@@ -22,6 +22,7 @@ LOG = Path('/var/log/streetstore27-disk-maintenance.jsonl')
 CACHES = (Path('/var/cache/apt/pkgcache.bin'), Path('/var/cache/apt/srcpkgcache.bin'))
 AGE_SECONDS = 7 * 86400
 MAX_LOG_BYTES = 1024 * 1024
+OFFHOST_RECEIPT = Path('/etc/single-store/offhost-backup-last-verified.json')
 PINNED = {
     'sha256:5bbe38510fa192af2a937d03f5d3c2ef9b51a7cc165d9905cfcb4e02f9fc516f',
     'sha256:43e94d162fea2536cb337642ae6b6ebebbdbb0d913db97c55d40bf2264b0ae6d',
@@ -41,6 +42,22 @@ def disk():
     return {'total_bytes': total, 'used_bytes': used, 'free_bytes': free,
             'df_use_percent': percent,
             'severity': 'critical' if percent >= 85 else 'warning' if percent >= 75 else 'ok'}
+
+
+def offhost_state(now=None):
+    if not OFFHOST_RECEIPT.is_file() or OFFHOST_RECEIPT.is_symlink():
+        return {'state': 'no_fresh_offhost_backup_receipt'}
+    try:
+        data = json.loads(OFFHOST_RECEIPT.read_text())
+        verified = datetime.datetime.fromisoformat(data['time_utc'])
+        now = now or datetime.datetime.now(datetime.timezone.utc)
+        age = (now - verified).total_seconds()
+        if verified.tzinfo is None or age < 0 or data.get('postgres16_restore_verified') is not True:
+            raise ValueError('invalid receipt')
+        return {'state': 'current' if age < 3*86400 else 'stale_local_pull_due_or_computer_unavailable',
+                'age_seconds': int(age)}
+    except (ValueError, KeyError, TypeError):
+        return {'state': 'invalid_offhost_receipt'}
 
 
 def json_command(args):
@@ -164,7 +181,8 @@ def main():
         raise SystemExit('root required')
     os.umask(0o077)
     value = {'time_utc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
-             'before': disk(), 'image_deletion_enabled': False, 'cache_min_age_days': 7}
+             'before': disk(), 'image_deletion_enabled': False, 'cache_min_age_days': 7,
+             'offhost_backup': offhost_state()}
     with open('/run/single-store-operation.lock', 'a') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -196,7 +214,8 @@ def main():
         write_log(value)
     subprocess.run(['logger', '-t', 'streetstore27-disk', '--',
                     'severity=' + value['after']['severity'] + ' use=' + str(value['after']['df_use_percent'])
-                    + '% free_mib=' + str(value['after']['free_bytes'] // 1048576)], check=True)
+                    + '% free_mib=' + str(value['after']['free_bytes'] // 1048576)
+                    + ' offhost=' + value['offhost_backup']['state']], check=True)
     print(json.dumps(value))
 
 
