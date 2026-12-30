@@ -1,5 +1,18 @@
 # StreetStore27 — paket persetujuan rilis 30 Desember 2026
 
+> **Update setelah maintenance yang disetujui:** backup data segar dan restore
+> PostgreSQL 16 sudah lulus (96 tabel/40 migrasi). Runtime kembali normal,
+> tetapi WA perlu QR ulang dan checkpoint auth masih gagal
+> `INCOMPLETE_NATIVE_IDENTITY`; durabilitas session menjadi blocker rilis.
+> Free akhir sekitar 14.027 MiB, memenuhi budget off-host 13.208 MiB termasuk
+> reserve 6.144 MiB. Lihat [hasil backup terbaru](streetstore27-fresh-backup-20261230.md)
+> dan [metadata aman](evidence/streetstore27-release/fresh-backup-verification-20261230.json).
+> SHA/digest kandidat tetap d234ff6. **Belum diizinkan merge/migrate/deploy.**
+> Bagian audit/runbook di bawah merekam keadaan dan rencana sebelum operasi;
+> angka disk/izin backup lamanya bukan status akhir. Paket output operator dan
+> deskripsi PR #89 sudah diperbarui; jangan menggantinya dengan snapshot audit
+> historis hanya dengan menjalankan ulang contoh generator lama.
+
 Status: **persiapan saja, belum diizinkan merge/migrate/deploy**. Pada sesi ini hanya
 repository, CI dan metadata runtime yang diperiksa. Tidak ada restart, perubahan
 konfigurasi, pengiriman WhatsApp, pembayaran, refund, atau perubahan order produksi.

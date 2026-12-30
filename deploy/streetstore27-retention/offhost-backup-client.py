@@ -22,7 +22,7 @@ import uuid
 SSH = ['ssh', '-C', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
        '-o', 'ConnectTimeout=10', 'ubuntu@43.173.20.10']
 COMPONENTS = ('database.dump', 'media.tar.gz', 'configuration.tar.gz',
-              'openwa-data.tar.gz', 'gopay-ledger.tar.gz')
+              'openwa-data.tar.gz', 'gopay-ledger.sqlite3')
 
 
 def remote(code, output=None):
@@ -66,6 +66,13 @@ def pg_restore_verify(dump, server, clients, root):
         env = {**os.environ, 'PGHOST': '127.0.0.1', 'PGPORT': '55692',
                'PGUSER': 'archive_verify', 'PGPASSWORD': password, 'PGCONNECT_TIMEOUT': '5'}
         def run(args):
+            if Path(args[0]).name == 'pg_ctl.exe':
+                # Background postgres must not retain PIPE handles on Windows.
+                with (temp/'pg-ctl.private.log').open('ab') as log:
+                    p = subprocess.run([str(x) for x in args], env=env, stdout=log, stderr=log, timeout=120)
+                if p.returncode:
+                    raise RuntimeError('ISOLATED_POSTGRES16_CONTROL_FAILED_KEEP_PREVIOUS')
+                return b''
             p = subprocess.run([str(x) for x in args], env=env, capture_output=True, timeout=600)
             if p.returncode:
                 raise RuntimeError('ISOLATED_POSTGRES16_VERIFY_FAILED_KEEP_PREVIOUS')
@@ -105,12 +112,26 @@ assert json.loads(Path('/etc/single-store/version.json').read_text())['source_sh
 '''
     if component == 'database.dump':
         return guard + "\nsubprocess.run(['docker','compose','-f','/opt/single-store/deploy/compose.yaml','exec','-T','db','pg_dump','-U','postgres','-d','store','-Fc'],stdout=sys.stdout.buffer,check=True)\n"
+    if component == 'gopay-ledger.sqlite3':
+        return guard + '''
+import sqlite3,tempfile
+from contextlib import closing
+v=json.loads(subprocess.check_output(['docker','volume','inspect','streetstore27-gopay_ledger']))[0]
+live=Path(v['Mountpoint'])/'gateway.sqlite3';assert live.is_file() and not live.is_symlink()
+with tempfile.TemporaryDirectory(prefix='ss27-ledger-',dir='/run') as d:
+ target=Path(d)/'ledger.sqlite3'
+ with closing(sqlite3.connect('file:'+str(live)+'?mode=ro',uri=True,timeout=15)) as source:
+  with closing(sqlite3.connect(target)) as dest:
+   source.backup(dest,pages=100,sleep=0.05);dest.execute('PRAGMA journal_mode=DELETE')
+   assert dest.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+ sys.stdout.buffer.write(target.read_bytes())
+'''
     if component == 'media.tar.gz':
         source, arc = '/var/lib/single-store/media', 'media'
     elif component == 'configuration.tar.gz':
         source, arc = '/etc/single-store', 'configuration'
     else:
-        name = 'streetstore27-openwa_openwa_data' if component == 'openwa-data.tar.gz' else 'streetstore27-gopay_ledger'
+        name = 'streetstore27-openwa_openwa_data'
         guard += "\nv=json.loads(subprocess.check_output(['docker','volume','inspect'," + repr(name) + "]))[0]\nsource=Path(v['Mountpoint']);assert source.is_dir() and not source.is_symlink()\n"
         return guard + "with tarfile.open(mode='w|gz',fileobj=sys.stdout.buffer,compresslevel=1) as t:t.add(source,arcname='volume')\n"
     return guard + "\nwith tarfile.open(mode='w|gz',fileobj=sys.stdout.buffer,compresslevel=1) as t:t.add(" + repr(source) + ',arcname=' + repr(arc) + ')\n'
@@ -158,6 +179,12 @@ def main():
                         if member.isfile():
                             stream = archive.extractfile(member)
                             while stream.read(1024*1024): pass
+            elif component.endswith('.sqlite3'):
+                import sqlite3
+                from contextlib import closing
+                with closing(sqlite3.connect('file:'+str(target)+'?mode=ro',uri=True)) as db:
+                    if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
+                        raise RuntimeError('SQLite backup integrity failed')
             with target.open('rb') as stream: hashes[component] = hashlib.file_digest(stream, 'sha256').hexdigest()
         phase = 'postgres16_restore_verification'
         pg_restore_verify(folder/'database.dump', args.pg_server_bin, args.pg_client_bin, root)

@@ -1,0 +1,129 @@
+{
+  "backup_id": "Fresh-20261230T034308Z",
+  "candidate_sha": "d234ff6489856b9836fe4088e2a7359a487f23be",
+  "runtime_source_sha": "edae42a1ca74fad2783521ec6feadc40a3fc724d",
+  "snapshot_captured_at": "2026-12-30T03:44:13.517450+00:00",
+  "maintenance_start_utc": "2026-12-30T03:43:11.386989+00:00",
+  "maintenance_end_utc": "2026-12-30T03:44:30.394906+00:00",
+  "http_maintenance_seconds": 79.007917,
+  "runtime_final_observed_at": "2026-12-30T03:59:52.553395+00:00",
+  "runtime_final_all_containers_running_healthy": true,
+  "images_and_container_ids_unchanged": true,
+  "db_gopay_proxy_start_times_unchanged": true,
+  "existing_configuration_hashes_unchanged": true,
+  "db_gopay_containers_kept_running": true,
+  "goPay_snapshot_method": "SQLite online backup API -> small private tmpfs file -> direct stream; no live WAL/raw-file copy",
+  "backup_component_total_bytes": 82491157,
+  "manifest_sha256": "a2f3225351f259e95bb19224bf305c48fad3e4e4bca46f140cff82d5cff2f8dc",
+  "components": [
+    {
+      "name": "database.dump",
+      "bytes": 890401,
+      "sha256": "fccd305e783c833d797701e859ef831bec19c094046dc9078270563b3aa64cc8"
+    },
+    {
+      "name": "media.tar.gz",
+      "bytes": 72086993,
+      "sha256": "69188585f82bc89959c79c7f4d82b89071a5bab082804910ab1d2c50e4512ac7"
+    },
+    {
+      "name": "configuration.tar.gz",
+      "bytes": 320960,
+      "sha256": "7d84cecc996a3b1327783a14f324182f55f305c277f0f99d0bd8eea3db920368"
+    },
+    {
+      "name": "openwa-data.tar.gz",
+      "bytes": 5241,
+      "sha256": "b0b172e0b3469c3fb9a08ab36ef02a3b39537253ddf92784f18188284ccad636"
+    },
+    {
+      "name": "gopay-ledger.sqlite3",
+      "bytes": 73728,
+      "sha256": "f02b1a2e28810a4e8bdb463d588807f81c61fc6b53fb864212c73597beb9b716"
+    },
+    {
+      "name": "openwa-ledger.sqlite3",
+      "bytes": 57344,
+      "sha256": "70b2ef3bebbffd6a5738a543ea1f837688a6cde383c13f481ef7a83baa3b0929"
+    },
+    {
+      "name": "updater-state.sqlite3",
+      "bytes": 53248,
+      "sha256": "b1ae5b9124802ad340fb99f66a3c2f4ac0fbc35d57951a9a750b01b209bb9dbc"
+    },
+    {
+      "name": "recovery-metadata.tar.gz",
+      "bytes": 8623926,
+      "sha256": "641ac01e55b1e7b029c9c878d5ef3db96bfdfa50513fac850504dbcdcc1c0952"
+    }
+  ],
+  "archive_members_verified": 1682,
+  "all_component_checksums_verified": true,
+  "sqlite_snapshots_verified": 3,
+  "pg16_restore_verified": true,
+  "schema_equivalent_verified_by_pg16_parser": true,
+  "check_constraint_cast_normalizations": [
+    {
+      "table": "FlashSaleCampaign",
+      "constraint": "FlashSaleCampaign_status_check",
+      "postgres16_parser_equivalence": true
+    },
+    {
+      "table": "JntIntegration",
+      "constraint": "JntIntegration_environment_check",
+      "postgres16_parser_equivalence": true
+    },
+    {
+      "table": "JntL3Mapping",
+      "constraint": "JntL3Mapping_status_check",
+      "postgres16_parser_equivalence": true
+    },
+    {
+      "table": "JntShipmentRequest",
+      "constraint": "JntShipmentRequest_state_check",
+      "postgres16_parser_equivalence": true
+    }
+  ],
+  "migration_ledger_rows_matched": 40,
+  "all_public_table_fingerprints_matched": 96,
+  "local_pg16_cluster_file_bytes": 78689341,
+  "local_test_instance_stopped": true,
+  "wa_final_ready": true,
+  "wa_paired_identity_matches": true,
+  "wa_pairing_required_user_QR_after_restart": true,
+  "wa_session_capsule_files_present": 0,
+  "wa_durable_session_recovery_proven": false,
+  "wa_checkpoint_diagnostic": {
+    "premaintenance_failures": 79,
+    "latest": [
+      {
+        "code": "INCOMPLETE_NATIVE_IDENTITY",
+        "time": "2026-12-30T03:59:48.004Z"
+      }
+    ]
+  },
+  "full_unattended_wa_recovery_backup_complete": false,
+  "backup_data_verified": true,
+  "current_free_mib": 14027.1640625,
+  "next_release_offhost_peak_budget_mib_including_6144_reserve": 13208,
+  "offhost_budget_headroom_mib": 819.1640625,
+  "peak_budget_basis": {
+    "compressed_new_dedup_mib": 1354.2685,
+    "unpacked_new_tar_mib": 4330.822265625,
+    "unpack_factor": 1.2,
+    "operational_growth_mib": 512,
+    "reserve_mib": 6144,
+    "vps_backup_archive_mib": 0,
+    "vps_restore_scratch_mib": 0,
+    "local_backup_actual_mib": 78.66969776153564,
+    "local_restore_cluster_actual_mib": 75.0440034866333
+  },
+  "release_authorized": false,
+  "release_blockers": [
+    "PRODUCTION_RELEASE_APPROVAL_REQUIRED",
+    "WA_DURABLE_SESSION_CHECKPOINT_AND_RECOVERY_PROOF_REQUIRED"
+  ],
+  "production_migrations_executed": false,
+  "image_replacements_executed": false,
+  "additional_backup_deletions": false
+}

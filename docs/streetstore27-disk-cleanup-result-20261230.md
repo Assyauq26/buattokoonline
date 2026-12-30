@@ -1,5 +1,10 @@
 # StreetStore27: hasil penataan disk 30 Desember 2026
 
+> Tahap backup maintenance berikutnya telah disetujui dan dijalankan; lihat
+> [laporan backup segar](streetstore27-fresh-backup-20261230.md). Data restore
+> lulus, runtime normal, tetapi durable-auth WhatsApp masih menjadi blocker.
+> Tidak ada penghapusan backup tambahan pada tahap tersebut.
+
 Selesai dalam lingkup izin pemindahan arsip, pembersihan terpilih dan kontrol
 disk. Tidak merge, deploy aplikasi, migrasi, restart/recreate container/VPS,
 memperbesar disk, menurunkan guard, atau memulai rilis. Kandidat tetap
