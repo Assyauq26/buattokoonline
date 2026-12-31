@@ -91,6 +91,12 @@ try {
     const errors=[];
     page.on('pageerror',e=>errors.push(e.name));
     await page.goto(origin+'/checkout',{waitUntil:'networkidle'});
+    await page.getByRole('link',{name:'Kembali',exact:true}).click();
+    await expect(page).toHaveURL(origin+'/cart');
+    await expect(page.getByTestId('checkout-btn')).toBeVisible();
+    await page.getByTestId('checkout-btn').click();
+    await expect(page).toHaveURL(origin+'/checkout');
+    await expect(page.locator('#checkout-phone')).toBeVisible();
     await page.getByTestId('ship-option-0').locator('input').check();
     const submit=page.getByTestId('place-order-btn');
     await expect(submit).toHaveText('Lanjut');
@@ -125,6 +131,10 @@ try {
     const operation=await db.storeVerification.findFirstOrThrow({where:{userId:user.id,purpose:'checkout'}});
     assert.equal(operation.state,'completed');
     assert.equal(await db.payment.count({where:{orderId:order.id}}),1);
+    const voucher = await db.coupon.findUniqueOrThrow({where:{id:'automatic-jnt-shipping'}});
+    assert.equal(voucher.discountValue,30);
+    assert.equal(voucher.isActive,true);
+    assert.equal(await db.order.count({where:{userId:user.id,couponCode:voucher.code}}),0);
     assert.equal(order.shippingDiscount,0); // manual rate is ineligible for official J&T voucher
     assert.equal(order.shippingCost,10000);
     assert.equal(order.total,40000);

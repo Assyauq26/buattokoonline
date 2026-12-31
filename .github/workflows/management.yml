@@ -160,3 +160,7 @@ jobs:
             promotion-evidence/release-upgrade-legacy/result.json
             promotion-evidence/executor-rehearsal/result.json
           if-no-files-found: ignore
+
+  otp-browser:
+    name: Isolated HTTPS checkout OTP
+    uses: ./.github/workflows/street-id-otp-browser.yml

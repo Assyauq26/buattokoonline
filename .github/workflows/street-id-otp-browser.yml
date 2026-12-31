@@ -1,10 +1,7 @@
 name: Street.id focused OTP browser
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - ".github/workflows/street-id-otp-browser.yml"
-      - "tests/street-id-otp-*.mjs"
+  workflow_call:
 permissions:
   contents: read
 jobs:
