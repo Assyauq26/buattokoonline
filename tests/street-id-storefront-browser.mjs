@@ -202,7 +202,14 @@ async function audit(origin, label, browser, user, product) {
     await saved.click();
     await expect(saved).toHaveAttribute("aria-pressed", "true");
     await expect(saved).toBeEnabled();
-    await navigate(page, origin, "/wishlist");
+    // Wishlist mutation refreshes the active RSC route. Do not interrupt it
+    // with a full document navigation: Linux WebKit falls back to /shop?q=...
+    // and cancels the competing goto. Continue through the real customer link.
+    await expect(page.getByTestId("navigation-pending")).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    await page.locator(".store-mobile-header").getByRole("link", { name: "Wishlist", exact: true }).click();
+    await expect(page).toHaveURL(origin + "/wishlist");
+    await expect(page.getByTestId("navigation-pending")).toHaveCount(0);
     await expect(page.getByText(product.name, { exact: true }).first()).toBeVisible();
     await capture(page, label + "-wishlist-390");
     await login(context, origin, user);
