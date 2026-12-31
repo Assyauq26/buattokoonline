@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { createWriteStream, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createWriteStream, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -33,6 +33,12 @@ const address = { recipientName: "Pembeli Uji", phone: "+6281234567890", line: "
   provinceCode: p.code, cityCode: c.code, districtCode: d.code, villageCode: v.code, isDefault: true };
 
 async function start(app, port, name, mode) {
+  if (mode === "start") {
+    // Previous CI browser suites use the same build with a different isolated DB.
+    // Do not carry their persisted unstable_cache entries into this store fixture.
+    assert.equal(resolve(app), resolve("app"));
+    rmSync(resolve(app, ".next/cache/fetch-cache"), { recursive: true, force: true });
+  }
   const origin = "http://127.0.0.1:" + port;
   const log = createWriteStream(resolve(evidence, "..", name + "-server.log"));
   const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", mode, "-H", "127.0.0.1", "-p", String(port)], {
