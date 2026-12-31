@@ -99,7 +99,10 @@ async function capture(page, name) {
 }
 
 async function navigate(page, origin, pathname) {
-  const response = await page.goto(origin + pathname, { waitUntil: "networkidle", timeout: 150000 });
+  // The editor keeps a live preview active; its controls provide readiness.
+  // Storefront pages must finish loading before a subsequent full navigation.
+  const waitUntil = pathname.startsWith("/admin/") ? "domcontentloaded" : "networkidle";
+  const response = await page.goto(origin + pathname, { waitUntil, timeout: 150000 });
   assert.ok(response?.ok(), pathname + " HTTP " + response?.status());
 }
 
