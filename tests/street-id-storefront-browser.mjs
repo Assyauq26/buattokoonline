@@ -207,6 +207,10 @@ async function audit(origin, label, browser, user, product) {
     // and cancels the competing goto. Continue through the real customer link.
     await expect(page.getByTestId("navigation-pending")).toHaveCount(0);
     await page.waitForLoadState("networkidle");
+    // The mobile Wishlist shortcut belongs to Home, not the catalog header.
+    await nav.getByRole("link", { name: "Beranda" }).click();
+    await expect(nav.getByRole("link", { name: "Beranda" })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("navigation-pending")).toHaveCount(0);
     await page.locator(".store-mobile-header").getByRole("link", { name: "Wishlist", exact: true }).click();
     await expect(page).toHaveURL(origin + "/wishlist");
     await expect(page.getByTestId("navigation-pending")).toHaveCount(0);
