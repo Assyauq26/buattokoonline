@@ -133,3 +133,80 @@ it("quotes J&T, applies exactly one voucher, rejects a stale quote and snapshots
     } });
   }
 });
+
+it("serializes two buyers competing for the last automatic voucher slot", async () => {
+  const original = await prisma.coupon.findUniqueOrThrow({ where: { id: AUTOMATIC_JNT_VOUCHER_ID } });
+  const users: string[] = [];
+  const product = await prisma.product.create({ data: {
+    slug: randomUUID(), name: "Parallel J&T fixture", basePrice: 30000, status: "PUBLISHED", weightGrams: 500,
+    variants: { create: { sku: randomUUID(), price: 30000, inventory: { create: { onHand: 5 } } } },
+  }, include: { variants: true } });
+  const bank = await prisma.bankAccount.create({ data: {
+    bankName: "Synthetic", displayName: "Parallel fixture", accountHolder: "Fixture", accountNumber: randomUUID(),
+  } });
+  const snapshot = JSON.parse(gunzipSync(readFileSync("src/modules/regions/data/snapshot.json.gz")).toString());
+  const p = snapshot.provinces.data[0], c = snapshot["regencies/" + p.code].data[0],
+    d = snapshot["districts/" + c.code].data[0], v = snapshot["villages/" + d.code].data[0];
+  const address = { recipientName: "Parallel buyer", phone: "+6281234567890", line: "Jalan fixture 2",
+    provinceCode: p.code, cityCode: c.code, districtCode: d.code, villageCode: v.code,
+    postalCode: v.postalCode || "", city: c.name, province: p.name };
+  try {
+    const used = await prisma.order.count({ where: couponReservationWhere(original.code) });
+    await prisma.coupon.update({ where: { id: original.id }, data: {
+      isActive: true, discountValue: 30, minSpend: 0, maxDiscount: null,
+      startsAt: null, expiresAt: null, perUserLimit: null, usageLimit: used + 1,
+    } });
+    const attempts = [];
+    for (let i = 0; i < 2; i++) {
+      const user = await prisma.user.create({ data: {
+        email: randomUUID() + "@example.test", name: "Parallel buyer", passwordHash: "disabled",
+        cart: { create: { items: { create: { variantId: product.variants[0].id, quantity: 1 } } } },
+      } });
+      users.push(user.id);
+      const { shippingRates } = await previewCheckout(user.id, { address });
+      const shipping = shippingRates[0];
+      const quote = await previewCheckout(user.id, { address, shipping });
+      expect(quote.shippingDiscount).toBe(3000);
+      attempts.push({ userId: user.id, input: {
+        address, shipping, bankAccountId: bank.id, requestId: randomUUID(), expectedLines: quote.lines,
+        expectedQuote: { subtotal: quote.subtotal, shippingCost: quote.shippingCost,
+          shippingDiscount: quote.shippingDiscount, discount: quote.discount, total: quote.total },
+      } });
+    }
+    const outcomes = await Promise.allSettled(attempts.map(a => createOrder(a.userId, a.input)));
+    expect(outcomes.filter(o => o.status === "fulfilled")).toHaveLength(1);
+    expect(outcomes.filter(o => o.status === "rejected")).toEqual([
+      expect.objectContaining({ reason: expect.objectContaining({ status: 409 }) }),
+    ]);
+    const orders = await prisma.order.findMany({ where: { userId: { in: users } }, include: { payment: true } });
+    expect(orders).toHaveLength(1);
+    expect(orders[0]).toMatchObject({ shippingCost: 7000, shippingDiscount: 3000, total: 37000 });
+    expect(orders[0].payment?.amount).toBe(orders[0].total);
+    expect((await prisma.inventory.findUniqueOrThrow({ where: { variantId: product.variants[0].id } })).reserved).toBe(1);
+    const winner = attempts.find(a => a.userId === orders[0].userId)!;
+    expect((await createOrder(winner.userId, winner.input)).id).toBe(orders[0].id);
+    expect(await prisma.payment.count({ where: { orderId: orders[0].id } })).toBe(1);
+  } finally {
+    await prisma.order.deleteMany({ where: { userId: { in: users } } });
+    await prisma.user.deleteMany({ where: { id: { in: users } } });
+    await prisma.bankAccount.delete({ where: { id: bank.id } });
+    await prisma.product.delete({ where: { id: product.id } });
+    const { id, code, ...settings } = original;
+    await prisma.coupon.update({ where: { id }, data: settings });
+  }
+});
+
+it("replaying the additive migration preserves a disabled 17 percent voucher", async () => {
+  const original = await prisma.coupon.findUniqueOrThrow({ where: { id: AUTOMATIC_JNT_VOUCHER_ID } });
+  try {
+    await prisma.coupon.update({ where: { id: original.id }, data: { discountValue: 17, isActive: false } });
+    const sql = readFileSync("prisma/migrations/20261231090000_automatic_jnt_shipping_voucher/migration.sql", "utf8");
+    for (const statement of sql.split(";").filter(s => s.trim())) await prisma.$executeRawUnsafe(statement);
+    expect(await prisma.coupon.findUniqueOrThrow({ where: { id: original.id } }))
+      .toMatchObject({ discountValue: 17, isActive: false, code: original.code });
+  } finally {
+    await prisma.coupon.update({ where: { id: original.id }, data: {
+      discountValue: original.discountValue, isActive: original.isActive,
+    } });
+  }
+});

@@ -54,7 +54,8 @@ export function BottomNav({ cartCount: count = 0, variant }: { cartCount?: numbe
     <nav
       aria-label="Navigasi utama"
       data-theme-variant={variant}
-      className="fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center justify-center gap-1 rounded-full bg-white/95 p-1.5 backdrop-blur transition-[background-color,box-shadow] duration-300 md:hidden motion-reduce:transition-none"
+      className={cn("fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] items-center justify-center gap-1 rounded-full bg-white/95 p-1.5 backdrop-blur transition-[background-color,box-shadow] duration-300 motion-reduce:transition-none",
+        variant === "dark-jeans" ? "lg:hidden" : "md:hidden")}
       style={{ boxShadow: config.mobile.style === "pill"
         ? "var(--store-nav-shadow, 0 10px 34px rgb(0 0 0 / .17), 0 2px 9px rgb(0 0 0 / .07))"
         : "var(--store-nav-bar-shadow, 0 -5px 24px rgb(0 0 0 / .08))" }}

@@ -20,6 +20,7 @@ mkdirSync(evidence, { recursive: true });
 const secret = randomBytes(48);
 const db = new PrismaClient();
 const results = [];
+const runtimeErrors = [];
 const servers = [];
 const browsers = [];
 const artwork = name => readFileSync("app/public/themes/dark-jeans/" + name + ".jpg");
@@ -100,7 +101,11 @@ async function audit(origin, label, browser, user, product) {
   const updated = label !== "before";
   const context = await contextFor(browser);
   const page = await context.newPage();
-  page.on("pageerror", error => results.push(label + " page error: " + error.message));
+  page.on("pageerror", error => {
+    const diagnostic = label + " page error: " + (error.stack || error.message);
+    results.push(diagnostic);
+    runtimeErrors.push(diagnostic);
+  });
   await navigate(page, origin, "/");
   await expect(page.locator(".store-mobile-header")).toBeVisible();
   await capture(page, label + "-home-390");
@@ -238,11 +243,12 @@ async function audit(origin, label, browser, user, product) {
   if (updated) {
     await navigate(page, origin, "/product/" + product.slug);
     await expect(page.getByTestId("bottom-nav")).toHaveCount(0);
-    for (const width of [320, 360, 390, 430, 768, 1440]) {
+    for (const width of [320, 360, 390, 430, 768, 1023, 1024, 1440]) {
       await page.setViewportSize({ width, height: 820 });
       await navigate(page, origin, "/");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "home overflow " + width);
-      if (width < 768) await expect(page.getByTestId("bottom-nav")).toBeVisible();
+      if (width < 1024) await expect(page.getByTestId("bottom-nav")).toBeVisible();
+      else await expect(page.getByTestId("bottom-nav")).toBeHidden();
       await navigate(page, origin, "/checkout");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "checkout overflow " + width);
     }
@@ -320,12 +326,21 @@ try {
     } finally {
       await db.coupon.update({ where: { id: voucherId }, data: { discountValue: existing.discountValue } });
     }
-    const appearanceResponse = await admin.request.get(after + "/api/v1/admin/store-appearance");
-    assert.ok(appearanceResponse.ok());
-    await appearanceResponse.json();
-    const savedConfig = structuredClone(config);
-    savedConfig.mobile.style = "bar";
-    savedConfig.mobile.items = [...savedConfig.mobile.items].reverse().map(item => ({...item,label:"Menu " + item.id,icon:"star"}));
+    await navigate(adminPage, after, "/admin/customize");
+    await adminPage.getByRole("button", { name: "Navigasi", exact: true }).click();
+    await adminPage.getByLabel("Navigasi mobile", { exact: true }).selectOption("bar");
+    for (const id of ["home", "shop", "cart", "account"]) {
+      const group = adminPage.getByRole("group", { name: id, exact: true });
+      await group.getByLabel("Label", { exact: true }).fill("Menu " + id);
+      await group.getByLabel("Ikon", { exact: true }).selectOption("star");
+    }
+    const accountGroup = adminPage.getByRole("group", { name: "account", exact: true });
+    for (let i = 0; i < 3; i++) await accountGroup.getByRole("button", { name: "Naik", exact: true }).click();
+    await adminPage.getByRole("button", { name: "Simpan Draft", exact: true }).click();
+    await expect(adminPage.getByRole("status").filter({ hasText: "Draft tersimpan." })).toBeVisible();
+    adminPage.once("dialog", dialog => dialog.accept());
+    await adminPage.getByRole("button", { name: "Terbitkan", exact: true }).click();
+    await expect(adminPage.getByRole("status").filter({ hasText: "Tampilan published diperbarui." })).toBeVisible();
     async function publishAppearance(nextConfig) {
       const current=(await (await admin.request.get(after+"/api/v1/admin/store-appearance")).json()).data;
       const saved=await admin.request.post(after+"/api/v1/admin/store-appearance",{headers:{Origin:after},data:{kind:"save",draftVersion:current.draftVersion,publishedVersion:current.publishedVersion,config:nextConfig}});
@@ -334,22 +349,22 @@ try {
       const result=await admin.request.post(after+"/api/v1/admin/store-appearance",{headers:{Origin:after},data:{kind:"publish",draftVersion:versions.draftVersion,publishedVersion:versions.publishedVersion}});
       assert.ok(result.ok(),await result.text());
     }
-    await publishAppearance(savedConfig);
     await navigate(adminPage,after,"/");
     await adminPage.setViewportSize({width:390,height:844});
     const configuredNav=adminPage.getByTestId("bottom-nav");
     await expect(configuredNav).toHaveCount(1);
     await expect(configuredNav).toHaveAttribute("data-style","bar");
     await expect(configuredNav.locator("a").first()).toHaveAccessibleName("Menu account");
+    await expect(configuredNav.locator("a svg.lucide-star")).toHaveCount(4);
     await expect(adminPage.getByRole("heading",{name:"New Arrival Premium Denim"})).toBeVisible();
     await adminPage.waitForLoadState("networkidle",{timeout:12000}).catch(()=>{});
     await capture(adminPage,"after-decoration-config-390");
     await publishAppearance(config);
-    results.push("Dekorasi publish API updates native bar, order, labels, icons and single instance");
+    results.push("Dekorasi editor controls save/publish native bar, order, labels, icons and single instance");
     await admin.close();
     results.push("Editor admin menampilkan voucher ongkir otomatis");
     }
-    try {
+    if (process.env.STREET_ENGINE !== "chromium") try {
       const safari = await webkit.launch();
       browsers.push(safari);
       await audit(after, "webkit", safari, user, product);
@@ -358,6 +373,7 @@ try {
       throw error;
     }
   }
+  assert.deepEqual(runtimeErrors, [], "No uncaught runtime errors in storefront browser checks");
 } finally {
   writeFileSync(resolve(evidence, "..", "browser-results" + (process.env.STREET_ENGINE ? "-" + process.env.STREET_ENGINE : process.env.STREET_ONLY ? "-" + process.env.STREET_ONLY : "") + ".json"), JSON.stringify(results, null, 2));
   for (const browser of browsers) await browser.close();

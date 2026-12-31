@@ -649,7 +649,7 @@
 @media (hover:hover) and (pointer:fine) {
   .dark-jeans .dj-menu-drawer nav a:hover {background:rgb(255 255 255 / .07);}
 }
-@media (max-width:767px) {
+@media (max-width:1023px) {
   .dark-jeans .dj-shell:has(>[data-testid="bottom-nav"]) {padding-bottom:calc(90px + env(safe-area-inset-bottom));}
   .dark-jeans [data-testid="bottom-nav"] {max-width:calc(100% - 16px);}
   .dark-jeans [data-testid="bottom-nav"] a {transition:background-color 150ms ease,color 150ms ease;}

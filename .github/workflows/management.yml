@@ -29,6 +29,14 @@ jobs:
           POSTGRES_DB: hubify_promotions_test
         ports: ['5557:5432']
         options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 12
+      storefront-postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable-storefront-only
+          POSTGRES_DB: street_id_browser_test
+        ports: ['5576:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 12
     env:
       DATABASE_URL: postgresql://postgres:disposable-management-only@127.0.0.1:5432/management_v130_test
       DIRECT_URL: postgresql://postgres:disposable-management-only@127.0.0.1:5432/management_v130_test
@@ -123,6 +131,17 @@ jobs:
             node tests/streetstore-qris-browser.mjs
             node tests/guest-refund-browser.mjs
           fi
+      - name: Street.id storefront and Decoration editor in Chromium and WebKit
+        env:
+          DATABASE_URL: postgresql://postgres:disposable-storefront-only@127.0.0.1:5576/street_id_browser_test
+          DIRECT_URL: postgresql://postgres:disposable-storefront-only@127.0.0.1:5576/street_id_browser_test
+          STREET_ONLY: after
+        run: |
+          cd app
+          npm run db:migrate
+          node node_modules/playwright/cli.js install --with-deps chromium webkit
+          cd ..
+          node tests/street-id-storefront-browser.mjs
       - name: Fixed PDF and barcode evidence
         run: |
           node tests/awb-evidence.mjs
@@ -136,6 +155,7 @@ jobs:
             management-evidence/
             output/guest-refund-browser/
             output/streetstore27-release-plan.json
+            output/street-id-local/
             promotion-evidence/release-upgrade/result.json
             promotion-evidence/release-upgrade-legacy/result.json
             promotion-evidence/executor-rehearsal/result.json
