@@ -85,6 +85,7 @@ async function contextFor(browser) {
 }
 
 async function capture(page, name) {
+  navigationDiagnostics.push({ event: "capture", at: new Date().toISOString(), stage: name, activePath: new URL(page.url()).pathname });
   const viewport = page.viewportSize();
   if (name.includes("-checkout-")) {
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -100,6 +101,7 @@ async function capture(page, name) {
 }
 
 async function navigate(page, origin, pathname) {
+  navigationDiagnostics.push({ event: "navigate_start", at: new Date().toISOString(), targetPath: new URL(pathname, origin).pathname, activePath: page.url() === "about:blank" ? "about:blank" : new URL(page.url()).pathname });
   // The editor keeps a live preview active; its controls provide readiness.
   // Storefront pages must finish loading before a subsequent full navigation.
   const waitUntil = pathname.startsWith("/admin/") ? "domcontentloaded" : "networkidle";
@@ -111,21 +113,31 @@ async function audit(origin, label, browser, user, product) {
   const updated = label !== "before";
   const context = await contextFor(browser);
   const page = await context.newPage();
+  const record = (event, detail = {}) => navigationDiagnostics.push({
+    label, at: new Date().toISOString(), event, activePath: new URL(page.url() === "about:blank" ? origin : page.url()).pathname, ...detail,
+  });
   page.on("pageerror", error => {
+    record("page_error", { message: error.message, stack: error.stack });
     const diagnostic = label + " page error: " + (error.stack || error.message);
     results.push(diagnostic);
     runtimeErrors.push(diagnostic);
   });
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (url.origin === origin && ["script", "fetch", "document"].includes(request.resourceType()))
+      record("request", { path: url.pathname, type: request.resourceType() });
+  });
+  page.on("response", response => {
+    const url = new URL(response.url());
+    if (url.origin === origin && ["script", "fetch", "document"].includes(response.request().resourceType()))
+      record("response", { path: url.pathname, status: response.status() });
+  });
   page.on("requestfailed", request => {
     const url = new URL(request.url());
-    if (url.origin === origin && url.pathname.startsWith("/_next/static/")) {
-      navigationDiagnostics.push({label, event: "static_request_failed", path: url.pathname, error: request.failure()?.errorText});
-    }
+    if (url.origin === origin) record("request_failed", { path: url.pathname, type: request.resourceType(), error: request.failure()?.errorText });
   });
   page.on("framenavigated", frame => {
-    if (frame === page.mainFrame() && frame.url().startsWith(origin)) {
-      navigationDiagnostics.push({label, event: "main_frame_navigated", path: new URL(frame.url()).pathname});
-    }
+    if (frame === page.mainFrame() && frame.url().startsWith(origin)) record("main_frame_navigated", { path: new URL(frame.url()).pathname });
   });
   await navigate(page, origin, "/");
   await expect(page.locator(".store-mobile-header")).toBeVisible();
