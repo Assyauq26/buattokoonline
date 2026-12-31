@@ -99,7 +99,7 @@ async function capture(page, name) {
 }
 
 async function navigate(page, origin, pathname) {
-  const response = await page.goto(origin + pathname, { waitUntil: "domcontentloaded", timeout: 150000 });
+  const response = await page.goto(origin + pathname, { waitUntil: "networkidle", timeout: 150000 });
   assert.ok(response?.ok(), pathname + " HTTP " + response?.status());
 }
 
@@ -147,7 +147,7 @@ async function audit(origin, label, browser, user, product) {
     await page.locator(".store-mobile-header").getByRole("link", { name: "Wishlist", exact: true }).click();
     await expect(page.getByText("Wishlist masih kosong")).toBeVisible();
 
-    await page.goBack({ waitUntil: "domcontentloaded" });
+    await page.goBack({ waitUntil: "networkidle" });
     await expect(nav.getByRole("link", { name: "Beranda" })).toHaveAttribute("aria-current", "page");
     await page.waitForLoadState("networkidle", { timeout: 12000 }).catch(() => {});
     await Promise.all([
