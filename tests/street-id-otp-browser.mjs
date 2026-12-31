@@ -109,13 +109,13 @@ try {
     await dialog.getByRole('button',{name:'Konfirmasi OTP'}).click();
     const result=await verified;
     assert.equal(result.status(),200);
-    const data=await result.json();
-    assert.equal(data.data.state,'completed');
     await expect(page).toHaveURL(/\/checkout\/payment\/[a-zA-Z0-9_-]+$/);
     await expect(page.getByTestId('payment-amount')).toBeVisible();
     const orders=await db.order.findMany({where:{userId:user.id},include:{payment:true}});
     assert.equal(orders.length,1);
     const order=orders[0];
+    const operation=await db.storeVerification.findFirstOrThrow({where:{userId:user.id,purpose:'checkout'}});
+    assert.equal(operation.state,'completed');
     assert.equal(await db.payment.count({where:{orderId:order.id}}),1);
     assert.equal(order.shippingDiscount,0); // manual rate is ineligible for official J&T voucher
     assert.equal(order.shippingCost,10000);
