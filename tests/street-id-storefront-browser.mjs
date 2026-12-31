@@ -253,7 +253,12 @@ async function audit(origin, label, browser, user, product) {
       await page.setViewportSize({ width, height: 820 });
       await navigate(page, origin, "/");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "home overflow " + width);
-      if (width < 1024) await expect(page.getByTestId("bottom-nav")).toBeVisible();
+      if (width < 1024) {
+        await expect(page.getByTestId("bottom-nav")).toBeVisible();
+        assert.ok(await page.getByTestId("bottom-nav").locator("a").first().evaluate(el =>
+          getComputedStyle(el).transitionDuration.split(",").every(value => parseFloat(value) === 0)),
+        "native navigation honors reduced motion at " + width);
+      }
       else await expect(page.getByTestId("bottom-nav")).toBeHidden();
       await navigate(page, origin, "/checkout");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "checkout overflow " + width);
