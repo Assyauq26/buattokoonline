@@ -75,11 +75,12 @@ try {
   await db.commerceSetting.upsert({where:{id:1},create:{id:1,policy},update:{policy}});
   await db.bankAccount.create({data:{bankName:'Synthetic',displayName:'Synthetic',accountHolder:'Fixture',accountNumber:'0000000000'}});
   for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
+    const buyerAddress = { ...address, phone: name === 'chromium' ? '+6281234567890' : '+6281234567891' };
     const product=await db.product.create({data:{slug:randomUUID(),name:'Synthetic jeans',basePrice:30000,status:'PUBLISHED',weightGrams:500,
       variants:{create:{sku:randomUUID(),price:30000,inventory:{create:{onHand:5}}}}},include:{variants:true}});
     const user=await db.user.create({data:{email:randomUUID()+'@example.test',name:'Synthetic Buyer',passwordHash:'disabled',
       cart:{create:{items:{create:{variantId:product.variants[0].id,quantity:1}}}},
-      customer:{create:{fullName:'Synthetic Buyer',addresses:{create:address}}}}});
+      customer:{create:{fullName:'Synthetic Buyer',addresses:{create:buyerAddress}}}}});
     browser=await engine.launch();
     const context=await browser.newContext({viewport:{width:390,height:844}});
     const jwt=await new SignJWT({email:user.email,ver:0}).setProtectedHeader({alg:'HS256'})
@@ -97,6 +98,13 @@ try {
     await submit.click();
     const dialog=page.getByRole('dialog');
     const otp=dialog.getByLabel('Kode OTP checkout');
+    const actionError = page.getByTestId('checkout-error');
+    await expect(otp.or(actionError)).toBeVisible();
+    if (await actionError.isVisible()) {
+      const text = await actionError.innerText();
+      const category = /menit|kode|Terlalu/.test(text) ? 'rate_limit_or_challenge' : 'verification_start';
+      throw Error('Synthetic OTP action failed: ' + category);
+    }
     await expect(otp).toBeVisible();
     await expect(page).toHaveURL(origin+'/checkout');
     assert.equal(await db.order.count({where:{userId:user.id}}),0);
