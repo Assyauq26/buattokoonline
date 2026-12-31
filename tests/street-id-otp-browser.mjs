@@ -125,7 +125,7 @@ try {
     const inventory=await db.inventory.findUniqueOrThrow({where:{variantId:product.variants[0].id}});
     assert.equal(inventory.onHand,5);
     assert.equal(inventory.reserved,1);
-    const replay=await context.request.post(origin+'/api/v1/checkout/whatsapp',{data:{id:(await db.storeVerification.findFirstOrThrow({where:{userId:user.id,purpose:'checkout'}})).id,code:message.code}});
+    const replay=await context.request.post(origin+'/api/v1/checkout/whatsapp',{headers:{Origin:origin},data:{id:(await db.storeVerification.findFirstOrThrow({where:{userId:user.id,purpose:'checkout'}})).id,code:message.code}});
     assert.equal(replay.status(),200);
     assert.equal(await db.order.count({where:{userId:user.id}}),1);
     assert.equal(await db.payment.count({where:{orderId:order.id}}),1);
