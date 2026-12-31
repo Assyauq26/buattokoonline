@@ -14,7 +14,7 @@ import { Prisma } from "@prisma/client";
 import { HttpError } from "@/lib/response";
 import { getCartView } from "@/modules/cart/cart.service";
 import { reserveStock } from "@/modules/inventory/inventory.service";
-import { computeDiscount } from "@/modules/promotions/coupon.service";
+import { checkoutDiscounts } from "@/modules/promotions/coupon.service";
 import { getPaymentProvider } from "@/infrastructure/payments";
 import { approvedRevision, readShippingSettings } from "@/modules/shipping/shipping-settings.service";
 import { flatShippingRate } from "@/modules/shipping/shipping-settings-input";
@@ -106,13 +106,14 @@ export async function previewCheckout(
   const selected = input.shipping ? shipping?.rates.find(r => r.courier === input.shipping!.courier && r.service === input.shipping!.service) : null;
   if (input.shipping && !selected) throw new HttpError("Layanan pengiriman belum tersedia untuk alamat ini.", 422);
   const accepted = selected ? verifyShippingQuote(input.shipping?.quoteToken, shipping!.fingerprint, selected) : null;
-  const shippingCost = selected?.cost ?? 0;
-  const { discount, code, reason } = await computeDiscount(input.couponCode, cart.subtotal, prisma, userId);
+  const { discount, code, reason, shippingDiscount } = await checkoutDiscounts(input.couponCode, cart.subtotal, selected, prisma, userId);
+  const shippingCost = (selected?.cost ?? 0) - shippingDiscount;
   const total = cart.subtotal + shippingCost - discount;
   return {
     lines: cart.lines,
     subtotal: cart.subtotal,
     shippingCost,
+    shippingDiscount,
     discount,
     couponCode: code,
     couponReason: reason ?? null,
@@ -226,7 +227,6 @@ export async function createOrder(
   if (!selectedRate) throw new HttpError("Layanan pengiriman belum tersedia untuk alamat ini.", 422);
   verifyShippingQuote(input.shipping.quoteToken, quotedShipping.fingerprint, selectedRate);
   if (!acceptedQuote?.success) throw new HttpError("Konfirmasi total dan ongkir diperlukan.", 409);
-  const shippingCost = selectedRate.cost;
 
   const expiresAt = isCod ? null : new Date(Date.now() + (isMidtrans ? MIDTRANS_WINDOW_MS : gopay ? CHECKOUT_WINDOW_MS : 24 * 60 * 60 * 1000));
 
@@ -282,15 +282,17 @@ export async function createOrder(
     const lockedBank = await tx.bankAccount.findFirst({ where: { id: bank.id, isActive: true, deletedAt: null } });
     if (!lockedBank) throw new HttpError("Rekening bank tidak valid", 409);
     }
-    // Serializes redemptions for capped coupons across concurrent checkout transactions.
-    if (input.couponCode) await tx.$queryRaw(Prisma.sql`SELECT "id" FROM "Coupon" WHERE "code" = ${input.couponCode.toUpperCase()} FOR UPDATE`);
-    const { discount, code } = await computeDiscount(input.couponCode, current.subtotal, tx, userId);
+    const { discount, code, shippingDiscount, shippingCode } = await checkoutDiscounts(
+      input.couponCode, current.subtotal, selectedRate, tx, userId, true,
+    );
+    const shippingCost = selectedRate.cost - shippingDiscount;
     const total = current.subtotal + shippingCost - discount;
     // Compare against the buyer-visible preview while holding the coupon lock
     // inside the same transaction that creates the order and reserves inventory.
     if (acceptedQuote?.success && (
       acceptedQuote.data.subtotal !== current.subtotal ||
       acceptedQuote.data.shippingCost !== shippingCost ||
+      (acceptedQuote.data.shippingDiscount ?? 0) !== shippingDiscount ||
       acceptedQuote.data.discount !== discount ||
       acceptedQuote.data.total !== total
     )) throw new HttpError("Harga, ongkir, atau kupon berubah. Muat ulang checkout dan konfirmasi ulang total pesanan.", 409);
@@ -306,9 +308,10 @@ export async function createOrder(
         paymentStatus: "PENDING_PAYMENT",
         subtotal: current.subtotal,
         shippingCost,
+        shippingDiscount,
         discount,
         total: payableTotal,
-        couponCode: code,
+        couponCode: code || shippingCode,
         note: input.note,
         expiresAt,
         items: {

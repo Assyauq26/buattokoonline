@@ -3,7 +3,8 @@ import { FashionSearch } from "@/components/fashion/search";
 import Link from "next/link";
 import { Heart } from "lucide-react";
 import { getCurrentUserBasic } from "@/lib/auth/session";
-import { getWishlistView } from "@/modules/wishlist/wishlist.service";
+import { readGuestWishlist } from "@/modules/wishlist/guest-wishlist";
+import { getGuestWishlistView, getWishlistView } from "@/modules/wishlist/wishlist.service";
 import { ProductCard, toCardData } from "@/components/storefront/product-card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
@@ -13,19 +14,9 @@ export const metadata = { title: "Wishlist" };
 
 export default async function WishlistPage({ searchParams }: {searchParams: Promise<{q?:string}>}) {
   const user = await getCurrentUserBasic();
-  if (!user) {
-    return (
-      <EmptyState
-        icon={<Heart size={40} />}
-        title="Masuk untuk melihat wishlist"
-        description="Simpan produk yang kamu suka untuk dibeli nanti."
-        action={<Button asChild><Link href="/login?redirectTo=/wishlist">Masuk</Link></Button>}
-      />
-    );
-  }
   const fashion=(await getPublishedAppearance()).config.themeId==="immersive-fashion";
   const q=(await searchParams).q?.trim().slice(0,160) ?? "";
-  const items = await getWishlistView(user.id);
+  const items = user ? await getWishlistView(user.id) : await getGuestWishlistView(await readGuestWishlist());
 
   return (
     <div className="space-y-6">

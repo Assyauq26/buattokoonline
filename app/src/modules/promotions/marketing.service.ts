@@ -7,6 +7,7 @@ import {
   couponReservationWhere,
   NON_CONSUMING_COUPON_ORDER_STATUSES,
 } from "./coupon.service";
+import { AUTOMATIC_JNT_VOUCHER_ID } from "./shared-voucher";
 import { voucherInputSchema } from "./marketing.validation";
 import {
   promotionListQuery,
@@ -112,6 +113,8 @@ export async function saveVoucher(
   const parsed = voucherInputSchema.safeParse(value);
   if (!parsed.success) throw new HttpError(parsed.error.issues[0].message, 422);
   const input = parsed.data;
+  if (id === AUTOMATIC_JNT_VOUCHER_ID && input.discountType !== "PERCENT")
+    throw new HttpError("Promo ongkir otomatis menggunakan persentase.", 422);
   const payload = {
     code: input.code,
     discountType: input.discountType,

@@ -42,6 +42,8 @@ export async function LegalDocument({
       <div className="legal-sections">
         {sections.map(([heading, text], i) => (
           <section key={heading} id={`bagian-${i + 1}`}>
+            {heading === "Pengiriman, ongkir, dan estimasi" && <span id="pengiriman" />}
+            {heading === "Retur dan pengembalian dana" && <span id="retur" />}
             <h2>
               {i + 1}. {heading}
             </h2>

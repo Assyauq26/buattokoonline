@@ -16,6 +16,7 @@ const rupiah = z.number().int().nonnegative().max(2_147_483_647);
 export const checkoutQuoteSchema = z.object({
   subtotal: rupiah,
   shippingCost: rupiah,
+  shippingDiscount: rupiah.optional(),
   discount: rupiah,
   total: rupiah,
 }).strict().refine(

@@ -3,6 +3,8 @@ export interface ShippingRate {
   courier: string;
   service: string;
   cost: number;
+  /** Set only by an adapter with evidence for this tariff basis. Absent means unknown. */
+  tariffBasis?: "normal" | "contract_net" | "unknown";
   etd?: string;
   mode?: "manual" | "official";
   reference?: string;

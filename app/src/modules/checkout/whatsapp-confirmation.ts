@@ -24,22 +24,23 @@ const payload = (value: Prisma.JsonValue | null): Saved => {
 };
 async function currentQuote(userId: string, input: Input) {
   const { previewCheckout } = await import("./checkout.service");
-  const preview = await previewCheckout(userId, { ...input, address: input.address });
+  const preview = await previewCheckout(userId, { ...input, shipping: undefined });
   const rate = preview.shippingRates.find(r => r.courier === input.shipping.courier && r.service === input.shipping.service && r.cost === input.shipping.cost);
   if (!rate) throw new HttpError("Layanan atau ongkir berubah. Kembali ke checkout dan konfirmasi kembali.", 409);
   const fresh = { ...input, shipping: { ...input.shipping, quoteToken: rate.quoteToken } };
   const final = await previewCheckout(userId, { ...fresh, address: fresh.address });
   if (!final.shippingValid || checkoutSignature(final.lines) !== checkoutSignature(input.expectedLines || []) ||
-      !input.expectedQuote || (["subtotal","shippingCost","discount","total"] as const).some(k =>
-        final[k] !== input.expectedQuote![k]))
+      !input.expectedQuote || (["subtotal","shippingCost","shippingDiscount","discount","total"] as const).some(k =>
+        (final[k] ?? 0) !== (input.expectedQuote![k] ?? 0)))
     throw new HttpError("Harga, stok, atau total berubah. Kembali ke checkout dan konfirmasi kembali.", 409);
   return fresh;
 }
-export async function startCheckoutConfirmation(input: Input, method: VerificationMethod = "message") {
+export async function startCheckoutConfirmation(input: Input, requestedMethod?: VerificationMethod) {
   requireWaOperations();
   const actor = await requireCommerceActor();
   const policy = await readCommercePolicy();
   assertOrderPolicy(policy, actor.id, input.paymentMethod || "manual");
+  const method = requestedMethod ?? (policy.checkout === "message" ? "message" : "otp");
   assertVerificationMethod(policy, "checkout", method);
   if (method === "otp") await requireCommerceCapabilities();
   const id = z.string().uuid().parse(input.requestId);
@@ -83,6 +84,26 @@ export async function readCheckoutConfirmation(id: string) {
   return { state: "pending" as const, method: saved.method || "message", orderNumber: saved.orderNumber, phone: row.phone, message: saved.message,
     whatsappUrl: saved.whatsappUrl, expiresAt: row.expiresAt.toISOString(), row, proof, saved };
 }
+export async function cancelCheckoutConfirmation(id: string) {
+  const actor = await requireCommerceActor();
+  const row = await prisma.storeVerification.findFirst({
+    where: { id, userId: actor.id, purpose: "checkout" },
+    select: { expiresAt: true },
+  });
+  if (!row) throw invalidOperation();
+  const operation = row.expiresAt > new Date() ? await readOperation("checkout", id) : null;
+  const cancelled = await prisma.storeVerification.updateMany({
+    where: { id, userId: actor.id, purpose: "checkout", state: { in: ["pending", "exchanging", "verified", "failed"] } },
+    data: { state: "failed" },
+  });
+  if (!cancelled.count)
+    throw new HttpError("Konfirmasi sedang diproses. Coba periksa status terlebih dahulu.", 409);
+  if (operation?.row.centralId) {
+    // The local transition prevents order creation even when the relay is unreachable.
+    await whatsappRelay("auth/cancel", { id: operation.row.centralId, browserProof: operation.proof }).catch(() => {});
+  }
+}
+
 export async function confirmCheckoutStatus(id: string, code?: string) {
   await enforceAuthRateLimit("waRegisterStatus", "checkout-status:" + id);
   const result = await readCheckoutConfirmation(id);
@@ -111,10 +132,16 @@ export async function confirmCheckoutStatus(id: string, code?: string) {
     try {
       const verified = await exchangeOperation(row, proof, method === "otp" ? code : undefined);
       if (verified.reference !== saved.orderNumber) throw invalidOperation();
-      await prisma.storeVerification.update({ where: { id }, data: { state: "verified" } });
+      const updated = await prisma.storeVerification.updateMany({
+        where: { id, state: "exchanging", expiresAt: { gt: new Date() } }, data: { state: "verified" },
+      });
+      if (!updated.count) throw invalidOperation();
     } catch (error) {
-      const retry = method === "otp" && error instanceof HttpError && error.message === "Kode salah, sudah digunakan, atau kedaluwarsa.";
-      await prisma.storeVerification.update({ where: { id }, data: { state: retry ? "pending" : "failed" } }); throw error;
+      const retry = method === "otp" && error instanceof HttpError && (error.status === 429 || error.message === "Kode salah, sudah digunakan, atau kedaluwarsa.");
+      await prisma.storeVerification.updateMany({
+        where: { id, state: "exchanging" }, data: { state: retry ? "pending" : "failed" },
+      });
+      throw error;
     }
   } else if (row.state !== "verified" && row.state !== "completing") return { state: "processing" };
   if (row.state === "completing") {

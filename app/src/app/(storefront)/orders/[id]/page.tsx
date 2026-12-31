@@ -240,8 +240,12 @@ export default async function OrderDetailPage({
             <span className="text-ink-soft">Subtotal</span>
             <span>{formatIDR(order.subtotal)}</span>
           </div>
+          {order.shippingDiscount > 0 && <>
+            <div className="flex justify-between"><span>Ongkir normal</span><span>{formatIDR(order.shippingCost + order.shippingDiscount)}</span></div>
+            <div className="flex justify-between"><span>Promo ongkir</span><span>−{formatIDR(order.shippingDiscount)}</span></div>
+          </>}
           <div className="flex justify-between">
-            <span className="text-ink-soft">Ongkir</span>
+            <span className="text-ink-soft">{order.shippingDiscount > 0 ? "Ongkir akhir" : "Ongkir"}</span>
             <span>{formatIDR(order.shippingCost)}</span>
           </div>
           {order.discount > 0 && (

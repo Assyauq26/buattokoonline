@@ -87,7 +87,6 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
       </section>
       <CheckoutClient
         codEnabled={policy.codEnabled}
-        checkoutVerification={policy.checkout}
         requireWhatsApp={waOperationsEnabled()}
         key={intent || "cart"}
         selectedIds={selectedIds}

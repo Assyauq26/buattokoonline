@@ -1,3 +1,5 @@
+export const AUTOMATIC_JNT_VOUCHER_ID = "automatic-jnt-shipping";
+
 export const SHARED_VOUCHER_KEY = "store:shared-voucher:v1";
 export const VOUCHER_CODE_PATTERN = /^[A-Z0-9][A-Z0-9_-]{2,31}$/;
 export const VOUCHER_ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
