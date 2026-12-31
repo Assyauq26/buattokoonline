@@ -21,6 +21,7 @@ const secret = randomBytes(48);
 const db = new PrismaClient();
 const results = [];
 const runtimeErrors = [];
+const navigationDiagnostics = [];
 const servers = [];
 const browsers = [];
 const artwork = name => readFileSync("app/public/themes/dark-jeans/" + name + ".jpg");
@@ -115,6 +116,17 @@ async function audit(origin, label, browser, user, product) {
     results.push(diagnostic);
     runtimeErrors.push(diagnostic);
   });
+  page.on("requestfailed", request => {
+    const url = new URL(request.url());
+    if (url.origin === origin && url.pathname.startsWith("/_next/static/")) {
+      navigationDiagnostics.push({label, event: "static_request_failed", path: url.pathname, error: request.failure()?.errorText});
+    }
+  });
+  page.on("framenavigated", frame => {
+    if (frame === page.mainFrame() && frame.url().startsWith(origin)) {
+      navigationDiagnostics.push({label, event: "main_frame_navigated", path: new URL(frame.url()).pathname});
+    }
+  });
   await navigate(page, origin, "/");
   await expect(page.locator(".store-mobile-header")).toBeVisible();
   await capture(page, label + "-home-390");
@@ -158,10 +170,21 @@ async function audit(origin, label, browser, user, product) {
       nav.getByRole("link", { name: "Katalog" }).click(),
     ]);
     await expect(nav.getByRole("link", { name: "Katalog" })).toHaveAttribute("aria-current", "page");
-    await navigate(page, origin, "/shop?q=" + encodeURIComponent(product.name));
-    await page.waitForLoadState("networkidle", { timeout: 12000 }).catch(() => {});
+    await expect(page.getByRole("heading", { name: "Semua Produk", exact: true })).toBeVisible();
+    await expect(page.getByTestId("navigation-pending")).toHaveCount(0);
+    // Continue through the actual search control rather than interrupting the
+    // native App Router transition with a second full-document page.goto.
     await page.getByRole("button", { name: "Cari produk", exact: true }).click();
-    await expect(page.getByPlaceholder("Cari produk di toko...")).toBeVisible();
+    const search = page.getByPlaceholder("Cari produk di toko...");
+    await expect(search).toBeVisible();
+    await search.fill(product.name);
+    await Promise.all([
+      page.waitForURL(origin + "/shop?q=" + encodeURIComponent(product.name), { timeout: 20000 }),
+      search.press("Enter"),
+    ]);
+    await expect(search).not.toBeVisible();
+    await page.getByRole("button", { name: "Cari produk", exact: true }).click();
+    await expect(search).toBeVisible();
     await page.getByRole("button", { name: "Tutup pencarian" }).click();
     const saved = page.getByTestId("wishlist-toggle-" + product.id).first();
     await saved.click();
@@ -392,6 +415,7 @@ try {
   }
   assert.deepEqual(runtimeErrors, [], "No uncaught runtime errors in storefront browser checks");
 } finally {
+  writeFileSync(resolve(evidence, "..", "navigation-diagnostics.json"), JSON.stringify(navigationDiagnostics, null, 2));
   writeFileSync(resolve(evidence, "..", "browser-results" + (process.env.STREET_ENGINE ? "-" + process.env.STREET_ENGINE : process.env.STREET_ONLY ? "-" + process.env.STREET_ONLY : "") + ".json"), JSON.stringify(results, null, 2));
   for (const browser of browsers) await browser.close();
   for (const server of servers) {
