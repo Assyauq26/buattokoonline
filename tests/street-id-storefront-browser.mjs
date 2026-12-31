@@ -150,7 +150,10 @@ async function audit(origin, label, browser, user, product) {
     await page.goBack({ waitUntil: "domcontentloaded" });
     await expect(nav.getByRole("link", { name: "Beranda" })).toHaveAttribute("aria-current", "page");
     await page.waitForLoadState("networkidle", { timeout: 12000 }).catch(() => {});
-    await nav.getByRole("link", { name: "Katalog" }).click();
+    await Promise.all([
+      page.waitForURL(origin + "/shop", { waitUntil: "networkidle", timeout: 20000 }),
+      nav.getByRole("link", { name: "Katalog" }).click(),
+    ]);
     await expect(nav.getByRole("link", { name: "Katalog" })).toHaveAttribute("aria-current", "page");
     await navigate(page, origin, "/shop?q=" + encodeURIComponent(product.name));
     await page.waitForLoadState("networkidle", { timeout: 12000 }).catch(() => {});
