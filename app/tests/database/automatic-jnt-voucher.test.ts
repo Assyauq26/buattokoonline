@@ -201,7 +201,10 @@ it("replaying the additive migration preserves a disabled 17 percent voucher", a
   try {
     await prisma.coupon.update({ where: { id: original.id }, data: { discountValue: 17, isActive: false } });
     const sql = readFileSync("prisma/migrations/20261231090000_automatic_jnt_shipping_voucher/migration.sql", "utf8");
-    for (const statement of sql.split(";").filter(s => s.trim())) await prisma.$executeRawUnsafe(statement);
+    await prisma.$transaction(async tx => {
+      for (const statement of sql.split(";").map(s => s.trim()).filter(s => s && !/^(BEGIN|COMMIT)$/i.test(s)))
+        await tx.$executeRawUnsafe(statement);
+    });
     expect(await prisma.coupon.findUniqueOrThrow({ where: { id: original.id } }))
       .toMatchObject({ discountValue: 17, isActive: false, code: original.code });
   } finally {
