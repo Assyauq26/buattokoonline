@@ -10,13 +10,16 @@ import {
 } from "@testing-library/react";
 import { it, expect, vi, afterEach } from "vitest";
 import "@testing-library/jest-dom/vitest";
+const form = vi.hoisted(() => ({ result: { ok: false } as object, cancel: vi.fn() }));
 vi.mock("react-dom", async (original) => ({
   ...(await original<object>()),
-  useFormState: () => [{ ok: false }, () => {}],
+  useFormState: () => [form.result, () => {}],
   useFormStatus: () => ({ pending: false }),
 }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/modules/checkout/checkout.actions", () => ({
   createOrderAction: vi.fn(),
+  cancelCheckoutConfirmationAction: form.cancel,
 }));
 vi.mock("@/components/storefront/region-selector-dialog", () => ({
   RegionSelectorDialog: ({ onChange, value }: any) =>
@@ -64,7 +67,8 @@ const props = {
   ],
   address,
 };
-function result(body: any, cost = 7000) {
+function result(body: any, cost = 7000, shippingDiscount = 0) {
+  const net = body.shipping ? cost - shippingDiscount : 0;
   return {
     ok: true,
     status: 200,
@@ -72,9 +76,10 @@ function result(body: any, cost = 7000) {
       success: true,
       data: {
         subtotal: 10000,
-        shippingCost: body.shipping ? cost : 0,
+        shippingCost: net,
+        shippingDiscount: body.shipping ? shippingDiscount : 0,
         discount: 0,
-        total: 10000 + (body.shipping ? cost : 0),
+        total: 10000 + net,
         shippingValid: !!body.shipping,
         quoteExpiresAt: Date.now() + 60000,
         shippingRates: [
@@ -94,6 +99,8 @@ function result(body: any, cost = 7000) {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  form.result = { ok: false };
+  form.cancel.mockReset();
 });
 it("retains visible services and selection while totals recalculate, without duplicate reference-only requests", async () => {
   let finish!: (v: unknown) => void;
@@ -182,9 +189,44 @@ it.each([
   if(!(banks as unknown[]).length)expect(screen.queryByText('Transfer Bank Manual')).toBeNull();
   if(!midtransAvailable)expect(screen.queryByText('Midtrans')).toBeNull();
 });
-it.each(['otp','message','both'] as const)('checkout verification selector enforces the displayed %s choices',async(checkoutVerification)=>{
-  vi.stubGlobal('fetch',vi.fn(async(_u,options)=>result(JSON.parse(options.body))));
-  render(React.createElement(CheckoutClient,{...props,requireWhatsApp:true,checkoutVerification}));
-  const choices=screen.getByRole('combobox',{name:'Verifikasi WhatsApp'}).querySelectorAll('option');
-  expect([...choices].map(o=>o.value)).toEqual(checkoutVerification==='both'?['message','otp']:[checkoutVerification]);
+it("keeps the recipient WhatsApp input and leaves method selection to checkout policy", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (_url, options) => result(JSON.parse(options.body))));
+  render(React.createElement(CheckoutClient, { ...props, requireWhatsApp: true }));
+  expect(screen.queryByRole("combobox", { name: "Verifikasi WhatsApp" })).toBeNull();
+  expect(screen.getByRole("textbox", { name: "Nomor WhatsApp Anda" })).toBeVisible();
+  expect(screen.getByTestId("place-order-btn")).toHaveTextContent("Lanjut");
+});
+
+
+it("shows OTP after starting verification and retains the address when the dialog is cancelled", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (_url, options) => result(JSON.parse(options.body))));
+  form.cancel.mockResolvedValue({ ok: true });
+  const view = render(React.createElement(CheckoutClient, { ...props, requireWhatsApp: true }));
+  const street = screen.getByTestId("input-line");
+  fireEvent.change(street, { target: { value: "Jalan yang baru diedit untuk pengiriman" } });
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  form.result = { ok: true, data: {
+    verificationId: "checkout-test",
+    verification: { state: "pending", method: "otp", phone: address.phone,
+      expiresAt: new Date(Date.now() + 180000).toISOString() },
+  } };
+  view.rerender(React.createElement(CheckoutClient, { ...props, requireWhatsApp: true }));
+  expect(await screen.findByRole("dialog", { name: "Konfirmasi WhatsApp" })).toBeVisible();
+  expect(screen.getByRole("textbox", { name: "Kode OTP checkout" })).toHaveAttribute("autocomplete", "one-time-code");
+  fireEvent.click(screen.getByRole("button", { name: "Kembali ke checkout" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(form.cancel).toHaveBeenCalledWith("checkout-test");
+  expect(street).toHaveValue("Jalan yang baru diedit untuk pengiriman");
+});
+
+
+it("shows the normal J&T rate, automatic reduction, net shipping and server total together", async () => {
+  vi.stubGlobal("fetch", vi.fn(async (_url, options) => result(JSON.parse(options.body), 10000, 3000)));
+  render(React.createElement(CheckoutClient, props));
+  fireEvent.click((await screen.findByTestId("ship-option-0")).querySelector("input")!);
+  expect(await screen.findByTestId("checkout-shipping-discount")).toHaveTextContent("Rp 3.000");
+  expect(screen.getByText("Ongkir akhir").parentElement).toHaveTextContent("Rp 7.000");
+  expect(screen.getByTestId("checkout-total")).toHaveTextContent("Rp 17.000");
+  expect(screen.getByTestId("checkout-sticky-total")).toHaveTextContent("Rp 17.000");
 });

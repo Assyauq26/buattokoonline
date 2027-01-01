@@ -1,3 +1,5 @@
+import { readGuestWishlist } from "@/modules/wishlist/guest-wishlist";
+import { WishlistSessionProvider } from "@/components/storefront/wishlist-session";
 import { FashionShell } from "@/components/fashion/shell";
 import "@/components/fashion/fashion.css";
 import { DarkJeansShell } from "@/components/dark-jeans/shell";
@@ -32,16 +34,17 @@ export default async function StorefrontLayout({
   // one request-scoped database lookup instead of user query + cart query.
   const [user, appearance,campaign] = await Promise.all([getStorefrontUserContext(), getPublishedAppearance(),publicCampaign()]);
   const theme = appearance.config;
+  const guestWishlist = await readGuestWishlist();
   const guest = !user && waOperationsEnabled() ? await getCommerceActor() : null;
   const count = user?.cartCount ?? (guest ? await getCartCount(guest.id) : 0);
 
-  if (theme.themeId === "immersive-fashion") return <AppearanceProvider config={theme}><CartInteractionProvider><div className="storefront-root fashion" data-theme-active="true" style={themeStyle(theme)}><PublishedVersionSync version={appearance.version}/><CampaignSync initial={campaign}/>{user && <RegistrationOtpCleanup/>}<FashionShell count={count} signedIn={!!user}>{children}</FashionShell></div></CartInteractionProvider></AppearanceProvider>;
+  if (theme.themeId === "immersive-fashion") return <AppearanceProvider config={theme}><CartInteractionProvider><WishlistSessionProvider key={user?.id ?? "guest"} signedIn={!!user} guestIds={guestWishlist}><div className="storefront-root fashion" data-theme-active="true" style={themeStyle(theme)}><PublishedVersionSync version={appearance.version}/><CampaignSync initial={campaign}/>{user && <RegistrationOtpCleanup/>}<FashionShell count={count} signedIn={!!user}>{children}</FashionShell></div></WishlistSessionProvider></CartInteractionProvider></AppearanceProvider>;
 
-  if (theme.themeId === "dark-jeans") return <AppearanceProvider config={theme}><CartInteractionProvider><div className="storefront-root dark-jeans" data-theme-active="true" style={themeStyle(theme)}><PublishedVersionSync version={appearance.version}/><CampaignSync initial={campaign}/>{user && <RegistrationOtpCleanup/>}<DarkJeansShell count={count} signedIn={!!user}>{children}</DarkJeansShell></div></CartInteractionProvider></AppearanceProvider>;
+  if (theme.themeId === "dark-jeans") return <AppearanceProvider config={theme}><CartInteractionProvider><WishlistSessionProvider key={user?.id ?? "guest"} signedIn={!!user} guestIds={guestWishlist}><div className="storefront-root dark-jeans" data-theme-active="true" style={themeStyle(theme)}><PublishedVersionSync version={appearance.version}/><CampaignSync initial={campaign}/>{user && <RegistrationOtpCleanup/>}<DarkJeansShell count={count} signedIn={!!user}>{children}</DarkJeansShell></div></WishlistSessionProvider></CartInteractionProvider></AppearanceProvider>;
 
   return (
     <AppearanceProvider config={theme}>
-    <CartInteractionProvider>
+    <CartInteractionProvider><WishlistSessionProvider key={user?.id ?? "guest"} signedIn={!!user} guestIds={guestWishlist}>
     <CampaignSync initial={campaign}/>
     <div style={themeStyle(theme)} data-theme-active={!isLegacy(theme)} data-gradient-highlight-card={theme.gradients.highlightCard.enabled} className="storefront-root min-h-screen bg-white pb-24 md:pb-0">
       <PublishedVersionSync version={appearance.version} />
@@ -77,7 +80,7 @@ export default async function StorefrontLayout({
 
       <BottomNav cartCount={count} />
     </div>
-    </CartInteractionProvider>
+    </WishlistSessionProvider></CartInteractionProvider>
     </AppearanceProvider>
   );
 }

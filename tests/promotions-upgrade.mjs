@@ -208,30 +208,22 @@ async function seed(db) {
     "CANCELLED",
     "EXPIRED",
   ].entries()) {
-    await db.order.create({
-      data: {
-        orderNumber: "SYN-" + suffix + "-" + i,
-        userId: user.id,
-        status,
-        paymentStatus: status === "PAID" ? "PAID" : "PENDING_PAYMENT",
-        subtotal: 40000,
-        discount: 4000,
-        total: 36000,
-        couponCode: "UPGRADE_" + suffix.toUpperCase(),
-        expiresAt: new Date(now + 3600000),
-        items: {
-          create: {
-            variantId: p.variants[0].id,
-            productName: "Snapshot unchanged",
-            variantLabel: "Sage / M",
-            quantity: 1,
-            unitPrice: 40000,
-            lineTotal: 40000,
-          },
-        },
-      },
-      select: { id: true },
-    });
+    // This database intentionally has the published v1.7.4 schema. A current
+    // generated client inserts newer defaulted fields even with select:{id:true}.
+    // Bind only historical columns; never add candidate columns to the baseline.
+    const orderId = randomUUID();
+    await db.$executeRaw`
+      INSERT INTO "Order" ("id", "orderNumber", "userId", "status", "paymentStatus",
+        "subtotal", "discount", "total", "couponCode", "expiresAt", "createdAt", "updatedAt")
+      VALUES (${orderId}, ${"SYN-" + suffix + "-" + i}, ${user.id}, ${status}::"OrderStatus",
+        ${status === "PAID" ? "PAID" : "PENDING_PAYMENT"}::"PaymentStatus", 40000, 4000, 36000,
+        ${"UPGRADE_" + suffix.toUpperCase()}, ${new Date(now + 3600000)}, NOW(), NOW())
+    `;
+    await db.$executeRaw`
+      INSERT INTO "OrderItem" ("id", "orderId", "variantId", "productName", "variantLabel",
+        "quantity", "unitPrice", "lineTotal")
+      VALUES (${randomUUID()}, ${orderId}, ${p.variants[0].id}, 'Snapshot unchanged', 'Sage / M', 1, 40000, 40000)
+    `;
   }
   return p;
 }

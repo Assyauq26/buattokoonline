@@ -27,14 +27,14 @@ export type SelectedLocation = LocationCodes & {
   province: string; city: string; district: string; village: string;
   regionSource: string; regionUpdatedAt: string;
 };
-const contactSchema = z.object({
+export const checkoutContactSchema = z.object({
   recipientName: z.string().trim().min(2).max(100),
   phone: z.string().trim().max(25).refine(value => /^\+?\d[\d\s()-]+$/.test(value) && value.replace(/\D/g, "").length >= 8 && value.replace(/\D/g, "").length <= 15, "Masukkan nomor HP yang valid."),
   line: z.string().trim().min(4).max(1000),
   // Names submitted by the client are ignored; canonical names come from the provider.
   city: z.string().max(150).optional(), province: z.string().max(150).optional(),
 });
-export const addressSchema = z.union([locationSchema.extend(contactSchema.shape), jntLocationSchema.extend({ ...contactSchema.shape, village: z.string().trim().min(1).max(150) })]);
+export const addressSchema = z.union([locationSchema.extend(checkoutContactSchema.shape), jntLocationSchema.extend({ ...checkoutContactSchema.shape, village: z.string().trim().min(1).max(150) })]);
 export function assertRegionParent(level: RegionLevel, parent: string) {
   const patterns = { provinces: /^$/, regencies: /^\d{2}$/, districts: /^\d{2}\.\d{2}$/, villages: /^\d{2}\.\d{2}\.\d{2}$/ };
   if (!patterns[level].test(parent)) throw new Error("Kode induk wilayah tidak valid");

@@ -1,0 +1,76 @@
+name: Street.id focused OTP browser
+on:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  otp-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: isolated-otp-fixture-only
+          POSTGRES_DB: street_otp_browser_test
+        ports: ['5576:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:isolated-otp-fixture-only@127.0.0.1:5576/street_otp_browser_test
+      DIRECT_URL: postgresql://postgres:isolated-otp-fixture-only@127.0.0.1:5576/street_otp_browser_test
+      APP_ORIGIN: https://127.0.0.1:3443
+      STORE_WHATSAPP_TENANT_ID: 11111111-1111-4111-8111-111111111111
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: echo "STREET_NODE24=$(command -v node)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: echo "STREET_NODE22=$(command -v node)" >> "$GITHUB_ENV"
+      - name: Install locked dependencies
+        working-directory: app
+        run: npm ci
+      - name: Prepare isolated TLS and token
+        run: |
+          tls="$RUNNER_TEMP/street-otp-tls"
+          mkdir -m 700 "$tls"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$tls/ca.key" -out "$tls/ca.crt" -days 1 -subj "/CN=Street OTP test root"
+          openssl req -newkey rsa:2048 -nodes -keyout "$tls/server.key" -out "$tls/server.csr" -subj "/CN=localhost"
+          printf 'subjectAltName=IP:127.0.0.1,DNS:localhost\nextendedKeyUsage=serverAuth\n' > "$tls/extensions"
+          openssl x509 -req -in "$tls/server.csr" -CA "$tls/ca.crt" -CAkey "$tls/ca.key" -CAcreateserial -out "$tls/server.crt" -days 1 -extfile "$tls/extensions"
+          chmod 600 "$tls/"*.key
+          sudo cp "$tls/ca.crt" /usr/local/share/ca-certificates/street-otp-test.crt
+          sudo update-ca-certificates
+          sudo apt-get update -qq
+          sudo apt-get install -y libnss3-tools
+          mkdir -p "$HOME/.pki/nssdb"
+          certutil -N --empty-password -d "sql:$HOME/.pki/nssdb"
+          certutil -A -d "sql:$HOME/.pki/nssdb" -n street-otp-test -t "C,," -i "$tls/ca.crt"
+          openssl rand -hex 32 > "$tls/token"
+          sudo install -m 600 -o "$(id -u)" -g "$(id -g)" "$tls/token" /run/store-whatsapp-token
+          echo "STREET_TLS_DIR=$tls" >> "$GITHUB_ENV"
+          echo "NODE_EXTRA_CA_CERTS=$tls/ca.crt" >> "$GITHUB_ENV"
+          echo "SSL_CERT_FILE=$tls/ca.crt" >> "$GITHUB_ENV"
+      - name: Migrate and build
+        working-directory: app
+        run: |
+          npm run db:migrate
+          npm run build
+          node node_modules/playwright/cli.js install --with-deps chromium webkit
+      - name: Browser OTP with official local service
+        run: node tests/street-id-otp-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-otp-evidence
+          path: output/street-otp-public/
+          if-no-files-found: ignore

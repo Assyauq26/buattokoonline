@@ -18,3 +18,13 @@
 @media(prefers-reduced-motion:reduce){.checkout-wa-spinner{animation:none}}
 .checkout-wa-note{margin-bottom:0;text-align:center;font-size:12px}
 .checkout-wa :is(button,a):focus-visible{outline:2px solid #e2b969;outline-offset:3px}
+
+.checkout-wa-overlay {position:fixed;inset:0;z-index:90;background:rgb(0 0 0 / .7);}
+.checkout-wa-dialog {
+  position:fixed;z-index:91;inset:50% auto auto 50%;transform:translate(-50%,-50%);
+  width:min(calc(100% - 24px),420px);max-height:calc(100dvh - 24px);
+  overflow:auto;border-radius:14px;
+}
+.checkout-wa-dialog .auth-ui.auth-street.checkout-wa {margin:0;background:#0b0b0b;}
+.checkout-wa :is(.checkout-wa-open,.checkout-wa-back):disabled {opacity:.55;cursor:not-allowed;}
+.checkout-wa input:focus {border-color:#d8af63;outline:none;box-shadow:none;}

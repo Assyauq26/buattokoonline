@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import * as Dialog from "@radix-ui/react-dialog";
+import { BottomNav, CartCountBadge } from "@/components/storefront/bottom-nav";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Search,
@@ -70,6 +72,18 @@ export function DarkJeansShell({
   const accountHref = signedIn ? "/account" : "/login?redirectTo=/account";
 
   useEffect(() => setUnits(count), [count]);
+  useEffect(() => {
+    const desktop = window.matchMedia?.("(min-width: 1024px)");
+    if (!desktop) return;
+    const closeOnDesktop = () => {
+      if (desktop.matches) {
+        setMobileMenuOpen(false);
+        setMobileSearchOpen(false);
+      }
+    };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
   useEffect(() => {
     setMobileMenuOpen(false);
     setMobileSearchOpen(false);
@@ -227,15 +241,17 @@ export function DarkJeansShell({
         </div>
       )}
 
+      <Dialog.Root open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
       {/* 2. STICKY MAIN HEADER ONLY (Sticky at top: 0) */}
       <header data-logo-position={config.identity.position} className="dj-header sticky top-0 z-50 bg-[var(--dj-bg)]/90 backdrop-blur-md border-b border-white/10">
         <MobileStoreHeader
-          leading={<button type="button" onClick={() => setMobileMenuOpen(true)} aria-label="Buka navigasi menu"><Menu size={20} aria-hidden="true" /></button>}
+          leading={<Dialog.Trigger type="button" aria-label="Buka navigasi menu"><Menu size={20} aria-hidden="true" /></Dialog.Trigger>}
           actions={<>
-            {config.header.search && <button type="button" onClick={() => setMobileSearchOpen(!mobileSearchOpen)} aria-label="Cari produk"><Search size={20} aria-hidden="true" /></button>}
+            {isHomepage ? <Link href="/wishlist" aria-label="Wishlist"><Heart size={20} aria-hidden="true" /></Link>
+              : config.header.search && <button type="button" onClick={() => setMobileSearchOpen(!mobileSearchOpen)} aria-label="Cari produk" aria-expanded={mobileSearchOpen}><Search size={20} aria-hidden="true" /></button>}
             <Link href="/cart" className="relative" aria-label={`Keranjang belanja, ${units} item`}>
               <ShoppingBag size={20} aria-hidden="true" />
-              {units > 0 && <span className="absolute -top-1 -right-1 min-w-4 rounded-full bg-[#D9AC61] px-1 text-[10px] font-bold text-black">{units}</span>}
+              <CartCountBadge count={units} />
             </Link>
           </>}
         />
@@ -304,7 +320,7 @@ export function DarkJeansShell({
               </button>
             </form>
 
-            {config?.header?.wishlist && <Link href="/wishlist" aria-label="Wishlist saya" className="dj-desktop-only hidden lg:inline-flex dj-icon-btn"><Heart size={17} /></Link>}
+            {(isHomepage || config.header.wishlist) && <Link href="/wishlist" aria-label="Wishlist saya" className="dj-desktop-only hidden lg:inline-flex dj-icon-btn"><Heart size={17} /></Link>}
             {/* Customer Account Button */}
             <Link
               href={accountHref}
@@ -321,11 +337,7 @@ export function DarkJeansShell({
               aria-label={`Keranjang belanja, ${units} item`}
             >
               <ShoppingBag size={17} />
-              {units > 0 && (
-                <span className="absolute -top-1 -right-1 flex items-center justify-center min-w-[1.15rem] h-[1.15rem] px-1 rounded-full text-[10px] font-black bg-[#D9AC61] text-[#080808] border border-[#080808] shadow">
-                  {units}
-                </span>
-              )}
+              <CartCountBadge count={units} />
             </Link>
           </div>
 
@@ -363,70 +375,28 @@ export function DarkJeansShell({
       </header>
 
       {/* MOBILE DRAWER NAVIGATION */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 flex">
-          <div
-            className="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <div className="relative w-4/5 max-w-sm bg-[var(--dj-card)] border-r border-zinc-800 p-6 flex flex-col justify-between z-10 animate-in slide-in-from-left duration-200">
-            <div>
-              <div className="flex items-center justify-between pb-4 border-b border-zinc-800">
-                <span className="font-bold text-white text-base">
-                  {storeName}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="p-1 text-zinc-400 hover:text-white"
-                  aria-label="Tutup menu"
-                >
-                  <X size={20} />
-                </button>
-              </div>
-
-              {/* Navigation list */}
-              <nav className="flex flex-col gap-1 py-4">
-                {navLinks.map((item, index) => {
-                  const active = index === activeNavIndex;
-                  return (
-                    <Link
-                      key={item.id}
-                      href={item.href}
-                      aria-current={active ? "page" : undefined}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className={`flex items-center justify-between py-2.5 px-3 rounded-lg text-sm font-medium transition-colors ${
-                        active
-                          ? "bg-white/10 text-[var(--dj-gold)] font-semibold"
-                          : "text-zinc-300 hover:text-white hover:bg-white/5"
-                      }`}
-                    >
-                      <span>{item.label}</span>
-                      {active && <span className="w-1.5 h-1.5 rounded-full bg-[#D9AC61]" />}
-                    </Link>
-                  );
-                })}
-                <Link href={accountHref} onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 py-2.5 px-3 rounded-lg text-sm font-medium text-zinc-300"><UserRound size={16} /> Akun Saya</Link>
-                {config?.header?.wishlist && (
-                  <Link
-                    href="/wishlist"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-2 py-2.5 px-3 rounded-lg text-sm font-medium text-zinc-300 hover:text-white hover:bg-white/5"
-                  >
-                    <Heart size={16} />
-                    <span>Wishlist Saya</span>
-                  </Link>
-                )}
-              </nav>
-            </div>
-
-            {/* Drawer footer */}
-            <div className="pt-4 border-t border-zinc-800 text-xs text-zinc-500">
-              <p>© {new Date().getFullYear()} {storeName}.</p>
-            </div>
-          </div>
+      <Dialog.Overlay className="dj-menu-overlay" />
+      <Dialog.Content className="dj-menu-drawer" aria-describedby={undefined}>
+        <div className="dj-menu-heading">
+          <Dialog.Title className="font-bold">{storeName}</Dialog.Title>
+          <Dialog.Close type="button" autoFocus aria-label="Tutup menu"><X size={20} aria-hidden="true" /></Dialog.Close>
         </div>
-      )}
+        <nav aria-label="Informasi toko">
+          {[
+            { href: "/orders", label: "Lacak pesanan" },
+            { href: "/account/help", label: "Pusat bantuan" },
+            { href: privacyHref, label: privacyLabel },
+            { href: termsHref, label: termsLabel },
+            { href: "/syarat-ketentuan#pengiriman", label: "Kebijakan pengiriman" },
+            { href: "/syarat-ketentuan#retur", label: "Kebijakan pengembalian" },
+          ].map(item => (
+            <Dialog.Close asChild key={item.href}>
+              <Link href={item.href} aria-current={path === item.href ? "page" : undefined}>{item.label}</Link>
+            </Dialog.Close>
+          ))}
+        </nav>
+      </Dialog.Content>
+      </Dialog.Root>
 
       {/* 3. MAIN CONTENT CONTAINER (Full-bleed on homepage, standard container on internal pages) */}
       <main className="flex-1 w-full">
@@ -441,6 +411,7 @@ export function DarkJeansShell({
 
 
       {/* 4. FOOTER (Three configurable columns + Copyright) */}
+      <BottomNav cartCount={count} variant="dark-jeans" />
       {footerEnabled && (
       <footer className="dj-footer mt-auto">
         <div className="dj-container dj-footer-columns">

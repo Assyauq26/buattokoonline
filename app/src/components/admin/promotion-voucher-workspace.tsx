@@ -1,4 +1,6 @@
 "use client";
+
+import { AUTOMATIC_JNT_VOUCHER_ID } from "@/modules/promotions/shared-voucher";
 import { PromotionHistory } from "./promotion-history";
 import { PromotionRowActions } from "./promotion-row-actions";
 import {
@@ -418,13 +420,13 @@ export function PromotionVoucherWorkspace({
                 <tr key={v.id}>
                   <td>
                     <div className="promo-actions">
-                      <strong>{v.code}</strong>
-                      <button
+                      <strong>{v.id === AUTOMATIC_JNT_VOUCHER_ID ? "Ongkir J&T otomatis" : v.code}</strong>
+                      {v.id !== AUTOMATIC_JNT_VOUCHER_ID && <button
                         aria-label={`Salin kode ${v.code}`}
                         onClick={() => void copy(v)}
                       >
                         <Copy size={14} />
-                      </button>
+                      </button>}
                     </div>
                   </td>
                   <td>
@@ -558,8 +560,10 @@ export function PromotionVoucherWorkspace({
           </aside>
         </div>
         <div className="promo-actions mt-4">
-          <button onClick={() => void copy(current)}>Salin kode</button>
-          <Link className="promo-button" href={`/admin/marketing/voucher-design/${encodeURIComponent(current.id)}`}>Desain &amp; QR Code</Link>
+          {current.id !== AUTOMATIC_JNT_VOUCHER_ID && <>
+            <button onClick={() => void copy(current)}>Salin kode</button>
+            <Link className="promo-button" href={`/admin/marketing/voucher-design/${encodeURIComponent(current.id)}`}>Desain &amp; QR Code</Link>
+          </>}
           {canUpdate && (
             <Link
               className="promo-button promo-primary"
@@ -611,7 +615,9 @@ export function PromotionVoucherWorkspace({
               />
             </label>
             <p className="promo-muted">
-              Dipakai customer saat checkout. Kode tersimpan tidak dapat diubah.
+              {current?.id === AUTOMATIC_JNT_VOUCHER_ID
+                ? "Berlaku otomatis pada tarif J&T Express yang memenuhi syarat. Kupon manual yang valid mendapat prioritas."
+                : "Dipakai customer saat checkout. Kode tersimpan tidak dapat diubah."}
             </p>
             <div className="promo-fields">
               <div>
@@ -622,6 +628,7 @@ export function PromotionVoucherWorkspace({
                       key={type}
                       type="button"
                       aria-pressed={draft.discountType === type}
+                      disabled={current?.id === AUTOMATIC_JNT_VOUCHER_ID && type !== "PERCENT"}
                       onClick={() =>
                         setDraft((d) => ({
                           ...d,
@@ -802,7 +809,9 @@ export function PromotionVoucherWorkspace({
             {preview}
           </details>
           <p className="promo-notice">
-            Voucher dihitung dari subtotal setelah harga Flash Sale.
+            {current?.id === AUTOMATIC_JNT_VOUCHER_ID
+              ? "Diskon otomatis berlaku pada tarif aktual layanan resmi J&T Express sesuai pengaturan voucher dan keputusan pemilik toko. Minimum belanja memakai subtotal setelah harga Flash Sale."
+              : "Voucher dihitung dari subtotal setelah harga Flash Sale."}
           </p>
         </aside>
       </fieldset>

@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Heart } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toggleWishlistAction } from "@/modules/wishlist/wishlist.actions";
+
+import { WishlistSession } from "./wishlist-session";
+
+const wishlistChanged = "store-wishlist-change";
 
 export function WishlistButton({
   productId,
@@ -17,11 +21,21 @@ export function WishlistButton({
   className?: string;
   variant?: "default" | "dark-jeans";
 }) {
-  const [active, setActive] = useState(initialActive);
+  const session = useContext(WishlistSession);
+  const saved = initialActive || !!session?.guestIds.includes(productId);
+  const [active, setActive] = useState(saved);
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
   const router = useRouter();
-  useEffect(() => setActive(initialActive), [initialActive]);
+  useEffect(() => setActive(saved), [saved]);
+  useEffect(() => {
+    const sync = (event: Event) => {
+      const detail = (event as CustomEvent<{ productId: string; active: boolean }>).detail;
+      if (detail.productId === productId) setActive(detail.active);
+    };
+    window.addEventListener(wishlistChanged, sync);
+    return () => window.removeEventListener(wishlistChanged, sync);
+  }, [productId]);
 
   async function onClick(e: React.MouseEvent) {
     e.preventDefault();
@@ -43,12 +57,17 @@ export function WishlistButton({
       }
       if (!res.ok) {
         setActive(previous);
+        session?.notify(res.error || "Wishlist belum diperbarui. Coba lagi.");
         return;
       }
-      if (res.data) setActive(res.data.active);
+      if (res.data) {
+        window.dispatchEvent(new CustomEvent(wishlistChanged, { detail: { productId, active: res.data.active } }));
+        session?.notify(res.data.active ? "Produk ditambahkan ke wishlist." : "Produk dihapus dari wishlist.");
+      }
       router.refresh();
     } catch {
       setActive(previous);
+      session?.notify("Wishlist belum diperbarui. Coba lagi.");
     } finally {
       inFlight.current = false;
       setPending(false);
@@ -65,8 +84,8 @@ export function WishlistButton({
       aria-busy={pending}
       data-testid={`wishlist-toggle-${productId}`}
       className={cn(
-        "wishlist-button flex h-9 w-9 items-center justify-center transition-transform active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2",
-        variant === "dark-jeans" ? "dj-card-wishlist rounded-lg" : "rounded-full bg-white/90 shadow-sm backdrop-blur hover:scale-110",
+        "wishlist-button flex h-9 w-9 items-center justify-center motion-safe:transition-transform motion-safe:active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2",
+        variant === "dark-jeans" ? "dj-card-wishlist rounded-lg" : "rounded-full bg-white/90 shadow-sm backdrop-blur",
         className,
       )}
     >

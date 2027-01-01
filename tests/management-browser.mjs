@@ -101,10 +101,17 @@ try {
     await accountPage.setViewportSize({width,height:844});
     await accountPage.goto(origin+'/login');
     const buttons = await accountPage.locator('.auth-social').evaluate(el => [...el.children].map(child => {
-      const r=child.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width};
+      const r=child.getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height};
     }));
-    assert.equal(buttons.length,2);assert.ok(Math.abs(buttons[0].y-buttons[1].y)<1);
+    assert.equal(buttons.length,2);
+    assert.ok(buttons[1].y >= buttons[0].y + buttons[0].height, 'full-width social controls stack without overlap');
+    assert.ok(buttons.every(button => button.height >= 44), 'both social controls retain touch targets');
+    assert.ok(Math.abs(buttons[0].x-buttons[1].x)<1);
     assert.ok(Math.abs(buttons[0].width-buttons[1].width)<1);
+    const google = accountPage.getByTestId('google-login');
+    assert.equal(await google.count(),1,'Google icon and label belong to one control');
+    assert.equal(await google.locator('img,svg').count(),1);
+    assert.match(await google.innerText(),/Google/);
     assert.equal(await accountPage.getByText('atau masuk dengan',{exact:true}).count(),1);
     await accountPage.getByRole('link',{name:'Lanjut dengan WhatsApp',exact:true}).click();
     await accountPage.getByLabel('Nomor WhatsApp',{exact:true}).waitFor();

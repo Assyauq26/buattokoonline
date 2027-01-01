@@ -584,6 +584,7 @@ model Order {
   paymentStatus PaymentStatus @default(PENDING_PAYMENT)
   subtotal      Int
   shippingCost  Int           @default(0)
+  shippingDiscount Int        @default(0)
   shippingCourier String?
   shippingService String?
   shippingMode String?

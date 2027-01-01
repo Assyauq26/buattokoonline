@@ -385,18 +385,16 @@ export async function createJntAwb(orderId: string, actorId: string, reviewFinge
             "State pengiriman berubah; perlu rekonsiliasi",
             409,
           );
+        const quote = await tx.order.findUniqueOrThrow({
+          where: { id: orderId }, select: { shippingCost: true, shippingDiscount: true },
+        });
         await tx.shipment.create({
           data: {
             orderId,
             provider: "jnt",
             courier: "J&T Express",
             service: prepared.values.expresstype,
-            cost: (
-              await tx.order.findUniqueOrThrow({
-                where: { id: orderId },
-                select: { shippingCost: true },
-              })
-            ).shippingCost,
+            cost: quote.shippingCost + quote.shippingDiscount,
             trackingNumber: result.awb,
             status: "PENDING",
             notes: "AWB dibuat; belum bukti serah-terima",
@@ -951,7 +949,7 @@ export async function reconcileJntCreation(
         provider: "jnt",
         courier: "J&T Express",
         service: o.shippingService,
-        cost: o.shippingCost,
+        cost: o.shippingCost + o.shippingDiscount,
         trackingNumber: input.awb,
         status: "PENDING",
         notes:

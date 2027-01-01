@@ -18,7 +18,8 @@ import { prisma } from "@/lib/prisma";
 import { verifyPassword, hashPassword } from "@/lib/auth/password";
 import { requestRecovery, requestAccountLink, verifyRecoveryCode, resetPasswordWithWhatsApp } from "@/modules/auth/whatsapp-recovery";
 import { getCommerceActor, requireCommerceActor, getPaymentActor } from "@/modules/checkout/guest-session";
-import { startCheckoutConfirmation, confirmCheckoutStatus } from "@/modules/checkout/whatsapp-confirmation";
+import { HttpError } from "@/lib/response";
+import { startCheckoutConfirmation, cancelCheckoutConfirmation, confirmCheckoutStatus } from "@/modules/checkout/whatsapp-confirmation";
 import { createOrder, previewCheckout } from "@/modules/checkout/checkout.service";
 import { addItem } from "@/modules/cart/cart.service";
 const url=new URL(process.env.DATABASE_URL||"http://invalid");
@@ -152,6 +153,44 @@ import { claimBrowserGuestCart } from '@/modules/checkout/guest-cart-claim';
 import { startPhoneLogin, verifyPhoneLogin, startPhoneRegistration, verifyPhoneRegistration } from '@/modules/whatsapp/phone-account';
 import { createCheckoutIntent, readCheckoutIntent } from '@/modules/checkout/checkout-intent';
 const setPolicy = async (values: Partial<typeof defaultCommercePolicy>) => prisma.commerceSetting.upsert({ where:{id:1}, create:{id:1,policy:{...defaultCommercePolicy,...values}}, update:{policy:{...defaultCommercePolicy,...values}} });
+it("selects OTP from policy, handles rate limits and cancellation, and commits one verified payment", async () => {
+ const {actor,input} = await guestCheckout();
+ const previous = await readCommercePolicy();
+ await setPolicy({checkout:"both"});
+ try {
+  const relay = mocks.relay.getMockImplementation()!;
+  mocks.relay.mockImplementation(async (path:string, body:any) => {
+    if (path === "auth/cancel") return {};
+    if (path === "auth/finish" && body.code === "000001")
+      throw new HttpError("Terlalu banyak percobaan.", 429);
+    if (path === "auth/finish" && body.code !== "123456")
+      throw new HttpError("Kode salah, sudah digunakan, atau kedaluwarsa.", 409);
+    return relay(path,body);
+  });
+  const first = await startCheckoutConfirmation(input);
+  operations.push(first.verificationId);
+  expect(mocks.relay.mock.calls.some(([path]) => path === "auth/start")).toBe(true);
+  await expect(confirmCheckoutStatus(first.verificationId, "000001")).rejects.toMatchObject({status:429});
+  await expect(confirmCheckoutStatus(first.verificationId, "000000")).rejects.toMatchObject({status:409});
+  expect(await getPaymentActor()).toBeNull();
+  await cancelCheckoutConfirmation(first.verificationId);
+  await expect(confirmCheckoutStatus(first.verificationId, "123456")).rejects.toThrow();
+  const second = await startCheckoutConfirmation({ ...input, requestId:randomUUID() });
+  operations.push(second.verificationId);
+  await prisma.storeVerification.update({ where:{id:second.verificationId}, data:{expiresAt:new Date(0)} });
+  await expect(confirmCheckoutStatus(second.verificationId,"123456")).rejects.toThrow();
+  await cancelCheckoutConfirmation(second.verificationId);
+  const third = await startCheckoutConfirmation({ ...input, requestId:randomUUID() });
+  operations.push(third.verificationId);
+  const completed = await confirmCheckoutStatus(third.verificationId, "123456");
+  expect(completed.state).toBe("completed");
+  expect(await confirmCheckoutStatus(third.verificationId, "123456")).toEqual(completed);
+  const orders = await prisma.order.findMany({where:{userId:actor.id},include:{payment:true}});
+  expect(orders).toHaveLength(1);
+  expect(orders[0].total).toBe(input.expectedQuote.total);
+  expect(orders[0].payment?.amount).toBe(orders[0].total);
+ } finally { await setPolicy(previous); }
+});
 it('enforces COD-only, non-COD-only and combined policies at the transaction boundary, including replays',async()=>{
  for (const [codEnabled,nonCodEnabled] of [[true,false],[false,true],[true,true]]) {
   for (const method of ['cod','manual'] as const) {

@@ -272,8 +272,12 @@ export default async function Page({
                   <dd>−{formatIDR(o.discount)}</dd>
                 </div>
               )}
+              {o.shippingDiscount > 0 && <>
+                <div><dt>Ongkir normal</dt><dd>{formatIDR(o.shippingCost + o.shippingDiscount)}</dd></div>
+                <div><dt>Promo ongkir</dt><dd>−{formatIDR(o.shippingDiscount)}</dd></div>
+              </>}
               <div>
-                <dt>Ongkir</dt>
+                <dt>{o.shippingDiscount > 0 ? "Ongkir akhir" : "Ongkir"}</dt>
                 <dd>{formatIDR(o.shippingCost)}</dd>
               </div>
               {o.payment?.evidenceAttempt && <div><dt>Kode unik transfer</dt><dd>{formatIDR(o.payment.evidenceAttempt.uniqueCode)}</dd></div>}

@@ -2,6 +2,7 @@ import "server-only";
 import { DiscountType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { couponReservationWhere, NON_CONSUMING_COUPON_ORDER_STATUSES } from "./coupon.service";
+import { AUTOMATIC_JNT_VOUCHER_ID } from "./shared-voucher";
 import { voucherStatus } from "./marketing.service";
 
 export type PublicPromoVoucher = {
@@ -62,6 +63,7 @@ function toPublicPromoVoucher(
 export async function listSelectableVouchers(): Promise<PublicPromoVoucher[]> {
   const now = new Date();
   const rows = await prisma.coupon.findMany({
+    where: { id: { not: AUTOMATIC_JNT_VOUCHER_ID } },
     orderBy: [{ isActive: "desc" }, { createdAt: "desc" }, { id: "desc" }],
     take: 50,
   });
@@ -84,7 +86,7 @@ export async function listSelectableVouchers(): Promise<PublicPromoVoucher[]> {
 export async function resolvePromoVoucherById(
   voucherId: string | null | undefined,
 ): Promise<PublicPromoVoucher | null> {
-  if (!voucherId) return null;
+  if (!voucherId || voucherId === AUTOMATIC_JNT_VOUCHER_ID) return null;
   const row = await prisma.coupon.findUnique({ where: { id: voucherId } });
   if (!row) return null;
   const usedCount =

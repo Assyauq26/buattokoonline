@@ -4,18 +4,22 @@ import { STREETSTORE_GOPAY_LABEL } from "@/modules/payments/streetstore-gopay/po
 
 import { useFormState, useFormStatus } from "react-dom";
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Truck, CreditCard, Ticket, Info } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { RegionSelectorDialog } from "./region-selector-dialog";
 import {
   addressSchema,
+  checkoutContactSchema,
   jntLocationSchema,
   locationSchema,
   type SelectedLocation,
 } from "@/modules/regions/region.validation";
 import { formatIDR } from "@/lib/money";
-import { createOrderAction } from "@/modules/checkout/checkout.actions";
+import * as Dialog from "@radix-ui/react-dialog";
+import { CheckoutWhatsApp } from "./checkout-whatsapp";
+import { cancelCheckoutConfirmationAction, createOrderAction } from "@/modules/checkout/checkout.actions";
 import type { CheckoutLines } from "@/modules/checkout/checkout.validation";
 import { useAppearance } from "@/components/appearance/context";
 import { cn } from "@/lib/utils";
@@ -56,6 +60,7 @@ interface Addr {
 interface CheckoutQuote {
   subtotal: number;
   shippingCost: number;
+  shippingDiscount: number;
   discount: number;
   total: number;
   couponCode: string | null;
@@ -69,11 +74,12 @@ type QuoteState =
   | { key: string; status: "error"; message: string }
   | { key: string; status: "ready"; data: CheckoutQuote };
 
-function PlaceOrderBtn({ disabled, requireWhatsApp = false }: { disabled: boolean; requireWhatsApp?: boolean }) {
+function PlaceOrderBtn({ disabled, requireWhatsApp = false, buttonRef }: { disabled: boolean; requireWhatsApp?: boolean; buttonRef: React.RefObject<HTMLButtonElement> }) {
   const { pending } = useFormStatus();
   return (
     <Button
       type="submit"
+      ref={buttonRef}
       className="checkout-submit w-full"
       size="lg"
       disabled={pending || disabled}
@@ -91,7 +97,6 @@ export function CheckoutClient({
   requestId,
   requireWhatsApp = false,
   codEnabled = false,
-  checkoutVerification = "message",
   intentId,
   banks,
   midtransAvailable = false,
@@ -105,7 +110,6 @@ export function CheckoutClient({
   requestId: string;
   requireWhatsApp?: boolean;
   codEnabled?: boolean;
-  checkoutVerification?: "otp" | "message" | "both";
   intentId?: string;
   banks: Bank[];
   midtransAvailable?: boolean;
@@ -113,13 +117,46 @@ export function CheckoutClient({
   address: Addr | null;
   jntCheckout?: boolean;
 }) {
+  const router = useRouter();
   const fashion = useAppearance().config.themeId === "immersive-fashion";
   const [editingAddress, setEditingAddress] = useState(() => !(address && addressSchema.safeParse(address).success));
-  const [state, action] = useFormState(createOrderAction, { ok: false } as any);
+  const [state, action] = useFormState(createOrderAction, { ok: false });
+  const [attemptId, setAttemptId] = useState(requestId);
+  const [dismissed, setDismissed] = useState("");
+  const [closing, setClosing] = useState(false);
+  const [closeError, setCloseError] = useState("");
+  const form = useRef<HTMLFormElement>(null);
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const resend = useRef(false);
+  const verification = state.ok && "data" in state ? state.data?.verification : undefined;
+  const verificationId = state.ok && "data" in state ? state.data?.verificationId : undefined;
+  const showVerification = !!verification && !!verificationId && verificationId !== dismissed;
+
+  async function closeVerification(sendAgain = false) {
+    if (!verificationId || closing) return;
+    setClosing(true);
+    setCloseError("");
+    try {
+      const result = await cancelCheckoutConfirmationAction(verificationId);
+      if (!result.ok) {
+        setCloseError(result.error || "Konfirmasi belum bisa ditutup. Periksa kembali statusnya.");
+        return;
+      }
+      resend.current = sendAgain;
+      setDismissed(verificationId);
+      setAttemptId(crypto.randomUUID());
+    } catch {
+      setCloseError("Koneksi terputus. Coba lagi.");
+    } finally {
+      setClosing(false);
+    }
+  }
   const submitting = useRef(false);
   useEffect(() => {
     submitting.current = false;
-  }, [state]);
+    if (requireWhatsApp && !state.ok && "error" in state && state.error)
+      setAttemptId(crypto.randomUUID());
+  }, [requireWhatsApp, state]);
   const [rates, setRates] = useState<Rate[]>([]);
   const [rateIdx, setRateIdx] = useState(-1);
   const [location, setLocation] = useState<SelectedLocation | null>(() => {
@@ -143,6 +180,8 @@ export function CheckoutClient({
   });
   const [recipient, setRecipient] = useState(address?.recipientName || "");
   const [phone, setPhone] = useState(address?.phone || "");
+  const [phoneTouched, setPhoneTouched] = useState(false);
+  const phoneInvalid = phoneTouched && !checkoutContactSchema.shape.phone.safeParse(phone).success;
   const [street, setStreet] = useState(address?.line || "");
   const [now, setNow] = useState(0);
   const [paymentMethod, setPaymentMethod] = useState(codEnabled && !midtransAvailable && !gopayAvailable && !banks.length ? "cod" : midtransAvailable ? "midtrans" : banks.length || !gopayAvailable ? "manual" : "streetstore_gopay");
@@ -236,6 +275,7 @@ export function CheckoutClient({
             ![
               data.subtotal,
               data.shippingCost,
+              data.shippingDiscount,
               data.discount,
               data.total,
             ].every((value) => Number.isSafeInteger(value) && value >= 0) ||
@@ -312,7 +352,7 @@ export function CheckoutClient({
     !!currentQuote &&
     !!rate &&
     (currentQuote.subtotal !== subtotal ||
-      currentQuote.shippingCost !== rate?.cost);
+      currentQuote.shippingCost + currentQuote.shippingDiscount !== rate.cost);
   const expired =
     !!currentQuote?.quoteExpiresAt && now >= currentQuote.quoteExpiresAt;
   const addressValid = addressSchema.safeParse({
@@ -333,13 +373,27 @@ export function CheckoutClient({
     setRetry((n) => n + 1);
   }
 
+  useEffect(() => {
+    if (!resend.current) return;
+    if (canSubmit) {
+      resend.current = false;
+      form.current?.requestSubmit();
+    } else if (expired && rate) {
+      wanted.current = rate || rates[rateIdx];
+      setRateContext("");
+      setRetry(value => value + 1);
+    }
+  }, [attemptId, canSubmit, expired, rate, rates, rateIdx]);
+
   return (
+    <>
     <form
+      ref={form}
       action={action}
       className="checkout-form grid gap-6"
       data-testid="checkout-form"
       onSubmit={(event) => {
-        if (submitting.current || !canSubmit) {
+        if (submitting.current || !canSubmit || showVerification) {
           event.preventDefault();
           return;
         }
@@ -348,7 +402,7 @@ export function CheckoutClient({
     >
       {selectedIds && <input type="hidden" name="selectedIds" value={selectedIds.join(",")}/>}
       <input type="hidden" name="intentId" value={intentId || ""} />
-      <input type="hidden" name="requestId" value={requestId} />
+      <input type="hidden" name="requestId" value={attemptId} />
       <input
         type="hidden"
         name="expectedLines"
@@ -362,6 +416,7 @@ export function CheckoutClient({
             ? JSON.stringify({
                 subtotal: currentQuote.subtotal,
                 shippingCost: currentQuote.shippingCost,
+                shippingDiscount: currentQuote.shippingDiscount,
                 discount: currentQuote.discount,
                 total: currentQuote.total,
               })
@@ -402,11 +457,17 @@ export function CheckoutClient({
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 autoComplete="shipping tel"
+                inputMode="tel"
+                onBlur={() => setPhoneTouched(true)}
+                aria-invalid={phoneInvalid || undefined}
+                aria-describedby={phoneInvalid || requireWhatsApp ? "checkout-phone-help" : undefined}
                 placeholder="Contoh: 081234567890"
                 required
                 data-testid="input-phone"
               />
-              {requireWhatsApp && <p className="mt-2 text-xs text-ink-soft">Gunakan nomor yang akan mengirim pesan konfirmasi pesanan.</p>}
+              {(requireWhatsApp || phoneInvalid) && <p id="checkout-phone-help" className={cn("mt-2 text-xs", phoneInvalid ? "text-destructive" : "text-ink-soft")}>
+                {phoneInvalid ? "Masukkan nomor WhatsApp yang valid." : "Kami akan memverifikasi nomor ini saat Anda menekan Lanjut."}
+              </p>}
             </div>
           </div>
         </section>
@@ -581,7 +642,6 @@ export function CheckoutClient({
             </p>
           )}
           <div className="space-y-2">
-            {requireWhatsApp && <label className="block">Verifikasi WhatsApp<select name="verificationMethod" className="mt-2 block w-full rounded border p-3" defaultValue={checkoutVerification === "otp" ? "otp" : "message"}>{checkoutVerification !== "otp" && <option value="message">Kirim pesan ke WhatsApp toko</option>}{checkoutVerification !== "message" && <option value="otp">Terima OTP melalui WhatsApp</option>}</select></label>}
             {codEnabled && <label className="flex min-h-16 items-start gap-3 rounded-xl border p-3"><input type="radio" name="payment-choice" checked={paymentMethod === "cod"} onChange={() => setPaymentMethod("cod")} /><span><strong>COD — Bayar kepada kurir</strong><span className="block text-sm">Tagihan termasuk ongkir dan diskon, tanpa pembayaran online.</span></span></label>}
             <input type="hidden" name="paymentMethod" value={paymentMethod} />
             {!manual && <input type="hidden" name="bankAccountId" value="" />}
@@ -692,14 +752,22 @@ export function CheckoutClient({
           </div>
           <div className="flex justify-between">
             <span className="text-ink-soft">
-              Ongkir{rate ? ` (${rate.courier})` : ""}
+              {currentQuote?.shippingDiscount ? "Ongkir normal" : "Ongkir"}{rate ? ` (${rate.courier})` : ""}
             </span>
             <span className="font-semibold">
               {currentQuote?.shippingValid
-                ? formatIDR(currentQuote.shippingCost)
+                ? formatIDR(currentQuote.shippingCost + currentQuote.shippingDiscount)
                 : "—"}
             </span>
           </div>
+          {!!currentQuote?.shippingDiscount && <>
+            <div className="flex justify-between gap-2" data-testid="checkout-shipping-discount">
+              <span>Promo ongkir otomatis</span><span>- {formatIDR(currentQuote.shippingDiscount)}</span>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span>Ongkir akhir</span><strong>{formatIDR(currentQuote.shippingCost)}</strong>
+            </div>
+          </>}
           {currentQuote && currentQuote.discount > 0 && (
             <div
               className="flex justify-between"
@@ -779,19 +847,13 @@ export function CheckoutClient({
             untuk melanjutkan.
           </p>
         )}
-        {state?.ok === false && state?.error && (
-          <p className="text-sm text-destructive" data-testid="checkout-error">
+        {!state.ok && "error" in state && state.error && (
+          <p className="text-sm text-destructive" data-testid="checkout-error" role="alert">
             {state.error}{" "}
-            <a
-              href={
-                intentId
-                  ? `/checkout?intent=${encodeURIComponent(intentId)}`
-                  : selectedIds ? "/checkout?items="+selectedIds.join(",") : "/checkout"
-              }
-              className="font-semibold text-primary hover:text-blue-700 focus-visible:text-blue-700 active:text-blue-800"
-            >
-              Muat ulang checkout untuk konfirmasi ulang
-            </a>
+            <button type="button" className="font-semibold underline"
+              onClick={() => { refreshShipping(); router.refresh(); }}>
+              Periksa ulang checkout
+            </button>
           </p>
         )}
       </div>
@@ -811,8 +873,21 @@ export function CheckoutClient({
             {currentQuote?.shippingValid ? formatIDR(currentQuote.total) : "—"}
           </strong>
         </div>
-        <PlaceOrderBtn requireWhatsApp={requireWhatsApp} disabled={!canSubmit} />
+        <PlaceOrderBtn buttonRef={submitButton} requireWhatsApp={requireWhatsApp} disabled={!canSubmit || showVerification} />
       </div>
     </form>
+    {verificationId && verification && <Dialog.Root open={showVerification} onOpenChange={open => { if (!open) void closeVerification(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="checkout-wa-overlay" />
+        <Dialog.Content className="checkout-wa-dialog" aria-describedby={undefined}
+          onCloseAutoFocus={event => { event.preventDefault(); submitButton.current?.focus(); }}>
+          <Dialog.Title className="sr-only">Konfirmasi WhatsApp</Dialog.Title>
+          <CheckoutWhatsApp key={verificationId} id={verificationId} initial={verification} embedded
+            onCancel={() => void closeVerification()} onResend={() => void closeVerification(true)}
+            closing={closing} closeError={closeError} />
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>}
+    </>
   );
 }

@@ -278,3 +278,11 @@
 .shipping-dialog footer button { min-height:48px; }
 .shipping-dialog input:focus-visible,.shipping-dialog summary:focus-visible { outline:2px solid var(--store-focus,#52525b); outline-offset:2px; }
 @media(max-width:600px){.shipping-dialog { width:100%; padding:12px 20px 24px; border-radius:26px 26px 0 0; }.shipping-handle { display:block; width:44px; height:4px; border-radius:4px; background:#c4c4c7; margin:0 auto 14px; }.shipping-dialog > header h2 { font-size:23px; }.shipping-review-section { padding:20px 0; gap:12px; }}
+
+.wishlist-feedback {
+  position:fixed;z-index:52;inset:auto 12px calc(78px + env(safe-area-inset-bottom)) auto;
+  max-width:calc(100% - 24px);padding:10px 14px;border-radius:10px;
+  background:var(--store-card,#202020);color:var(--store-text,#fff);
+  border:1px solid var(--store-border,#747474);font-size:14px;
+}
+.wishlist-feedback:empty {clip-path:inset(50%);width:1px;height:1px;padding:0;border:0;overflow:hidden;}

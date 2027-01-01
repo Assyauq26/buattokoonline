@@ -194,3 +194,26 @@
 .storefront-root.checkout-shell[data-theme-active="true"] .region-page .region-option:hover {
   background: var(--store-surface);
 }
+
+/* Keep native autofill enabled while matching the checkout field palette. */
+.storefront-root.checkout-shell[data-theme-active="true"] :is(.checkout-page, .region-page-search)
+:is(input:not([type=hidden]):not([type=radio]):not([type=checkbox]), textarea):focus {
+  border-color: var(--store-focus);
+  outline: none;
+  box-shadow: none;
+}
+.storefront-root.checkout-shell[data-theme-active="true"] :is(.checkout-page, .region-page-search)
+:is(input, textarea):is(:autofill, :-webkit-autofill) {
+  -webkit-text-fill-color: var(--store-fieldText);
+  caret-color: var(--store-fieldText);
+  box-shadow: 0 0 0 1000px var(--store-field) inset !important;
+}
+.storefront-root.checkout-shell[data-theme-active="true"] .checkout-page
+:is(input, textarea)[aria-invalid="true"] {
+  border-color: var(--store-error, #ef4444);
+}
+.checkout-product h3 { overflow-wrap: anywhere; }
+.checkout-page :is(input,textarea) {scroll-margin-block:80px 110px;}
+@media (max-width: 360px) {
+  .checkout-shell .checkout-purchase-bar { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}

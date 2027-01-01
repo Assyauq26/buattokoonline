@@ -58,3 +58,31 @@ export async function wishlistProductIds(userId: string): Promise<string[]> {
   });
   return wl?.items.map((i) => i.productId) ?? [];
 }
+
+
+export async function getGuestWishlistView(ids: string[]) {
+  if (!ids.length) return [];
+  const products = await prisma.product.findMany({
+    where: { id: { in: ids }, status: "PUBLISHED" },
+    include: { images: { orderBy: { sortOrder: "asc" }, take: 1 }, brand: true, variants: { take: 1 } },
+  });
+  const rated = await withCampaignPricing(await withVerifiedRatings(products));
+  const byId = new Map(rated.map(product => [product.id, product]));
+  return ids.flatMap(id => {
+    const product = byId.get(id);
+    return product ? [{ id, product }] : [];
+  });
+}
+
+export async function mergeGuestWishlist(userId: string, ids: string[]) {
+  if (!ids.length) return;
+  const products = await prisma.product.findMany({
+    where: { id: { in: ids }, status: "PUBLISHED" }, select: { id: true },
+  });
+  if (!products.length) return;
+  const wishlist = await getOrCreateWishlist(userId);
+  await prisma.wishlistItem.createMany({
+    data: products.map(({ id }) => ({ wishlistId: wishlist.id, productId: id })),
+    skipDuplicates: true,
+  });
+}
