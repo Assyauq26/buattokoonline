@@ -150,6 +150,27 @@ try {
     const first = await fixtureMessage('otp');
     assert.match(first.code,/^\d{6}$/);
     const verifyButton = dialog.getByRole('button',{name:'Verifikasi',exact:true});
+    const cookies = await context.cookies(origin);
+    const operationCookie = cookies.find(cookie => cookie.name === '__Host-store-checkout');
+    assert.ok(operationCookie?.secure && operationCookie.httpOnly && operationCookie.path === '/');
+    const pending = await db.storeVerification.findFirstOrThrow({where:{userId:user.id,purpose:'checkout',state:'pending'}});
+    const wrongOrigin = await context.request.post(origin+'/api/v1/checkout/whatsapp',{
+      headers:{Origin:'https://outside.example.test'},data:{id:pending.id,code:first.code},
+    });
+    assert.ok([400,403].includes(wrongOrigin.status()));
+    const otherBrowser = await browser.newContext();
+    try {
+      const authCookie = cookies.find(cookie => cookie.name === 'store_session');
+      assert.ok(authCookie);
+      await otherBrowser.addCookies([authCookie]);
+      const missingProof = await otherBrowser.request.post(origin+'/api/v1/checkout/whatsapp',{
+        headers:{Origin:origin},data:{id:pending.id,code:first.code},
+      });
+      assert.ok([400,401,403,404,409].includes(missingProof.status()));
+    } finally {
+      await otherBrowser.close();
+    }
+    assert.equal(await db.order.count({where:{userId:user.id}}),0);
     await expect(dialog.getByText(/Kirim ulang dalam/)).toBeVisible();
     await expect(verifyButton).toBeDisabled();
     await otp.fill(first.code === '000000' ? '111111' : '000000');
@@ -205,7 +226,7 @@ try {
     assert.equal(await db.payment.count({where:{orderId:order.id}}),1);
     await context.close();
     assert.deepEqual(errors,[]);
-    outcomes.push({engine:name,otp:'verified',paymentReady:true,orders:1,payments:1,manualShippingDiscount:0,idempotency:true,pageErrors:0});
+    outcomes.push({engine:name,otp:'verified',paymentReady:true,orders:1,payments:1,manualShippingDiscount:0,idempotency:true,originRejected:true,browserBinding:true,secureCookie:true,pageErrors:0});
     await browser.close();browser=null;
   }
 } catch(error) {
