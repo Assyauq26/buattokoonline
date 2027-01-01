@@ -216,10 +216,10 @@ it("shows OTP after starting verification and retains the address when the dialo
   const otp = screen.getByRole("textbox", { name: "Kode OTP checkout" });
   expect(otp).toHaveAttribute("autocomplete", "one-time-code");
   expect(screen.getByTestId("otp-slots").querySelectorAll(".auth-otp-slot")).toHaveLength(6);
-  expect(screen.getByRole("button", { name: "Verifikasi", exact: true })).toBeDisabled();
+  expect(screen.getByRole("button", { name: /^Verifikasi$/ })).toBeDisabled();
   fireEvent.paste(otp, { clipboardData: { getData: () => "12 34 56" } });
   expect(otp).toHaveValue("123456");
-  expect(screen.getByRole("button", { name: "Verifikasi", exact: true })).toBeEnabled();
+  expect(screen.getByRole("button", { name: /^Verifikasi$/ })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Kembali ke checkout" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(form.cancel).toHaveBeenCalledWith("checkout-test");
