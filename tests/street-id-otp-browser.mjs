@@ -103,7 +103,16 @@ try {
     const page=await context.newPage();
     const errors=[];
     page.on('pageerror',e=>errors.push(e.name));
-    await page.goto(origin+'/checkout',{waitUntil:'networkidle'});
+    await page.goto(origin+'/',{waitUntil:'networkidle'});
+    await page.locator('a[href="/shop"]:visible').first().click();
+    await expect(page).toHaveURL(origin+'/shop');
+    await page.locator(`a[href="/product/${product.slug}"]:visible`).first().click();
+    await expect(page).toHaveURL(origin+'/product/'+product.slug);
+    await page.locator('a[href="/cart"]:visible').first().click();
+    await expect(page).toHaveURL(origin+'/cart');
+    await expect(page.getByTestId('checkout-btn')).toBeVisible();
+    await page.getByTestId('checkout-btn').click();
+    await expect(page).toHaveURL(origin+'/checkout');
     await page.getByRole('link',{name:'Kembali',exact:true}).click();
     await expect(page).toHaveURL(origin+'/cart');
     await expect(page.getByTestId('checkout-btn')).toBeVisible();
@@ -149,15 +158,17 @@ try {
     assert.ok((await wrong).status() >= 400);
     await expect(dialog.getByRole('alert')).toBeVisible();
 
-    const clock = await fixtureMessage('expire');
+    assert.equal((await fixtureMessage('expire')).kind,'expired');
     await otp.fill(first.code);
     const expired = verificationResponse(page);
     await verifyButton.click();
     assert.ok((await expired).status() >= 400);
     assert.equal(await db.order.count({where:{userId:user.id}}),0);
 
-    await page.clock.setFixedTime(new Date(clock.now));
-    await dialog.getByRole('button',{name:'Kirim ulang kode',exact:true}).click();
+    // Keep auth/start on the shared wall clock. The application rejects relay
+    // receipts dated beyond its own allowed OTP lifetime.
+    assert.equal((await fixtureMessage('reset')).kind,'reset');
+    await dialog.getByRole('button',{name:'Kirim ulang kode',exact:true}).click({timeout:70000});
     await expect(dialog.getByText(/Kirim ulang dalam/)).toBeVisible();
     await expect(otp).toHaveValue('');
     const message = await fixtureMessage('otp');
