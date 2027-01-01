@@ -1,0 +1,33 @@
+name: Street.id historical app archive restore
+on:
+  push:
+    branches: [ops/street-checkout-app87-restore]
+    paths: [.github/workflows/street-checkout-app87-restore.yml]
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Restore exact historical OCI platform image
+        env:
+          IMAGE: ghcr.io/assyauq26/streetstore27-app@sha256:5bbe38510fa192af2a937d03f5d3c2ef9b51a7cc165d9905cfcb4e02f9fc516f
+          PLATFORM_MANIFEST: b984ba85ad0e5c80b8a72f2c8727351609624909818c6d5f12a2ca039ad333fb
+          EXPECTED_REVISION: edae42a1ca74fad2783521ec6feadc40a3fc724d
+        run: |
+          set -euo pipefail
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq skopeo
+          fi
+          archive="oci:$RUNNER_TEMP/app87:offline"
+          restored=streetstore27-app87:offline-restore
+          skopeo --override-os linux --override-arch amd64 copy --preserve-digests "docker://$IMAGE" "$archive"
+          skopeo inspect --raw "$archive" > "$RUNNER_TEMP/app87-manifest.json"
+          printf '%s  %s\n' "$PLATFORM_MANIFEST" "$RUNNER_TEMP/app87-manifest.json" | sha256sum -c -
+          config="$(jq -er '.config.digest' "$RUNNER_TEMP/app87-manifest.json")"
+          skopeo copy "$archive" "docker-daemon:$restored"
+          test "$(docker image inspect --format '{{.Id}}' "$restored")" = "$config"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$restored")" = "$EXPECTED_REVISION"
+          docker run --rm --network none --entrypoint node "$restored" node_modules/next/dist/bin/next --version
