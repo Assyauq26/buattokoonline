@@ -14,7 +14,7 @@ import { Prisma } from "@prisma/client";
 import { HttpError } from "@/lib/response";
 import { getCartView } from "@/modules/cart/cart.service";
 import { reserveStock } from "@/modules/inventory/inventory.service";
-import { checkoutDiscounts } from "@/modules/promotions/coupon.service";
+import { checkoutDiscounts, previewCheckoutDiscounts } from "@/modules/promotions/coupon.service";
 import { getPaymentProvider } from "@/infrastructure/payments";
 import { approvedRevision, readShippingSettings } from "@/modules/shipping/shipping-settings.service";
 import { flatShippingRate } from "@/modules/shipping/shipping-settings-input";
@@ -106,7 +106,7 @@ export async function previewCheckout(
   const selected = input.shipping ? shipping?.rates.find(r => r.courier === input.shipping!.courier && r.service === input.shipping!.service) : null;
   if (input.shipping && !selected) throw new HttpError("Layanan pengiriman belum tersedia untuk alamat ini.", 422);
   const accepted = selected ? verifyShippingQuote(input.shipping?.quoteToken, shipping!.fingerprint, selected) : null;
-  const { discount, code, reason, shippingDiscount } = await checkoutDiscounts(input.couponCode, cart.subtotal, selected, prisma, userId);
+  const { discount, code, reason, shippingDiscount, rateDiscounts, shippingOffer, manualOffer } = await previewCheckoutDiscounts(input.couponCode, cart.subtotal, selected, shipping?.rates ?? [], prisma, userId);
   const shippingCost = (selected?.cost ?? 0) - shippingDiscount;
   const total = cart.subtotal + shippingCost - discount;
   return {
@@ -118,7 +118,9 @@ export async function previewCheckout(
     couponCode: code,
     couponReason: reason ?? null,
     total,
-    shippingRates: shipping?.options ?? [],
+    shippingRates: shipping?.options.map((option, index) => ({ ...option, shippingDiscount: rateDiscounts[index] })) ?? [],
+    shippingOffer,
+    manualOffer,
     shippingValid: !!selected,
     quoteExpiresAt: accepted?.expiresAt ?? null,
   };

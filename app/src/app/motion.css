@@ -1,0 +1,52 @@
+:root {
+  --motion-instant: 0ms;
+  --motion-press-duration: 110ms;
+  --motion-fast: 150ms;
+  --motion-normal: 190ms;
+  --motion-medium: 220ms;
+  --motion-sheet: 260ms;
+  --motion-slow: 280ms;
+  --motion-stagger: 24ms;
+  --motion-out: cubic-bezier(.23, 1, .32, 1);
+  --motion-drawer: cubic-bezier(.32, .72, 0, 1);
+  --motion-in-out: cubic-bezier(.77, 0, .175, 1);
+}
+@keyframes motion-fade-in { from { opacity: .55; } to { opacity: 1; } }
+@keyframes motion-reveal { from { opacity: .78; translate: 0 5px; } to { opacity: 1; translate: 0 0; } }
+@keyframes motion-sheet-in { from { translate: 0 100%; } to { translate: 0 0; } }
+@keyframes motion-sheet-out { from { translate: 0 0; } to { translate: 0 100%; } }
+@media (prefers-reduced-motion: no-preference) {
+  :is(.storefront-root, .checkout-shell, .auth-ui) :is(button:not(:disabled), a[data-pressable]) {
+    transition: scale var(--motion-press-duration) var(--motion-out), color var(--motion-fast),
+      background-color var(--motion-fast), border-color var(--motion-fast);
+  }
+  :is(.storefront-root, .checkout-shell, .auth-ui) :is(button:not(:disabled), a[data-pressable]):active { scale: .98; }
+  :is(.storefront-root, .checkout-shell) :is(input, textarea, .checkout-shipping-row, .checkout-voucher-card, label:has(input[type=radio])) {
+    transition: background-color var(--motion-fast), border-color var(--motion-fast);
+  }
+  :is(.checkout-voucher-card, .customer-status-toast) {
+    animation: motion-reveal var(--motion-normal) var(--motion-out);
+  }
+  .checkout-voucher-section + .checkout-voucher-section .checkout-voucher-card { animation-delay: var(--motion-stagger); }
+  .voucher-applied-icon { animation: motion-fade-in var(--motion-fast) var(--motion-out); }
+  .stagger > :nth-child(2) { animation-delay: var(--motion-stagger); }
+  .stagger > :nth-child(3) { animation-delay: calc(2 * var(--motion-stagger)); }
+  .stagger > :nth-child(4) { animation-delay: calc(3 * var(--motion-stagger)); }
+  .stagger > :nth-child(n+5) { animation: none; }
+  .product-card :is(a, button):active { opacity: .84; }
+  .pdp-gallery-thumb[aria-pressed="true"], .quantity-stepper button { transition: border-color var(--motion-fast), background-color var(--motion-fast); }
+  .cart-item:has(input:checked) { transition: border-color var(--motion-fast), background-color var(--motion-fast); }
+  .dj-menu-drawer[data-state="open"] { animation-timing-function: var(--motion-drawer); animation-duration: var(--motion-sheet); }
+  [data-motion-page] { animation: motion-reveal var(--motion-normal) var(--motion-out); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-press-duration: 0ms;
+    --motion-fast: 0ms;
+    --motion-normal: 0ms;
+    --motion-medium: 0ms;
+    --motion-sheet: 0ms;
+    --motion-slow: 0ms;
+    --motion-stagger: 0ms;
+  }
+}

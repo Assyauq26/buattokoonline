@@ -74,7 +74,20 @@ try {
   const policy={codEnabled:false,nonCodEnabled:true,requireLogin:false,registration:'otp',login:'otp',checkout:'otp'};
   await db.commerceSetting.upsert({where:{id:1},create:{id:1,policy},update:{policy}});
   await db.bankAccount.create({data:{bankName:'Synthetic',displayName:'Synthetic',accountHolder:'Fixture',accountNumber:'0000000000'}});
+  const manualVoucher = await db.coupon.create({ data: {
+    code: 'STREET-OTP-' + randomUUID().slice(0,8).toUpperCase(),
+    discountType: 'FIXED', discountValue: 1500, isActive: true, usageLimit: 2,
+  } });
+  const fixtureMessage = async kind => {
+    const pending = once(fixture, 'message');
+    fixture.send({ kind });
+    const [message] = await pending;
+    return message;
+  };
+  const verificationResponse = page => page.waitForResponse(r =>
+    new URL(r.url()).pathname === '/api/v1/checkout/whatsapp' && r.request().method() === 'POST');
   for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
+    assert.equal((await fixtureMessage('reset')).kind,'reset');
     const buyerAddress = { ...address, phone: name === 'chromium' ? '+6281234567890' : '+6281234567891' };
     const product=await db.product.create({data:{slug:randomUUID(),name:'Synthetic jeans',basePrice:30000,status:'PUBLISHED',weightGrams:500,
       variants:{create:{sku:randomUUID(),price:30000,inventory:{create:{onHand:5}}}}},include:{variants:true}});
@@ -98,12 +111,23 @@ try {
     await expect(page).toHaveURL(origin+'/checkout');
     await expect(page.locator('#checkout-phone')).toBeVisible();
     await page.getByTestId('ship-option-0').locator('input').check();
+    await expect(page.getByTestId('checkout-total')).toHaveText('Rp 40.000');
+    await page.getByRole('button',{name:'Voucher Pilih voucher'}).click();
+    await expect(page).toHaveURL(origin+'/checkout/voucher');
+    await page.getByLabel('Masukkan kode voucher').fill(manualVoucher.code);
+    await page.getByRole('button',{name:'Pakai',exact:true}).click();
+    await expect(page.getByTestId('coupon-feedback')).toHaveText('Hemat Rp 1.500');
+    await page.getByRole('button',{name:'Terapkan voucher'}).click();
+    await expect(page).toHaveURL(origin+'/checkout');
+    await expect(page.locator('#checkout-phone')).toHaveValue(buyerAddress.phone);
+    await expect(page.getByTestId('checkout-total')).toHaveText('Rp 38.500');
     const submit=page.getByTestId('place-order-btn');
     await expect(submit).toHaveText('Lanjut');
     await expect(submit).toBeEnabled();
     await submit.click();
     const dialog=page.getByRole('dialog');
     const otp=dialog.getByLabel('Kode OTP checkout');
+    await expect(dialog.getByTestId('otp-slots').locator('.auth-otp-slot')).toHaveCount(6);
     const actionError = page.getByTestId('checkout-error');
     await expect(otp.or(actionError)).toBeVisible();
     if (await actionError.isVisible()) {
@@ -114,13 +138,33 @@ try {
     await expect(otp).toBeVisible();
     await expect(page).toHaveURL(origin+'/checkout');
     assert.equal(await db.order.count({where:{userId:user.id}}),0);
-    const codePromise=once(fixture,'message');
-    fixture.send({kind:'otp'});
-    const [message]=await codePromise;
+    const first = await fixtureMessage('otp');
+    assert.match(first.code,/^\d{6}$/);
+    const verifyButton = dialog.getByRole('button',{name:'Verifikasi',exact:true});
+    await expect(dialog.getByText(/Kirim ulang dalam/)).toBeVisible();
+    await expect(verifyButton).toBeDisabled();
+    await otp.fill(first.code === '000000' ? '111111' : '000000');
+    const wrong = verificationResponse(page);
+    await verifyButton.click();
+    assert.ok((await wrong).status() >= 400);
+    await expect(dialog.getByRole('alert')).toBeVisible();
+
+    const clock = await fixtureMessage('expire');
+    await otp.fill(first.code);
+    const expired = verificationResponse(page);
+    await verifyButton.click();
+    assert.ok((await expired).status() >= 400);
+    assert.equal(await db.order.count({where:{userId:user.id}}),0);
+
+    await page.clock.setFixedTime(new Date(clock.now));
+    await dialog.getByRole('button',{name:'Kirim ulang kode',exact:true}).click();
+    await expect(dialog.getByText(/Kirim ulang dalam/)).toBeVisible();
+    await expect(otp).toHaveValue('');
+    const message = await fixtureMessage('otp');
     assert.match(message.code,/^\d{6}$/);
     await otp.fill(message.code);
-    const verified=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/v1/checkout/whatsapp'&&r.request().method()==='POST');
-    await dialog.getByRole('button',{name:'Konfirmasi OTP'}).click();
+    const verified=verificationResponse(page);
+    await verifyButton.click();
     const result=await verified;
     assert.equal(result.status(),200);
     await expect(page).toHaveURL(/\/checkout\/payment\/[a-zA-Z0-9_-]+$/);
@@ -128,7 +172,7 @@ try {
     const orders=await db.order.findMany({where:{userId:user.id},include:{payment:true}});
     assert.equal(orders.length,1);
     const order=orders[0];
-    const operation=await db.storeVerification.findFirstOrThrow({where:{userId:user.id,purpose:'checkout'}});
+    const operation=await db.storeVerification.findFirstOrThrow({where:{userId:user.id,purpose:'checkout',state:'completed'}});
     assert.equal(operation.state,'completed');
     assert.equal(await db.payment.count({where:{orderId:order.id}}),1);
     const voucher = await db.coupon.findUniqueOrThrow({where:{id:'automatic-jnt-shipping'}});
@@ -137,13 +181,14 @@ try {
     assert.equal(await db.order.count({where:{userId:user.id,couponCode:voucher.code}}),0);
     assert.equal(order.shippingDiscount,0); // manual rate is ineligible for official J&T voucher
     assert.equal(order.shippingCost,10000);
-    assert.equal(order.total,40000);
+    assert.equal(order.total,38500);
+    assert.equal(order.couponCode,manualVoucher.code);
     assert.equal(order.payment.amount,order.total);
-    assert.match(order.orderNumber,/^ST/);
+    assert.match(order.orderNumber,/^ST[0-9]{10}$/);
     const inventory=await db.inventory.findUniqueOrThrow({where:{variantId:product.variants[0].id}});
     assert.equal(inventory.onHand,5);
     assert.equal(inventory.reserved,1);
-    const replay=await context.request.post(origin+'/api/v1/checkout/whatsapp',{headers:{Origin:origin},data:{id:(await db.storeVerification.findFirstOrThrow({where:{userId:user.id,purpose:'checkout'}})).id,code:message.code}});
+    const replay=await context.request.post(origin+'/api/v1/checkout/whatsapp',{headers:{Origin:origin},data:{id:(await db.storeVerification.findFirstOrThrow({where:{userId:user.id,purpose:'checkout',state:'completed'}})).id,code:message.code}});
     assert.equal(replay.status(),200);
     assert.equal(await db.order.count({where:{userId:user.id}}),1);
     assert.equal(await db.payment.count({where:{orderId:order.id}}),1);

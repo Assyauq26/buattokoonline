@@ -1,5 +1,6 @@
 @import "../components/appearance/theme.css";
 @import "../components/storefront/purchase-controls.css";
+@import "./motion.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -14,8 +15,8 @@
    opacity: 0 in production when the animation utility is tree-shaken. */
 @keyframes fade-up {
   from {
-    opacity: 0;
-    transform: translateY(12px);
+    opacity: .8;
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
@@ -52,7 +53,7 @@
   }
   .stagger > * {
     opacity: 1;
-    animation: fade-up 0.18s ease-out both;
+    animation: fade-up var(--motion-normal) var(--motion-out) both;
   }
   .storefront-root a {
     text-decoration: none;

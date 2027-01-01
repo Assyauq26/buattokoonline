@@ -16,7 +16,7 @@ vi.mock("react-dom", async (original) => ({
   useFormState: () => [form.result, () => {}],
   useFormStatus: () => ({ pending: false }),
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }), usePathname: () => "/checkout" }));
 vi.mock("@/modules/checkout/checkout.actions", () => ({
   createOrderAction: vi.fn(),
   cancelCheckoutConfirmationAction: form.cancel,
@@ -213,7 +213,13 @@ it("shows OTP after starting verification and retains the address when the dialo
   } };
   view.rerender(React.createElement(CheckoutClient, { ...props, requireWhatsApp: true }));
   expect(await screen.findByRole("dialog", { name: "Konfirmasi WhatsApp" })).toBeVisible();
-  expect(screen.getByRole("textbox", { name: "Kode OTP checkout" })).toHaveAttribute("autocomplete", "one-time-code");
+  const otp = screen.getByRole("textbox", { name: "Kode OTP checkout" });
+  expect(otp).toHaveAttribute("autocomplete", "one-time-code");
+  expect(screen.getByTestId("otp-slots").querySelectorAll(".auth-otp-slot")).toHaveLength(6);
+  expect(screen.getByRole("button", { name: "Verifikasi", exact: true })).toBeDisabled();
+  fireEvent.paste(otp, { clipboardData: { getData: () => "12 34 56" } });
+  expect(otp).toHaveValue("123456");
+  expect(screen.getByRole("button", { name: "Verifikasi", exact: true })).toBeEnabled();
   fireEvent.click(screen.getByRole("button", { name: "Kembali ke checkout" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(form.cancel).toHaveBeenCalledWith("checkout-test");
@@ -229,4 +235,9 @@ it("shows the normal J&T rate, automatic reduction, net shipping and server tota
   expect(screen.getByText("Ongkir akhir").parentElement).toHaveTextContent("Rp 7.000");
   expect(screen.getByTestId("checkout-total")).toHaveTextContent("Rp 17.000");
   expect(screen.getByTestId("checkout-sticky-total")).toHaveTextContent("Rp 17.000");
+  const option = screen.getByTestId("ship-option-0");
+  expect(option.querySelector("del")).toHaveTextContent("Rp 10.000");
+  expect(option.querySelector("strong")).toHaveTextContent("Rp 7.000");
+  expect(option.querySelector('[aria-label="Diskon ongkir diterapkan"]')).toBeVisible();
+  expect(option).not.toHaveTextContent("Hemat");
 });
