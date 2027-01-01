@@ -92,7 +92,6 @@ try {
     const product=await db.product.create({data:{slug:randomUUID(),name:'Synthetic jeans',basePrice:30000,status:'PUBLISHED',weightGrams:500,
       variants:{create:{sku:randomUUID(),price:30000,inventory:{create:{onHand:5}}}}},include:{variants:true}});
     const user=await db.user.create({data:{email:randomUUID()+'@example.test',name:'Synthetic Buyer',passwordHash:'disabled',
-      cart:{create:{items:{create:{variantId:product.variants[0].id,quantity:1}}}},
       customer:{create:{fullName:'Synthetic Buyer',addresses:{create:buyerAddress}}}}});
     browser=await engine.launch();
     const context=await browser.newContext({viewport:{width:390,height:844}});
@@ -108,7 +107,8 @@ try {
     await expect(page).toHaveURL(origin+'/shop');
     await page.locator(`a[href="/product/${product.slug}"]:visible`).first().click();
     await expect(page).toHaveURL(origin+'/product/'+product.slug);
-    await page.locator('a[href="/cart"]:visible').first().click();
+    await page.getByTestId('add-to-cart-btn').click();
+    await page.getByTestId('cart-success-sheet').getByRole('button',{name:'Lihat Keranjang'}).click();
     await expect(page).toHaveURL(origin+'/cart');
     await expect(page.getByTestId('checkout-btn')).toBeVisible();
     await page.getByTestId('checkout-btn').click();
