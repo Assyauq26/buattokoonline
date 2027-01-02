@@ -23,10 +23,11 @@ export function CampaignSync({ initial }: { initial: CampaignClock | null }) {
   const pathname = usePathname();
   useEffect(() => {
     let stopped = false,
+      paused = false,
       inFlight = false,
       last = identity(initial);
     let boundary: ReturnType<typeof setTimeout> | undefined;
-    const abort = new AbortController();
+    let activeRequest: AbortController | undefined;
     function schedule(c: CampaignClock | null) {
       clearTimeout(boundary);
       if (!c || c.status !== "SCHEDULED") return;
@@ -40,12 +41,11 @@ export function CampaignSync({ initial }: { initial: CampaignClock | null }) {
         );
     }
     async function sync(force = false) {
-      if (stopped || inFlight) return;
+      if (stopped || paused || inFlight) return;
       inFlight = true;
       const request = new AbortController();
       const timeout = setTimeout(() => request.abort(), 5000);
-      const cancel = () => request.abort();
-      abort.signal.addEventListener("abort", cancel, { once: true });
+      activeRequest = request;
       try {
         const response = await fetch("/api/v1/flash-sale", {
           cache: "no-store",
@@ -53,7 +53,7 @@ export function CampaignSync({ initial }: { initial: CampaignClock | null }) {
         });
         if (!response.ok) return;
         const c = (await response.json()) as CampaignClock | null;
-        if (stopped) return;
+        if (stopped || paused || request.signal.aborted) return;
         window.dispatchEvent(
           new CustomEvent("store:campaign-clock", { detail: c }),
         );
@@ -68,10 +68,20 @@ export function CampaignSync({ initial }: { initial: CampaignClock | null }) {
         /* Retry on next interval; pricing remains server authoritative. */
       } finally {
         clearTimeout(timeout);
-        abort.signal.removeEventListener("abort", cancel);
+        activeRequest = undefined;
         inFlight = false;
       }
     }
+    const hidePage = () => {
+      paused = true;
+      clearTimeout(boundary);
+      activeRequest?.abort();
+    };
+    const showPage = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      paused = false;
+      void sync(true);
+    };
     const restore = () => void sync(true);
     const visible = () => {
       if (document.visibilityState === "visible") void sync();
@@ -84,14 +94,18 @@ export function CampaignSync({ initial }: { initial: CampaignClock | null }) {
     document.addEventListener("visibilitychange", visible);
     window.addEventListener("focus", visible);
     window.addEventListener("popstate", restore);
+    window.addEventListener("pagehide", hidePage);
+    window.addEventListener("pageshow", showPage);
     return () => {
       stopped = true;
-      abort.abort();
+      activeRequest?.abort();
       clearTimeout(boundary);
       clearInterval(poll);
       document.removeEventListener("visibilitychange", visible);
       window.removeEventListener("focus", visible);
       window.removeEventListener("popstate", restore);
+      window.removeEventListener("pagehide", hidePage);
+      window.removeEventListener("pageshow", showPage);
     };
   }, [initial, router, pathname]);
   return null;

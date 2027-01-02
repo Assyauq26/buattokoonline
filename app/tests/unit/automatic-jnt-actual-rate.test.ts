@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
-import { checkoutDiscounts } from "@/modules/promotions/coupon.service";
+import { checkoutDiscounts, previewCheckoutDiscounts } from "@/modules/promotions/coupon.service";
 import { AUTOMATIC_JNT_VOUCHER_ID } from "@/modules/promotions/shared-voucher";
 import type { Prisma } from "@prisma/client";
 import type { ShippingRate } from "@/infrastructure/shipping/contracts/shipping-provider";
@@ -41,4 +41,22 @@ it("preserves valid manual coupon priority", async () => {
   findUnique.mockResolvedValue({ ...coupon, id: "manual", code: "MANUAL", discountType: "FIXED", discountValue: 1000 });
   expect(await checkoutDiscounts("MANUAL", 30000, rate, client, "buyer"))
     .toMatchObject({ discount: 1000, shippingDiscount: 0, shippingCode: null });
+});
+
+it("quotes each shipping option against the same voucher eligibility", async () => {
+  const ez = { ...rate, cost: 7000 };
+  const jnd = { ...rate, service: "JND", cost: 13000 };
+  const manual = { ...rate, courier: "Manual", mode: "manual" as const };
+  const preview = await previewCheckoutDiscounts(undefined, 134999, ez, [ez, jnd, manual], client, "buyer");
+  expect(preview).toMatchObject({ shippingDiscount: 2100, rateDiscounts: [2100, 3900, 0] });
+  expect(findUnique).toHaveBeenCalledTimes(1);
+});
+
+it("supports free shipping and suppresses automatic shipping when a manual voucher is valid", async () => {
+  findUnique.mockResolvedValueOnce({ ...coupon, discountValue: 100 });
+  expect(await previewCheckoutDiscounts(undefined, 30000, rate, [rate], client, "buyer"))
+    .toMatchObject({ shippingDiscount: rate.cost, rateDiscounts: [rate.cost] });
+  findUnique.mockResolvedValueOnce({ ...coupon, id: "manual", code: "MANUAL" });
+  expect(await previewCheckoutDiscounts("MANUAL", 30000, rate, [rate], client, "buyer"))
+    .toMatchObject({ code: "MANUAL", shippingDiscount: 0, rateDiscounts: [0], shippingOffer: null });
 });

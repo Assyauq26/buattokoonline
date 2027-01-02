@@ -294,6 +294,21 @@ async function audit(origin, label, browser, user, product) {
   if (updated) {
     await page.getByTestId("ship-option-0").locator("input").check();
     await expect(page.getByTestId("checkout-total")).toHaveText("Rp 144.999");
+    await expect(page.getByTestId("ship-option-0").getByRole("img", { name: "Diskon ongkir diterapkan" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Voucher Pilih voucher" }).click();
+    await expect(page).toHaveURL(/\/checkout\/voucher$/);
+    await expect(page.getByRole("heading", { name: "Pilih voucher" })).toBeFocused();
+    await expect(page.getByTestId("checkout-form")).toBeHidden();
+    await page.getByLabel("Masukkan kode voucher").fill("KODE-TIDAK-ADA");
+    await page.getByRole("button", { name: "Pakai", exact: true }).click();
+    await expect(page.getByTestId("coupon-feedback")).toHaveText("Kupon tidak valid");
+    await expect(page.getByRole("button", { name: "Terapkan voucher" })).toBeDisabled();
+    await capture(page, label + "-voucher-390");
+    await page.getByRole("button", { name: "Kembali ke checkout" }).click();
+    await expect(page).toHaveURL(/\/checkout$/);
+    await expect(phone).toHaveValue(address.phone);
+    await expect(page.getByTestId("ship-option-0").locator("input")).toBeChecked();
+    await expect(page.getByTestId("checkout-total")).toHaveText("Rp 144.999");
     await phone.focus();
   }
   await capture(page, label + "-checkout-390");
@@ -301,7 +316,7 @@ async function audit(origin, label, browser, user, product) {
   if (updated) {
     await navigate(page, origin, "/product/" + product.slug);
     await expect(page.getByTestId("bottom-nav")).toHaveCount(0);
-    for (const width of [320, 360, 390, 430, 768, 1023, 1024, 1440]) {
+    for (const width of [320, 360, 375, 390, 414, 480, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 820 });
       await navigate(page, origin, "/");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "home overflow " + width);
@@ -318,6 +333,63 @@ async function audit(origin, label, browser, user, product) {
   }
   await context.close();
   results.push(label + " captured and checked");
+}
+
+async function auditCheckoutFocused(origin, engine, user) {
+  const browser = await engine.launch();
+  browsers.push(browser);
+  for (const width of [320, 360, 375, 390, 414, 480, 768, 1024, 1440]) {
+    const context = await contextFor(browser);
+    await login(context, origin, user);
+    const page = await context.newPage();
+    page.on("pageerror", error => runtimeErrors.push({ engine: engine.name(), width, error: error.message }));
+    await page.setViewportSize({ width, height: 844 });
+    await navigate(page, origin, "/checkout");
+    await expect(page.locator("#checkout-phone")).toBeVisible();
+    await expect(page.getByTestId("ship-option-0")).toBeVisible({ timeout: 20000 });
+    await page.getByTestId("ship-option-0").locator("input").check();
+    await expect(page.getByTestId("checkout-total")).toHaveText("Rp 144.999");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "checkout overflow " + width);
+    await expect(page.getByTestId("ship-option-0").getByRole("img", { name: "Diskon ongkir diterapkan" })).toHaveCount(0);
+    if (width === 390) await capture(page, engine.name() + "-checkout-390");
+    await page.getByRole("button", { name: "Voucher Pilih voucher" }).click();
+    await expect(page).toHaveURL(/\/checkout\/voucher$/);
+    await expect(page.getByRole("heading", { name: "Pilih voucher" })).toBeVisible();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "voucher overflow " + width);
+    if (width === 390) {
+      await page.getByLabel("Masukkan kode voucher").fill("KODE-TIDAK-ADA");
+      await page.getByRole("button", { name: "Pakai", exact: true }).click();
+      await expect(page.getByTestId("coupon-feedback")).toHaveText("Kupon tidak valid");
+      await expect(page.getByRole("button", { name: "Terapkan voucher" })).toBeDisabled();
+      await capture(page, engine.name() + "-voucher-390");
+    }
+    await page.getByRole("button", { name: "Kembali ke checkout" }).click();
+    await expect(page).toHaveURL(/\/checkout$/);
+    await expect(page.locator("#checkout-phone")).toHaveValue(address.phone);
+    await expect(page.getByTestId("ship-option-0").locator("input")).toBeChecked();
+    await expect(page.getByTestId("checkout-total")).toHaveText("Rp 144.999");
+    if (width === 390) {
+      await page.getByRole("button", { name: "Voucher Pilih voucher" }).click();
+      await page.getByLabel("Masukkan kode voucher").fill("STREET-MOTION-TEST");
+      await page.getByRole("button", { name: "Pakai", exact: true }).click();
+      await expect(page.getByTestId("coupon-feedback")).toHaveText("Hemat Rp 1.000");
+      await page.getByRole("button", { name: "S&K", exact: true }).click();
+      const terms = page.getByRole("dialog", { name: "Syarat diskon belanja" });
+      await expect(terms).toBeVisible();
+      await terms.getByRole("button", { name: "Tutup", exact: true }).click();
+      await expect(terms).toHaveCount(0);
+      await capture(page, engine.name() + "-voucher-applied-390");
+      await page.getByRole("button", { name: "Terapkan voucher" }).click();
+      await expect(page.getByTestId("checkout-total")).toHaveText("Rp 143.999");
+      await page.getByRole("button", { name: "Voucher 1 voucher digunakan" }).click();
+      await page.getByRole("button", { name: "Hapus kode voucher" }).click();
+      await expect(page.getByRole("button", { name: "Terapkan voucher" })).toBeEnabled();
+      await page.getByRole("button", { name: "Terapkan voucher" }).click();
+      await expect(page.getByTestId("checkout-total")).toHaveText("Rp 144.999");
+    }
+    await context.close();
+    results.push(engine.name() + " checkout and voucher at " + width + "px");
+  }
 }
 
 try {
@@ -367,7 +439,16 @@ try {
     const before = await start(resolve("../street-id-audit-baseline/app"), 3186, "before", "dev");
     await audit(before, "before", chrome, user, product);
   }
-  if (process.env.STREET_ONLY !== "before") {
+  if (process.env.STREET_CHECKOUT_FOCUSED === "1") {
+    await db.coupon.upsert({
+      where: { code: "STREET-MOTION-TEST" },
+      create: { code: "STREET-MOTION-TEST", discountType: "FIXED", discountValue: 1000, isActive: true },
+      update: { discountType: "FIXED", discountValue: 1000, isActive: true },
+    });
+    const origin = await start(resolve("app"), 3187, "checkout-focused", "start");
+    await auditCheckoutFocused(origin, chromium, user);
+    await auditCheckoutFocused(origin, webkit, user);
+  } else if (process.env.STREET_ONLY !== "before") {
     const after = await start(resolve("app"), 3187, "after", process.env.STREET_DEV === "1" ? "dev" : "start");
     if (chrome) {
     await audit(after, "after", chrome, user, product);

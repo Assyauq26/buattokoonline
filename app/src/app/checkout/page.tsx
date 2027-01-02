@@ -76,7 +76,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Pro
               ) : <span className="checkout-product-image checkout-image-placeholder"><Package aria-label="Foto produk belum tersedia" /></span>}
               <div>
                 <h3>{line.product.name}</h3>
-                <p>{line.variantLabel} × {line.quantity}</p>
+                <p>{line.variantLabel} · {line.quantity} pcs</p>
                 <strong>{formatIDR(line.lineTotal)}</strong>
                 {!line.inStock && <p role="alert">Stok produk ini tidak mencukupi. Perbarui pilihan produk Anda.</p>}
               </div>

@@ -4,8 +4,8 @@ import { STREETSTORE_GOPAY_LABEL } from "@/modules/payments/streetstore-gopay/po
 
 import { useFormState, useFormStatus } from "react-dom";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Truck, CreditCard, Ticket, Info } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Truck, CreditCard, Ticket, Info, ChevronRight, ChevronLeft, CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { RegionSelectorDialog } from "./region-selector-dialog";
@@ -33,6 +33,7 @@ interface Rate {
   quoteToken: string;
   expiresAt: number;
   mode: "manual" | "official";
+  shippingDiscount?: number;
 }
 interface Bank {
   id: string;
@@ -57,6 +58,13 @@ interface Addr {
   regionSource?: string | null;
   regionUpdatedAt?: string | null;
 }
+interface VoucherOffer {
+  discountType: "PERCENT" | "FIXED";
+  discountValue: number;
+  minSpend: number;
+  maxDiscount: number | null;
+  expiresAt: string | null;
+}
 interface CheckoutQuote {
   subtotal: number;
   shippingCost: number;
@@ -67,12 +75,47 @@ interface CheckoutQuote {
   couponReason: string | null;
   shippingRates: Rate[];
   shippingValid: boolean;
+  shippingOffer?: (VoucherOffer & { reason: string | null }) | null;
+  manualOffer?: VoucherOffer | null;
   quoteExpiresAt: number | null;
 }
 type QuoteState =
   | { key: string; status: "loading" }
   | { key: string; status: "error"; message: string }
   | { key: string; status: "ready"; data: CheckoutQuote };
+
+function expiredQuote(quote: CheckoutQuote, now: number) {
+  return quote.quoteExpiresAt != null && now >= quote.quoteExpiresAt;
+}
+
+function VoucherAppliedIcon() {
+  return <span className="voucher-applied-icon" role="img" aria-label="Diskon ongkir diterapkan">
+    <Ticket size={19} aria-hidden="true" /><CircleCheck size={11} aria-hidden="true" />
+  </span>;
+}
+
+function VoucherTerms({ offer, automatic = false }: { offer: VoucherOffer; automatic?: boolean }) {
+  return <Dialog.Root>
+    <Dialog.Trigger type="button" className="checkout-voucher-terms">S&amp;K</Dialog.Trigger>
+    <Dialog.Portal>
+      <Dialog.Overlay className="checkout-wa-overlay" />
+      <Dialog.Content className="checkout-wa-dialog checkout-voucher-terms-dialog">
+        <Dialog.Title>{automatic ? "Syarat voucher ongkir" : "Syarat diskon belanja"}</Dialog.Title>
+        <Dialog.Description>{automatic ? "Berlaku otomatis untuk tarif resmi J&T Express yang memenuhi syarat."
+          : "Voucher ini mendapat prioritas atas promo ongkir otomatis."}</Dialog.Description>
+        <ul>
+          {offer.minSpend > 0 && <li>Minimum {formatIDR(offer.minSpend)}</li>}
+          {!!offer.maxDiscount && <li>Potongan maksimum {formatIDR(offer.maxDiscount)}</li>}
+          {offer.expiresAt && <li>Berlaku hingga {new Intl.DateTimeFormat("id-ID", {
+            dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta",
+          }).format(new Date(offer.expiresAt))} WIB</li>}
+          {automatic && <li>Voucher belanja yang valid mendapat prioritas.</li>}
+        </ul>
+        <Dialog.Close asChild><Button type="button">Tutup</Button></Dialog.Close>
+      </Dialog.Content>
+    </Dialog.Portal>
+  </Dialog.Root>;
+}
 
 function PlaceOrderBtn({ disabled, requireWhatsApp = false, buttonRef }: { disabled: boolean; requireWhatsApp?: boolean; buttonRef: React.RefObject<HTMLButtonElement> }) {
   const { pending } = useFormStatus();
@@ -118,6 +161,11 @@ export function CheckoutClient({
   jntCheckout?: boolean;
 }) {
   const router = useRouter();
+  const voucherOpen = usePathname() === "/checkout/voucher";
+  const voucherEntry = useRef(false);
+  const voucherTrigger = useRef<HTMLButtonElement>(null);
+  const voucherHeading = useRef<HTMLHeadingElement>(null);
+  const checkoutScroll = useRef(0);
   const fashion = useAppearance().config.themeId === "immersive-fashion";
   const [editingAddress, setEditingAddress] = useState(() => !(address && addressSchema.safeParse(address).success));
   const [state, action] = useFormState(createOrderAction, { ok: false });
@@ -128,11 +176,12 @@ export function CheckoutClient({
   const form = useRef<HTMLFormElement>(null);
   const submitButton = useRef<HTMLButtonElement>(null);
   const resend = useRef(false);
+  const editPhoneAfterClose = useRef(false);
   const verification = state.ok && "data" in state ? state.data?.verification : undefined;
   const verificationId = state.ok && "data" in state ? state.data?.verificationId : undefined;
   const showVerification = !!verification && !!verificationId && verificationId !== dismissed;
 
-  async function closeVerification(sendAgain = false) {
+  async function closeVerification(sendAgain = false, editPhone = false) {
     if (!verificationId || closing) return;
     setClosing(true);
     setCloseError("");
@@ -143,6 +192,8 @@ export function CheckoutClient({
         return;
       }
       resend.current = sendAgain;
+      editPhoneAfterClose.current = editPhone;
+      if (editPhone) setEditingAddress(true);
       setDismissed(verificationId);
       setAttemptId(crypto.randomUUID());
     } catch {
@@ -184,12 +235,46 @@ export function CheckoutClient({
   const phoneInvalid = phoneTouched && !checkoutContactSchema.shape.phone.safeParse(phone).success;
   const [street, setStreet] = useState(address?.line || "");
   const [now, setNow] = useState(0);
+  const [recipientTouched, setRecipientTouched] = useState(false);
+  const [streetTouched, setStreetTouched] = useState(false);
+  const recipientInvalid = recipientTouched && !checkoutContactSchema.shape.recipientName.safeParse(recipient).success;
+  const streetInvalid = streetTouched && !checkoutContactSchema.shape.line.safeParse(street).success;
   const [paymentMethod, setPaymentMethod] = useState(codEnabled && !midtransAvailable && !gopayAvailable && !banks.length ? "cod" : midtransAvailable ? "midtrans" : banks.length || !gopayAvailable ? "manual" : "streetstore_gopay");
   const midtrans = paymentMethod === "midtrans";
   const manual = paymentMethod === "manual";
   const [bankId, setBankId] = useState(banks[0]?.id ?? "");
   const [couponCode, setCouponCode] = useState("");
   const [couponDraft, setCouponDraft] = useState("");
+  const [voucherCandidate, setVoucherCandidate] = useState<string | null>(null);
+  const previewCode = voucherOpen ? voucherCandidate ?? couponCode : couponCode;
+
+  function openVoucher() {
+    setVoucherCandidate(null);
+    setCouponDraft(couponCode);
+    checkoutScroll.current = window.scrollY;
+    voucherEntry.current = true;
+    window.history.pushState(null, "", "/checkout/voucher" + window.location.search);
+  }
+
+  function leaveVoucher() {
+    if (voucherEntry.current) window.history.back();
+    else window.history.replaceState(null, "", "/checkout" + window.location.search);
+  }
+
+  useEffect(() => {
+    if (voucherOpen) {
+      window.scrollTo(0, 0);
+      voucherHeading.current?.focus({ preventScroll: true });
+    } else if (voucherEntry.current) {
+      voucherEntry.current = false;
+      setVoucherCandidate(null);
+      setCouponDraft(couponCode);
+      window.scrollTo(0, checkoutScroll.current);
+      voucherTrigger.current?.focus({ preventScroll: true });
+    }
+    // Reset the draft only on a route transition.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voucherOpen]);
   const sharedVoucherLoaded = useRef(false);
   useEffect(() => {
     if (sharedVoucherLoaded.current) return;
@@ -209,17 +294,18 @@ export function CheckoutClient({
   const rate = ratesValid ? rates[rateIdx] : undefined;
   const quoteKey = JSON.stringify([
     intentId,
-    couponCode,
+    previewCode,
     rate?.courier,
     rate?.service,
     rate?.cost,
     rate?.quoteToken,
     shippingKey,
+    !location && voucherOpen,
     retry,
   ]);
 
   useEffect(() => {
-    if (!location) {
+    if (!location && !voucherOpen) {
       setQuote({
         key: quoteKey,
         status: "error",
@@ -243,8 +329,8 @@ export function CheckoutClient({
             body: JSON.stringify({
               intentId,
               selectedIds,
-              couponCode: couponCode || undefined,
-              address: location,
+              couponCode: previewCode || undefined,
+              address: location ?? undefined,
               shipping: rate
                 ? {
                     courier: rate.courier,
@@ -325,7 +411,7 @@ export function CheckoutClient({
           }
         }
       },
-      couponCode ? 350 : 0,
+      previewCode ? 350 : 0,
     );
     return () => {
       active = false;
@@ -348,6 +434,11 @@ export function CheckoutClient({
     );
     return () => clearTimeout(timer);
   }, [currentQuote?.quoteExpiresAt]);
+  const savings = currentQuote ? currentQuote.discount + currentQuote.shippingDiscount : 0;
+  const voucherBusy = (voucherOpen || !!location) && (!quote || quote.key !== quoteKey || quote.status === "loading");
+  const voucherValid = !!currentQuote && !expiredQuote(currentQuote, now) &&
+    (!previewCode || !!currentQuote.couponCode);
+
   const changedQuote =
     !!currentQuote &&
     !!rate &&
@@ -387,13 +478,78 @@ export function CheckoutClient({
 
   return (
     <>
+    {voucherOpen && <section className="checkout-voucher-page" data-motion-page aria-labelledby="voucher-heading">
+      <header className="checkout-voucher-header">
+        <button type="button" onClick={leaveVoucher} aria-label="Kembali ke checkout"><ChevronLeft size={22} /></button>
+        <h1 id="voucher-heading" ref={voucherHeading} tabIndex={-1}>Pilih voucher</h1>
+      </header>
+      <form className="checkout-voucher-code" onSubmit={event => {
+        event.preventDefault();
+        if (!voucherBusy && couponDraft) setVoucherCandidate(couponDraft);
+      }}>
+        <Label htmlFor="checkout-coupon">Masukkan kode voucher</Label>
+        <div className="checkout-coupon-controls">
+          <Input id="checkout-coupon" data-testid="input-coupon" value={couponDraft} maxLength={64}
+            autoComplete="off" placeholder="Kode voucher"
+            onChange={event => setCouponDraft(event.target.value.toUpperCase().replace(/\s/g, ""))} />
+          <Button type="submit" disabled={!couponDraft || voucherBusy}>Pakai</Button>
+        </div>
+      </form>
+      {!location && <p role="status">Pilih lokasi pengiriman di checkout untuk melihat promo ongkir.</p>}
+      {voucherBusy && <p role="status">Memeriksa voucher…</p>}
+      {quote?.key === quoteKey && quote.status === "error" && <p role="alert">
+        {quote.message} <button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>Coba lagi</button>
+      </p>}
+      {!!previewCode && currentQuote && !currentQuote.couponCode && <p role="alert" data-testid="coupon-feedback">
+        {currentQuote.couponReason || "Voucher tidak berlaku."}
+      </p>}
+      {previewCode && <button className="checkout-voucher-remove" type="button" onClick={() => {
+        setVoucherCandidate("");
+        setCouponDraft("");
+      }}>Hapus kode voucher</button>}
+      {currentQuote?.couponCode && <section className="checkout-voucher-section">
+        <h2>Diskon belanja</h2>
+        <article className="checkout-voucher-card" data-selected>
+          <Ticket aria-hidden="true" /><div><strong>{currentQuote.couponCode}</strong>
+            <p data-testid="coupon-feedback" role="status">Hemat {formatIDR(currentQuote.discount)}</p>
+            {currentQuote.manualOffer && <VoucherTerms offer={currentQuote.manualOffer} />}</div>
+          <CircleCheck aria-label="Dipilih" />
+        </article>
+      </section>}
+      {currentQuote?.shippingOffer && <section className="checkout-voucher-section">
+        <h2>Voucher ongkir</h2>
+        <article className="checkout-voucher-card" data-selected={currentQuote.shippingDiscount > 0 || undefined}>
+          <Truck aria-hidden="true" /><div>
+            <strong>Diskon ongkir {currentQuote.shippingOffer.discountType === "PERCENT"
+              ? `${currentQuote.shippingOffer.discountValue}%` : formatIDR(currentQuote.shippingOffer.discountValue)}</strong>
+            {currentQuote.shippingDiscount > 0 ? <p>Hemat {formatIDR(currentQuote.shippingDiscount)}</p>
+              : <p>{currentQuote.shippingOffer.reason || "Pilih layanan yang memenuhi syarat."}</p>}
+            <VoucherTerms offer={currentQuote.shippingOffer} automatic />
+          </div>{currentQuote.shippingDiscount > 0 && <CircleCheck aria-label="Aktif otomatis" />}
+        </article>
+      </section>}
+      {currentQuote && !previewCode && !savings && !currentQuote.shippingOffer && <p role="status">
+        {rate ? "Belum ada voucher yang berlaku. Masukkan kode jika Anda memilikinya." : "Pilih layanan pengiriman untuk melihat promo ongkir."}
+      </p>}
+      <footer className="checkout-voucher-footer">
+        <div><strong>{currentQuote?.couponCode || currentQuote?.shippingDiscount ? "1 voucher dipilih" : "0 voucher dipilih"}</strong>
+          {savings > 0 && <small>Hemat {formatIDR(savings)}</small>}</div>
+        <Button type="button" disabled={!voucherValid} onClick={() => {
+          if (!voucherValid) return;
+          setCouponCode(currentQuote?.couponCode ?? "");
+          setVoucherCandidate(null);
+          leaveVoucher();
+        }}>Terapkan voucher</Button>
+      </footer>
+    </section>}
     <form
       ref={form}
+      hidden={voucherOpen}
       action={action}
       className="checkout-form grid gap-6"
       data-testid="checkout-form"
       onSubmit={(event) => {
-        if (submitting.current || !canSubmit || showVerification) {
+        if (submitting.current || !canSubmit || showVerification || voucherOpen) {
           event.preventDefault();
           return;
         }
@@ -436,6 +592,9 @@ export function CheckoutClient({
             <div>
               <Label htmlFor="checkout-recipient">Nama Penerima</Label>
               <Input
+                onBlur={() => setRecipientTouched(true)}
+                aria-invalid={recipientInvalid || undefined}
+                aria-describedby={recipientInvalid ? "checkout-recipient-error" : undefined}
                 name="recipientName"
                 id="checkout-recipient"
                 value={recipient}
@@ -447,6 +606,7 @@ export function CheckoutClient({
                 required
                 data-testid="input-recipient"
               />
+              {recipientInvalid && <p className="text-xs text-destructive" id="checkout-recipient-error">Masukkan nama penerima.</p>}
             </div>
             <div>
               <Label htmlFor="checkout-phone">{requireWhatsApp ? "Nomor WhatsApp Anda" : "Nomor WhatsApp/HP"}</Label>
@@ -466,7 +626,7 @@ export function CheckoutClient({
                 data-testid="input-phone"
               />
               {(requireWhatsApp || phoneInvalid) && <p id="checkout-phone-help" className={cn("mt-2 text-xs", phoneInvalid ? "text-destructive" : "text-ink-soft")}>
-                {phoneInvalid ? "Masukkan nomor WhatsApp yang valid." : "Kami akan memverifikasi nomor ini saat Anda menekan Lanjut."}
+                {phoneInvalid ? "Masukkan nomor WhatsApp yang valid." : "Nomor ini digunakan untuk konfirmasi pesanan."}
               </p>}
             </div>
           </div>
@@ -510,6 +670,9 @@ export function CheckoutClient({
           <div>
             <Label htmlFor="checkout-street">Detail alamat lengkap</Label>
             <Textarea
+              onBlur={() => setStreetTouched(true)}
+              aria-invalid={streetInvalid || undefined}
+              aria-describedby={streetInvalid ? "checkout-street-error" : undefined}
               name="line"
               id="checkout-street"
               value={street}
@@ -521,6 +684,7 @@ export function CheckoutClient({
               required
               data-testid="input-line"
             />
+            {streetInvalid && <p className="text-xs text-destructive" id="checkout-street-error">Isi detail alamat pengiriman.</p>}
           </div>
         </section>
 
@@ -571,44 +735,26 @@ export function CheckoutClient({
             </p>
           )}
           <div className="space-y-2" aria-busy={!!location && !ratesValid}>
-            {rates.map((r, i) => (
-              <label
-                key={`${r.courier}:${r.service}`}
-                className={cn(
-                  "flex cursor-pointer items-center justify-between rounded-xl border p-3",
-                  rateIdx === i ? "checkout-option-selected" : "border-line",
-                )}
-                data-testid={`ship-option-${i}`}
-              >
-                <div className="flex items-center gap-3">
-                  <input
-                    type="radio"
-                    name="_rate"
-                    checked={rateIdx === i}
-                    disabled={!ratesValid}
-                    onChange={() => {
-                      setRateIdx(i);
-                      setShippingNotice("");
-                    }}
-                    className="checkout-radio"
-                  />
-                  <div>
-                    <p className="text-sm font-semibold text-ink">
-                      {r.courier} - {r.service}
-                    </p>
-                    <p className="text-xs text-ink-muted">{r.etd}</p>
-                    {r.mode === "manual" && (
-                      <p className="text-xs text-ink-soft">
-                        Ongkir flat per pesanan
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <span className="text-sm font-semibold">
-                  {formatIDR(r.cost)}
+            {rates.map((r, i) => {
+              const price = currentQuote?.shippingRates.find(option => option.courier === r.courier && option.service === r.service && option.cost === r.cost);
+              const proposed = price?.shippingDiscount ?? (rateIdx === i && !changedQuote ? currentQuote?.shippingDiscount ?? 0 : 0);
+              const discount = ratesValid && currentQuote && !expired && Number.isSafeInteger(proposed) &&
+                proposed > 0 && proposed <= r.cost ? proposed : 0;
+              return <label key={`${r.courier}:${r.service}`}
+                className={cn("checkout-shipping-row", rateIdx === i ? "checkout-option-selected" : "border-line")}
+                data-testid={`ship-option-${i}`}>
+                <input type="radio" name="_rate" checked={rateIdx === i} disabled={!ratesValid}
+                  onChange={() => { setRateIdx(i); setShippingNotice(""); }} className="checkout-radio" />
+                <span className="checkout-shipping-name" title={`${r.courier} - ${r.service}`}>
+                  {r.courier} · {r.service}
                 </span>
-              </label>
-            ))}
+                <span className="checkout-shipping-prices">
+                  {discount > 0 && <del className="text-ink-muted">{formatIDR(r.cost)}</del>}
+                  <strong>{formatIDR(r.cost - discount)}</strong>
+                  {discount > 0 && <VoucherAppliedIcon />}
+                </span>
+              </label>;
+            })}
           </div>
           {location && currentQuote && rates.length === 0 && (
             <p role="status" className="text-sm text-ink-soft">
@@ -630,6 +776,13 @@ export function CheckoutClient({
             value={rate?.quoteToken || ""}
           />
         </section>
+
+        <input type="hidden" name="couponCode" value={couponCode} />
+        <button ref={voucherTrigger} type="button" className="checkout-voucher-trigger" onClick={openVoucher}>
+          <Ticket size={20} aria-hidden="true" /><strong>Voucher</strong>
+          <span>{currentQuote?.shippingDiscount ? "Diskon ongkir aktif" : currentQuote?.couponCode ? "1 voucher digunakan" : "Pilih voucher"}</span>
+          <ChevronRight size={17} aria-hidden="true" />
+        </button>
 
         {/* Payment */}
         <section className="space-y-3">
@@ -653,7 +806,7 @@ export function CheckoutClient({
               <input type="radio" name="payment-choice" className="checkout-radio mt-1"
                 checked={paymentMethod === "streetstore_gopay"} onChange={() => setPaymentMethod("streetstore_gopay")} />
               <span><strong className="block text-sm">{STREETSTORE_GOPAY_LABEL}</strong>
-                <span className="text-xs text-ink-muted">Nominal QRIS mencakup kode unik Rp1 sampai Rp999. Jumlah yang harus dibayar tampil setelah pesanan dibuat.</span></span>
+                <span className="text-xs text-ink-muted">Kode unik Rp1 sampai Rp999 termasuk dalam nominal QRIS. Total tagihan tampil setelah pesanan dibuat.</span></span>
             </label>}
             {banks.map((b) => (
               <label
@@ -681,7 +834,7 @@ export function CheckoutClient({
                   </p>
                   <p className="text-xs text-ink-muted">
                     {banks.length === 1
-                      ? "Konfirmasi setelah pesanan dibuat."
+                      ? "Konfirmasi manual."
                       : b.bankName + " - a.n " + b.accountHolder}
                   </p>
                 </div>
@@ -691,48 +844,6 @@ export function CheckoutClient({
           </div>
         </section>
 
-        <div>
-          <Label htmlFor="checkout-coupon" className="checkout-coupon-title">
-            <Ticket size={22} aria-hidden="true" /> Kode Kupon
-          </Label>
-          <input type="hidden" name="couponCode" value={couponCode} />
-          <div className="checkout-coupon-controls">
-            <Input
-              id="checkout-coupon"
-              value={couponDraft}
-              maxLength={64}
-              autoComplete="off"
-              placeholder="Masukkan kode"
-              data-testid="input-coupon"
-              onChange={(event) =>
-                setCouponDraft(
-                  event.target.value.toUpperCase().replace(/\s/g, ""),
-                )
-              }
-            />
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setCouponCode(couponDraft)}
-            >
-              Terapkan
-            </Button>
-          </div>
-          {currentQuote && couponCode && (
-            <p
-              className={cn(
-                "mt-2 text-sm",
-                currentQuote.couponCode ? "text-ink" : "text-destructive",
-              )}
-              role="status"
-              data-testid="coupon-feedback"
-            >
-              {currentQuote.couponCode
-                ? `Kupon ${currentQuote.couponCode} berhasil diterapkan.`
-                : currentQuote.couponReason || "Kupon tidak valid."}
-            </p>
-          )}
-        </div>
         {fashion && <details className="fashion-note"><summary>Catatan pesanan (opsional)</summary><Textarea name="note" aria-label="Catatan pesanan" maxLength={1000} placeholder="Tulis catatan untuk toko" /></details>}
       </div>
 
@@ -762,7 +873,7 @@ export function CheckoutClient({
           </div>
           {!!currentQuote?.shippingDiscount && <>
             <div className="flex justify-between gap-2" data-testid="checkout-shipping-discount">
-              <span>Promo ongkir otomatis</span><span>- {formatIDR(currentQuote.shippingDiscount)}</span>
+              <span>Diskon ongkir</span><span>- {formatIDR(currentQuote.shippingDiscount)}</span>
             </div>
             <div className="flex justify-between gap-2">
               <span>Ongkir akhir</span><strong>{formatIDR(currentQuote.shippingCost)}</strong>
@@ -872,6 +983,7 @@ export function CheckoutClient({
           <strong className="font-display" data-testid="checkout-sticky-total">
             {currentQuote?.shippingValid ? formatIDR(currentQuote.total) : "—"}
           </strong>
+          {savings > 0 && <small className="checkout-savings">Hemat {formatIDR(savings)}</small>}
         </div>
         <PlaceOrderBtn buttonRef={submitButton} requireWhatsApp={requireWhatsApp} disabled={!canSubmit || showVerification} />
       </div>
@@ -880,10 +992,16 @@ export function CheckoutClient({
       <Dialog.Portal>
         <Dialog.Overlay className="checkout-wa-overlay" />
         <Dialog.Content className="checkout-wa-dialog" aria-describedby={undefined}
-          onCloseAutoFocus={event => { event.preventDefault(); submitButton.current?.focus(); }}>
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            if (editPhoneAfterClose.current) {
+              editPhoneAfterClose.current = false;
+              document.getElementById("checkout-phone")?.focus();
+            } else submitButton.current?.focus();
+          }}>
           <Dialog.Title className="sr-only">Konfirmasi WhatsApp</Dialog.Title>
           <CheckoutWhatsApp key={verificationId} id={verificationId} initial={verification} embedded
-            onCancel={() => void closeVerification()} onResend={() => void closeVerification(true)}
+            onCancel={() => void closeVerification()} onChangeNumber={() => void closeVerification(false, true)} onResend={() => void closeVerification(true)}
             closing={closing} closeError={closeError} />
         </Dialog.Content>
       </Dialog.Portal>

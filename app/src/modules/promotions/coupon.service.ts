@@ -29,12 +29,19 @@ export async function computeDiscount(
   client: Prisma.TransactionClient = prisma,
   userId?: string,
 ): Promise<{ discount: number; code: string | null; reason?: string }> {
-  if (!code) return { discount: 0, code: null };
-  const coupon = await client.coupon.findUnique({
-    where: { code: code.toUpperCase() },
-  });
-  if (coupon?.id === AUTOMATIC_JNT_VOUCHER_ID) return { discount: 0, code: null, reason: "Promo ongkir berlaku otomatis untuk layanan yang memenuhi syarat" };
-  return discountFor(coupon, subtotal, subtotal, client, userId);
+  return (await readManualDiscount(code, subtotal, client, userId)).result;
+}
+
+async function readManualDiscount(
+  code: string | undefined | null, subtotal: number, client: Prisma.TransactionClient, userId?: string,
+): Promise<{ result: { discount: number; code: string | null; reason?: string }; coupon: Coupon | null }> {
+  if (!code) return { result: { discount: 0, code: null }, coupon: null };
+  const coupon = await client.coupon.findUnique({ where: { code: code.toUpperCase() } });
+  if (coupon?.id === AUTOMATIC_JNT_VOUCHER_ID) return {
+    result: { discount: 0, code: null, reason: "Promo ongkir berlaku otomatis untuk layanan yang memenuhi syarat" },
+    coupon: null,
+  };
+  return { result: await discountFor(coupon, subtotal, subtotal, client, userId), coupon };
 }
 
 async function discountFor(
@@ -80,14 +87,47 @@ async function discountFor(
       reason: "Belanja belum memenuhi minimum",
     };
 
-  let discount =
-    coupon.discountType === DiscountType.PERCENT
-      ? Math.round((basis * coupon.discountValue) / 100)
-      : coupon.discountValue;
-  if (coupon.discountType === DiscountType.PERCENT && coupon.maxDiscount)
-    discount = Math.min(discount, coupon.maxDiscount);
-  discount = Math.min(discount, basis);
-  return { discount, code: coupon.code };
+  return { discount: discountAmount(coupon, basis), code: coupon.code };
+}
+
+function discountAmount(coupon: Coupon, basis: number) {
+  const value = coupon.discountType === DiscountType.PERCENT
+    ? Math.round((basis * coupon.discountValue) / 100) : coupon.discountValue;
+  const capped = coupon.discountType === DiscountType.PERCENT && coupon.maxDiscount
+    ? Math.min(value, coupon.maxDiscount) : value;
+  return Math.min(capped, basis);
+}
+
+function eligibleShippingRate(rate: ShippingRate | null | undefined): rate is ShippingRate {
+  return rate?.courier === "J&T Express" && rate.mode === "official" && rate.cost > 0;
+}
+
+function voucherDetails(coupon: Coupon) {
+  return {
+    discountType: coupon.discountType, discountValue: coupon.discountValue,
+    minSpend: coupon.minSpend, maxDiscount: coupon.maxDiscount,
+    expiresAt: coupon.expiresAt?.toISOString() ?? null,
+  };
+}
+
+export async function previewCheckoutDiscounts(
+  code: string | undefined, subtotal: number, selected: ShippingRate | null | undefined,
+  rates: ShippingRate[], client: Prisma.TransactionClient, userId: string,
+) {
+  const { result: manual, coupon } = await readManualDiscount(code?.trim(), subtotal, client, userId);
+  const automatic = !manual.code && rates.some(eligibleShippingRate)
+    ? await client.coupon.findUnique({ where: { id: AUTOMATIC_JNT_VOUCHER_ID } }) : null;
+  const checked = automatic ? await discountFor(automatic, subtotal, 0, client, userId) : null;
+  const eligible = !!checked?.code;
+  const forRate = (rate: ShippingRate | null | undefined) =>
+    automatic && eligible && eligibleShippingRate(rate) ? discountAmount(automatic, rate.cost) : 0;
+  return {
+    ...manual,
+    shippingDiscount: forRate(selected),
+    rateDiscounts: rates.map(forRate),
+    manualOffer: manual.code && coupon ? voucherDetails(coupon) : null,
+    shippingOffer: automatic ? { ...voucherDetails(automatic), reason: checked?.reason ?? null } : null,
+  };
 }
 
 export async function checkoutDiscounts(
@@ -96,7 +136,7 @@ export async function checkoutDiscounts(
 ) {
   // Merchant-authorized promotion applies to the actual official J&T quote.
   // Tariff metadata is not an eligibility gate and does not classify the quote as retail.
-  const eligible = rate?.courier === "J&T Express" && rate.mode === "official" && rate.cost > 0;
+  const eligible = eligibleShippingRate(rate);
   const normalized = code?.trim().toUpperCase();
   if (lock && (normalized || eligible)) {
     await client.$queryRaw(Prisma.sql`

@@ -28,3 +28,42 @@
 .checkout-wa-dialog .auth-ui.auth-street.checkout-wa {margin:0;background:#0b0b0b;}
 .checkout-wa :is(.checkout-wa-open,.checkout-wa-back):disabled {opacity:.55;cursor:not-allowed;}
 .checkout-wa input:focus {border-color:#d8af63;outline:none;box-shadow:none;}
+.checkout-wa .checkout-wa-close { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; display: grid; place-items: center; color: #f5f5f5; }
+.checkout-wa .checkout-wa-symbol { display: inline-grid; place-items: center; margin-bottom: 8px; }
+.checkout-wa-symbol svg { width: 30px; height: 30px; }
+.checkout-wa .auth-heading { text-align: center; }
+.checkout-wa .auth-heading strong { display: block; margin-top: 4px; color: #f5f5f5; }
+.checkout-wa .checkout-wa-change { display: flex; margin-inline: auto; text-decoration: underline; }
+.checkout-wa .checkout-wa-open { width: 100%; }
+.checkout-wa .checkout-wa-countdown { padding-block: 12px 0; text-align: center; color: #c4c4c4; font-size: 14px; font-variant-numeric: tabular-nums; }
+.auth-ui.auth-street.checkout-wa .auth-otp-slot {
+  height: clamp(42px, 13vw, 56px);
+  background: #1a1a1a;
+  color: #f5f5f5;
+  border-color: #454545;
+  transition: border-color var(--motion-fast) var(--motion-out), background-color var(--motion-fast) var(--motion-out);
+}
+.auth-ui.auth-street.checkout-wa .auth-otp-slot[data-active="true"] { border-color: #f2b84b; }
+.auth-ui.auth-street.checkout-wa .auth-otp[data-state="error"] .auth-otp-slot { border-color: #fb8585; }
+.auth-ui.auth-street.checkout-wa input.auth-otp-input { background: transparent !important; color: transparent !important; -webkit-text-fill-color: transparent !important; box-shadow: none !important; }
+.checkout-wa-overlay[data-state="open"] { animation: motion-fade-in var(--motion-fast) var(--motion-out); }
+.checkout-wa-dialog .auth-ui.auth-street.checkout-wa { position: relative; background: #141414; }
+@media (max-width: 639px) {
+  .checkout-wa-dialog {
+    inset: auto max(0px, env(safe-area-inset-right)) var(--otp-keyboard-inset, 0px) max(0px, env(safe-area-inset-left));
+    transform: none;
+    width: auto;
+    max-height: calc(var(--otp-viewport-height, 100dvh) - 12px);
+    border-radius: 24px 24px 0 0;
+  }
+  .checkout-wa-dialog .auth-ui.auth-street.checkout-wa {
+    max-width: none;
+    padding: 20px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+    border-radius: 24px 24px 0 0;
+  }
+  .checkout-wa-dialog[data-state="open"] { animation: motion-sheet-in var(--motion-sheet) var(--motion-drawer); }
+  .checkout-wa-dialog[data-state="closed"] { animation: motion-sheet-out var(--motion-fast) var(--motion-out); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .checkout-wa-dialog, .checkout-wa-overlay, .checkout-wa .auth-otp-slots { animation: none !important; }
+}

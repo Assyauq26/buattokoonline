@@ -7,12 +7,16 @@ export const OtpInput = forwardRef<
   HTMLInputElement,
   {
     digits?: 4 | 6;
+    id?: string;
+    label?: string;
+    describedBy?: string | null;
     value: string;
     onChange: (value: string) => void;
     disabled?: boolean;
     state: "idle" | "verifying" | "error" | "success";
   }
->(function OtpInput({ value, onChange, disabled, state, digits = 6 }, forwardedRef) {
+>(function OtpInput({ value, onChange, disabled, state, digits = 6, id = "register-otp", label = `Kode OTP ${digits} angka`,
+  describedBy = "register-otp-note verify-registration-error otp-expiry" }, forwardedRef) {
   const input = useRef<HTMLInputElement>(null);
   useImperativeHandle(forwardedRef, () => input.current!);
   const [focused, setFocused] = useState(false);
@@ -34,8 +38,8 @@ export const OtpInput = forwardRef<
       data-focused={focused}
       data-testid="otp-slots"
     >
-      <label htmlFor="register-otp" className="auth-sr-only">
-        Kode OTP {digits} angka
+      <label htmlFor={id} className="auth-sr-only">
+        {label}
       </label>
       <div className="auth-otp-slots" aria-hidden="true">
         {Array.from({ length: digits }, (_, index) => (
@@ -56,7 +60,7 @@ export const OtpInput = forwardRef<
       </div>
       <input
         ref={input}
-        id="register-otp"
+        id={id}
         name="otp"
         type="text"
         value={value}
@@ -69,8 +73,8 @@ export const OtpInput = forwardRef<
         maxLength={digits}
         disabled={disabled}
         aria-invalid={state === "error"}
-        aria-describedby="register-otp-note verify-registration-error otp-expiry"
-        data-testid="register-otp"
+        aria-describedby={describedBy ?? undefined}
+        data-testid={id}
         onChange={(event) => accept(event.target.value)}
         onPaste={(event) => {
           event.preventDefault();

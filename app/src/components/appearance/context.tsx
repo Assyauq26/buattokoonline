@@ -70,26 +70,47 @@ export function PublishedVersionSync({ version }: { version: number }) {
     router = useRouter(),
     last = useRef(0);
   useEffect(() => {
-    let alive = true;
+    let paused = false;
+    let active: AbortController | undefined;
     const check = async () => {
-      if (Date.now() - last.current < 5000) return;
+      if (paused || active || Date.now() - last.current < 5000) return;
       last.current = Date.now();
+      const controller = new AbortController();
+      active = controller;
       try {
         const r = await fetch("/api/v1/store-appearance/version", {
-          cache: "no-store",
+          cache: "no-store", signal: controller.signal,
         });
         if (!r.ok) return;
         const v = await r.json();
-        if (alive && Number.isSafeInteger(v.version) && v.version !== version) {
+        if (!controller.signal.aborted && Number.isSafeInteger(v.version) && v.version !== version) {
           router.refresh();
         }
-      } catch {}
+      } catch {
+        // The next focus event can retry an interrupted appearance check.
+      } finally {
+        active = undefined;
+      }
+    };
+    const hide = () => {
+      paused = true;
+      active?.abort();
+    };
+    const show = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      paused = false;
+      last.current = 0;
+      void check();
     };
     void check();
     window.addEventListener("focus", check);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", show);
     return () => {
-      alive = false;
+      hide();
       window.removeEventListener("focus", check);
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", show);
     };
   }, [path, router, version]);
   return null;

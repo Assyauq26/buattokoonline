@@ -22,9 +22,9 @@ export default async function CheckoutLayout({ children }: { children: React.Rea
       <CampaignSync initial={campaign}/>
       <PublishedVersionSync version={appearance.version} />
       <header className="sticky top-0 z-30 border-b border-line bg-white">
-        <div className="container flex items-center justify-between py-4">
+        <div className="container checkout-header-inner">
           <Link href="/cart" className="flex items-center gap-1 text-sm font-semibold text-ink-soft hover:text-ink">
-            <ChevronLeft size={18} /> Kembali
+            <ChevronLeft size={21} aria-hidden="true" /> <span className="sr-only">Kembali</span>
           </Link>
           <span className="font-display text-xl font-extrabold"><StoreLogo /></span>
           <span className="flex items-center gap-1 text-xs text-ink-muted"><Lock size={14} /> Aman</span>
